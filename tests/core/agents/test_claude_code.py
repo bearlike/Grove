@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -323,6 +324,431 @@ def test_unresolved_subagent_spawns_count_in_flight(
             f'"isSidechain":false,"message":{{"role":"user","content":"{notice}"}}}}\n'
         )
     assert adapter.parse_activity(cwd, sid).active_subagents == 1  # only tu2 remains
+
+
+def test_teammate_spawn_ack_does_not_close_the_spawn(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """The CURRENT (verified CC 2.1.209) in-process-teammate flavor of an
+    ``Agent`` spawn carries no ``run_in_background`` at all — backgrounding is
+    implicit, signaled only by the launch ack's ``toolUseResult.status ==
+    "teammate_spawned"``. That ack ("Spawned successfully. ... The agent is
+    now running...") must NOT close the spawn — only a later
+    ``<teammate-message>`` idle/completion line does (#209)."""
+    sid = "50505050-5050-4505-8505-505050505050"
+    cwd = Path("/home/dev/work/teammate-spawn")
+    _write_lines(
+        claude_home,
+        cwd,
+        sid,
+        [
+            '{"type":"user","uuid":"u1","timestamp":"2026-07-14T23:25:00.000Z",'
+            '"isSidechain":false,"message":{"role":"user","content":"map the seams"}}',
+            '{"type":"assistant","uuid":"a1","requestId":"r1","isSidechain":false,'
+            '"timestamp":"2026-07-14T23:25:01.000Z","message":{"id":"m1","role":"assistant",'
+            '"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1},'
+            '"content":[{"type":"tool_use","id":"toolu_01","name":"Agent",'
+            '"input":{"description":"Map the seams","subagent_type":"Explore","model":"sonnet",'
+            '"name":"seam-mapper","prompt":"go"}}]}}',
+            '{"type":"user","uuid":"t1","isSidechain":false,'
+            '"timestamp":"2026-07-14T23:25:24.000Z","message":{"role":"user","content":'
+            '[{"type":"tool_result","tool_use_id":"toolu_01","content":'
+            '"Spawned successfully. The agent is now running and will receive '
+            'instructions via mailbox."}]},'
+            '"toolUseResult":{"status":"teammate_spawned",'
+            '"teammate_id":"seam-mapper@session-2db82672",'
+            '"agent_id":"seam-mapper@session-2db82672","agent_type":"Explore",'
+            '"model":"sonnet","name":"seam-mapper","color":"blue",'
+            '"team_name":"session-2db82672"}}',
+        ],
+    )
+    act = adapter.parse_activity(cwd, sid)
+    assert act.active_subagents == 1  # the launch ack never closes it
+
+
+def test_idle_notification_closes_the_teammate_spawn_and_is_not_a_human_turn(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """The completion signal for a named teammate spawn is NOT a
+    ``<task-notification>`` — it's a plain ``type:"user"`` STRING-content line
+    wrapping ``<teammate-message teammate_id="...">`` around an embedded JSON
+    payload (verified CC 2.1.209, #209). It must (a) close the matching spawn
+    by NAME (no tool-use id exists to match by), (b) never count as a second
+    human turn, and (c) render as a cooked ``notification`` entry — never raw
+    XML markup."""
+    sid = "51515151-5151-4515-8515-515151515151"
+    cwd = Path("/home/dev/work/teammate-idle")
+    spawn_line = (
+        '{"type":"assistant","uuid":"a1","requestId":"r1","isSidechain":false,'
+        '"timestamp":"2026-07-14T23:25:01.000Z","message":{"id":"m1","role":"assistant",'
+        '"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1},'
+        '"content":[{"type":"tool_use","id":"toolu_01","name":"Agent",'
+        '"input":{"description":"Map the seams","subagent_type":"Explore","model":"sonnet",'
+        '"name":"seam-mapper","prompt":"go"}}]}}'
+    )
+    ack_line = (
+        '{"type":"user","uuid":"t1","isSidechain":false,'
+        '"timestamp":"2026-07-14T23:25:24.000Z","message":{"role":"user","content":'
+        '[{"type":"tool_result","tool_use_id":"toolu_01","content":"Spawned successfully."}]},'
+        '"toolUseResult":{"status":"teammate_spawned","name":"seam-mapper"}}'
+    )
+    teammate_msg = (
+        "Another Claude session sent a message:\\n"
+        '<teammate-message teammate_id=\\"seam-mapper\\" color=\\"blue\\">\\n'
+        '{\\"type\\":\\"idle_notification\\",\\"from\\":\\"seam-mapper\\",'
+        '\\"timestamp\\":\\"2026-07-14T23:26:36.020Z\\",\\"idleReason\\":\\"available\\"}\\n'
+        "</teammate-message>\\n\\nThis came from another Claude session."
+    )
+    idle_line = (
+        f'{{"type":"user","uuid":"tm1","timestamp":"2026-07-14T23:26:36.030Z",'
+        f'"isSidechain":false,"message":{{"role":"user","content":"{teammate_msg}"}}}}'
+    )
+    _write_lines(
+        claude_home,
+        cwd,
+        sid,
+        [
+            '{"type":"user","uuid":"u1","timestamp":"2026-07-14T23:25:00.000Z",'
+            '"isSidechain":false,"message":{"role":"user","content":"map the seams"}}',
+            spawn_line,
+            ack_line,
+            idle_line,
+        ],
+    )
+    act = adapter.parse_activity(cwd, sid)
+    assert act.active_subagents == 0  # the idle line closed it
+    assert act.human_turns == 1  # never a second human turn
+    assert act.state is AgentActivityState.WORKING  # the notice is the agent's move
+
+    (turn,) = adapter.read_turns(cwd, sid)
+    notes = [e for e in turn.entries if e.role == "notification"]
+    assert len(notes) == 1
+    assert "seam-mapper is now idle (available)" in notes[0].text
+    assert "<teammate-message" not in notes[0].text  # never raw markup
+    assert "Another Claude session sent a message" not in notes[0].text
+
+
+def test_interim_teammate_message_keeps_the_spawn_open(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """Teammates relay INTERIM messages while still running (progress
+    reports, receipt acks — observed live 2026-07-14: an implementer sent
+    "received the delta, starting now" mid-task). Only the structured
+    idle_notification means "done": an interim relay must NOT close the
+    spawn, or the live fleet undercounts and the WAITING→WORKING promotion
+    drops out exactly while a teammate is busiest. The relay still renders
+    as a cooked notification, never a human turn."""
+    sid = "52525252-5252-4525-8525-525252525252"
+    cwd = Path("/home/dev/work/teammate-interim")
+    spawn_line = (
+        '{"type":"assistant","uuid":"a1","requestId":"r1","isSidechain":false,'
+        '"timestamp":"2026-07-14T23:25:01.000Z","message":{"id":"m1","role":"assistant",'
+        '"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1},'
+        '"content":[{"type":"tool_use","id":"toolu_01","name":"Agent",'
+        '"input":{"description":"Implement the fix","subagent_type":"general-purpose",'
+        '"model":"sonnet","name":"impl-core","prompt":"go"}}]}}'
+    )
+    ack_line = (
+        '{"type":"user","uuid":"t1","isSidechain":false,'
+        '"timestamp":"2026-07-14T23:25:24.000Z","message":{"role":"user","content":'
+        '[{"type":"tool_result","tool_use_id":"toolu_01","content":"Spawned successfully."}]},'
+        '"toolUseResult":{"status":"teammate_spawned","name":"impl-core"}}'
+    )
+    interim_msg = (
+        "Another Claude session sent a message:\\n"
+        '<teammate-message teammate_id=\\"impl-core\\" color=\\"purple\\">\\n'
+        "Received the scope delta - starting on the third commit now.\\n"
+        "</teammate-message>\\n\\nThis came from another Claude session."
+    )
+    interim_line = (
+        f'{{"type":"user","uuid":"tm1","timestamp":"2026-07-14T23:26:00.000Z",'
+        f'"isSidechain":false,"message":{{"role":"user","content":"{interim_msg}"}}}}'
+    )
+    closing_reply = (
+        '{"type":"assistant","uuid":"a2","requestId":"r2","isSidechain":false,'
+        '"timestamp":"2026-07-14T23:26:02.000Z","message":{"id":"m2","role":"assistant",'
+        '"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1},'
+        '"content":[{"type":"text","text":"Noted - waiting for it to finish."}]}}'
+    )
+    _write_lines(
+        claude_home,
+        cwd,
+        sid,
+        [
+            '{"type":"user","uuid":"u1","timestamp":"2026-07-14T23:25:00.000Z",'
+            '"isSidechain":false,"message":{"role":"user","content":"implement the fix"}}',
+            spawn_line,
+            ack_line,
+            interim_line,
+            closing_reply,
+        ],
+    )
+    act = adapter.parse_activity(cwd, sid)
+    assert act.active_subagents == 1  # interim relay did NOT close the spawn
+    assert act.human_turns == 1  # never a second human turn
+    # end_turn tail + still-active fleet → the promotion holds WORKING.
+    assert act.state is AgentActivityState.WORKING
+
+    (turn,) = adapter.read_turns(cwd, sid)
+    notes = [e for e in turn.entries if e.role == "notification"]
+    assert len(notes) == 1
+    assert "<teammate-message" not in notes[0].text  # never raw markup
+
+
+def test_workflow_async_launched_ack_stays_open_until_task_output_polls_it(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """A Workflow ("ultracode") run's launch ack
+    (``toolUseResult.status == "async_launched"``, carrying its OWN async
+    ``taskId`` — a DIFFERENT id space than the Task-board taskId
+    TaskCreate/TaskUpdate use) must not close the spawn either — it closes
+    only once a later ``TaskOutput`` poll for that SAME taskId returns its own
+    result (#209). With no such poll, it honestly stays open — the blend's
+    staleness demotion is the fallback, never an invented poll."""
+    sid = "52525252-5252-4525-8525-525252525252"
+    cwd = Path("/home/dev/work/workflow-async")
+    user_line = (
+        '{"type":"user","uuid":"u1","timestamp":"2026-07-14T21:50:00.000Z",'
+        '"isSidechain":false,"message":{"role":"user","content":"run the workflow"}}'
+    )
+    spawn_line = (
+        '{"type":"assistant","uuid":"a1","requestId":"r1","isSidechain":false,'
+        '"timestamp":"2026-07-14T21:50:01.000Z","message":{"id":"m1","role":"assistant",'
+        '"stop_reason":"tool_use","content":[{"type":"tool_use","id":"toolu_wf",'
+        '"name":"Workflow","input":{"workflowName":"seam-mapper","script":"..."}}]}}'
+    )
+    ack_line = (
+        '{"type":"user","uuid":"t1","isSidechain":false,'
+        '"timestamp":"2026-07-14T21:50:03.000Z","message":{"role":"user","content":'
+        '[{"type":"tool_result","tool_use_id":"toolu_wf","content":"Workflow launched"}]},'
+        '"toolUseResult":{"status":"async_launched","taskId":"wvew06yhw",'
+        '"taskType":"local_workflow","workflowName":"seam-mapper","runId":"wf_48396aa1-537"}}'
+    )
+    _write_lines(claude_home, cwd, sid, [user_line, spawn_line, ack_line])
+    act = adapter.parse_activity(cwd, sid)
+    assert act.active_subagents == 1  # the async_launched ack never closes it
+
+    poll_call = (
+        '{"type":"assistant","uuid":"a2","requestId":"r2","isSidechain":false,'
+        '"timestamp":"2026-07-14T21:58:00.000Z","message":{"id":"m2","role":"assistant",'
+        '"stop_reason":"tool_use","content":[{"type":"tool_use","id":"toolu_poll",'
+        '"name":"TaskOutput","input":{"taskId":"wvew06yhw"}}]}}'
+    )
+    poll_result = (
+        '{"type":"user","uuid":"t2","isSidechain":false,'
+        '"timestamp":"2026-07-14T21:58:05.000Z","message":{"role":"user","content":'
+        '[{"type":"tool_result","tool_use_id":"toolu_poll","content":"16 agents, 0 errors"}]}}'
+    )
+    _write_lines(claude_home, cwd, sid, [user_line, spawn_line, ack_line, poll_call, poll_result])
+    assert adapter.parse_activity(cwd, sid).active_subagents == 0  # closed by the matching poll
+
+
+def _write_workflow_worker(
+    claude_home: Path, cwd: Path, sid: str, run_id: str, agent_hash: str, lines: list[str]
+) -> Path:
+    """A Workflow worker transcript at the real recursive on-host layout
+    (#209, verified CC 2.1.209): ``<sid>/subagents/workflows/wf_<runId>/
+    agent-<hash>.jsonl`` + a SPARSE sibling ``.meta.json`` (no name/color/
+    teammate/model fields — just ``agentType``/``spawnDepth``)."""
+    sub_dir = (
+        claude_home
+        / "projects"
+        / _ClaudeHome.encode_cwd(cwd)
+        / sid
+        / "subagents"
+        / "workflows"
+        / f"wf_{run_id}"
+    )
+    sub_dir.mkdir(parents=True, exist_ok=True)
+    path = sub_dir / f"agent-{agent_hash}.jsonl"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (sub_dir / f"agent-{agent_hash}.meta.json").write_text(
+        '{"agentType":"workflow-subagent","spawnDepth":1}', encoding="utf-8"
+    )
+    return path
+
+
+def test_fleet_activity_finds_workflow_workers_via_the_recursive_glob(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """A Workflow worker nests one level deeper than a plain sub-agent
+    (``subagents/workflows/wf_<runId>/agent-<hash>.jsonl``) — the glob behind
+    :meth:`locate_transcripts`/:meth:`fleet_activity` must find it recursively
+    (#209), and its sparse meta (``{"agentType":"workflow-subagent",
+    "spawnDepth":1}`` — no ``name``) degrades identity honestly: no ``name``
+    to prefer, so ``title`` falls back to ``agentType``."""
+    sid = "53535353-5353-4535-8535-535353535353"
+    cwd = Path("/home/dev/work/workflow-worker")
+    _write_lines(
+        claude_home,
+        cwd,
+        sid,
+        [
+            '{"type":"user","uuid":"u1","timestamp":"2026-07-14T21:50:00.000Z",'
+            '"isSidechain":false,"message":{"role":"user","content":"run the workflow"}}',
+        ],
+    )
+    _write_workflow_worker(
+        claude_home,
+        cwd,
+        sid,
+        "48396aa1-537",
+        "a1863ee8cb38de03b",
+        [
+            '{"type":"user","uuid":"wu1","isSidechain":true,'
+            '"agentId":"a1863ee8cb38de03b","timestamp":"2026-07-14T21:50:10.000Z",'
+            '"message":{"role":"user","content":"replace the seam"}}',
+            '{"type":"assistant","uuid":"wa1","isSidechain":true,'
+            '"agentId":"a1863ee8cb38de03b","timestamp":"2026-07-14T21:50:12.000Z",'
+            '"message":{"id":"wm1","role":"assistant","stop_reason":"end_turn",'
+            '"content":[{"type":"text","text":"Replaced."}]}}',
+        ],
+    )
+
+    transcripts = adapter.locate_transcripts(cwd, sid)
+    assert any(
+        "workflows" in p.parts and p.name == "agent-a1863ee8cb38de03b.jsonl" for p in transcripts
+    )
+
+    fleet = adapter.fleet_activity(cwd, sid)
+    assert len(fleet) == 1
+    session, act = fleet[0]
+    assert session.session_id == "a1863ee8cb38de03b"
+    assert session.parent_session_id == sid
+    assert act.title == "workflow-subagent"  # no `name` in the sparse meta → agentType fallback
+    assert act.current_task == "replace the seam"  # description absent too → first-prompt fallback
+
+
+def test_activity_promotes_waiting_to_working_while_background_fleet_runs(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """The orchestrator bug: a BACKGROUNDED Agent spawn can close the
+    orchestrator's OWN turn (tail ``stop_reason == end_turn`` — the raw
+    tail-state rule's WAITING) while the fleet it kicked off keeps running. A
+    session whose fleet is active IS working, so the tail-derived WAITING must
+    be promoted to WORKING. Once the fleet actually closes (its
+    task-notification delivered, and the orchestrator produces its own
+    end-of-turn wrap-up), the tail-derived WAITING stands untouched — the
+    promotion never fires once the fleet has genuinely gone idle."""
+    sid = "40404040-4040-4404-8404-404040404040"
+    cwd = Path("/home/dev/work/fleet-promote")
+    user_line = (
+        '{"type":"user","uuid":"u1","timestamp":"2026-07-14T10:00:00.000Z",'
+        '"isSidechain":false,"message":{"role":"user","content":"find the flaky test"}}'
+    )
+    spawn = (
+        '{"type":"assistant","uuid":"a1","requestId":"r1","isSidechain":false,'
+        '"timestamp":"2026-07-14T10:00:01.000Z","message":{"id":"m1","role":"assistant",'
+        '"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1},'
+        '"content":[{"type":"tool_use","id":"tu1","name":"Agent",'
+        '"input":{"description":"Explore the failing suite","subagent_type":"Explore",'
+        '"prompt":"go","run_in_background":true}}]}}'
+    )
+    launch_ack = (
+        '{"type":"user","uuid":"t1","timestamp":"2026-07-14T10:00:02.000Z",'
+        '"isSidechain":false,"message":{"role":"user",'
+        '"content":[{"type":"tool_result","tool_use_id":"tu1","content":"Async agent launched"}]}}'
+    )
+    wrap_up = (
+        '{"type":"assistant","uuid":"a2","requestId":"r2","isSidechain":false,'
+        '"timestamp":"2026-07-14T10:00:03.000Z","message":{"id":"m2","role":"assistant",'
+        '"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1},'
+        '"content":[{"type":"text",'
+        '"text":"Kicked off a background exploration; I will check back."}]}}'
+    )
+    _write_lines(claude_home, cwd, sid, [user_line, spawn, launch_ack, wrap_up])
+    # The real on-host shape: the spawn's own sidechain file exists alongside
+    # the main thread while it is still running (unused by the assertions
+    # below — active_subagents is derived purely from the main thread — but
+    # pinning it here matches what's actually on disk for this scenario).
+    _write_subagent(
+        claude_home,
+        cwd,
+        sid,
+        "sub01",
+        [
+            '{"type":"user","uuid":"su1","isSidechain":true,"agentId":"sub01",'
+            '"timestamp":"2026-07-14T10:00:02.500Z",'
+            '"message":{"role":"user","content":"Find the flaky test, report back."}}',
+            '{"type":"assistant","uuid":"sa1","isSidechain":true,"agentId":"sub01",'
+            '"timestamp":"2026-07-14T10:00:04.000Z","message":{"id":"sm1","role":"assistant",'
+            '"stop_reason":"tool_use",'
+            '"content":[{"type":"tool_use","id":"stu1","name":"Grep","input":{"pattern":"flaky"}}]}}',
+        ],
+        meta={"agentType": "Explore", "description": "Explore the failing suite"},
+    )
+
+    act = adapter.parse_activity(cwd, sid)
+    # Raw tail_state (end_turn) would read WAITING; the active fleet promotes it.
+    assert act.state is AgentActivityState.WORKING
+    assert act.active_subagents == 1
+
+    # The background task finishes: its notification is delivered and the
+    # orchestrator produces one more wrap-up reply, closing its own turn.
+    notice = (
+        "<task-notification><tool-use-id>tu1</tool-use-id><status>completed</status>"
+        "<summary>Found it in test_flaky.py</summary></task-notification>"
+    )
+    closing = (
+        '{"type":"assistant","uuid":"a3","requestId":"r3","isSidechain":false,'
+        '"timestamp":"2026-07-14T10:00:06.000Z","message":{"id":"m3","role":"assistant",'
+        '"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1},'
+        '"content":[{"type":"text","text":"Found the flaky test — it races on setup."}]}}'
+    )
+    _write_lines(
+        claude_home,
+        cwd,
+        sid,
+        [
+            user_line,
+            spawn,
+            launch_ack,
+            wrap_up,
+            f'{{"type":"user","uuid":"n1","timestamp":"2026-07-14T10:00:05.000Z",'
+            f'"isSidechain":false,"message":{{"role":"user","content":"{notice}"}}}}',
+            closing,
+        ],
+    )
+    act2 = adapter.parse_activity(cwd, sid)
+    assert act2.active_subagents == 0  # the notification closed the fleet
+    assert act2.state is AgentActivityState.WAITING  # closed fleet: no promotion
+
+
+def test_activity_blocked_outranks_fleet_promotion(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """An unanswered AskUserQuestion at the tail stays BLOCKED even with an
+    active background fleet — action-required outranks "the fleet is still
+    working" (only a tail-derived WAITING is ever promoted, never BLOCKED)."""
+    sid = "41414141-4141-4141-8141-414141414141"
+    cwd = Path("/home/dev/work/fleet-blocked")
+    _write_lines(
+        claude_home,
+        cwd,
+        sid,
+        [
+            '{"type":"user","uuid":"u1","timestamp":"2026-07-14T10:00:00.000Z",'
+            '"isSidechain":false,"message":{"role":"user","content":"fan out and ask me"}}',
+            '{"type":"assistant","uuid":"a1","requestId":"r1","isSidechain":false,'
+            '"timestamp":"2026-07-14T10:00:01.000Z","message":{"id":"m1","role":"assistant",'
+            '"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1},'
+            '"content":[{"type":"tool_use","id":"tu1","name":"Agent",'
+            '"input":{"description":"probe","subagent_type":"Explore","prompt":"go",'
+            '"run_in_background":true}}]}}',
+            '{"type":"user","uuid":"t1","timestamp":"2026-07-14T10:00:02.000Z",'
+            '"isSidechain":false,"message":{"role":"user",'
+            '"content":[{"type":"tool_result","tool_use_id":"tu1",'
+            '"content":"Async agent launched"}]}}',
+            '{"type":"assistant","uuid":"a2","requestId":"r2","isSidechain":false,'
+            '"timestamp":"2026-07-14T10:00:03.000Z","message":{"id":"m2","role":"assistant",'
+            '"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1},'
+            '"content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion",'
+            '"input":{"questions":[{"question":"Merge or rebase while it runs?"}]}}]}}',
+        ],
+    )
+    act = adapter.parse_activity(cwd, sid)
+    assert act.active_subagents == 1  # tu1 still out
+    assert act.state is AgentActivityState.BLOCKED  # never promoted over BLOCKED
 
 
 def test_unanswered_ask_user_question_reads_blocked(
@@ -982,6 +1408,98 @@ def test_discover_births_reads_birth_from_head(
     by_id = {sid: birth for sid, birth, _mtime in result}
     assert by_id[newer] == datetime(2026, 6, 2, 11, 30, tzinfo=UTC)
     assert by_id[older] == datetime(2026, 6, 1, 10, 0, tzinfo=UTC)
+
+
+# ─── discover_all (the host-wide catalog scan, epic: Session Catalog) ──────
+
+
+def test_discover_all_walks_every_folder_across_the_cascade(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """The catalog scan is deliberately broader than ``discover_paths``: it
+    must find sessions in EVERY encoded-cwd folder, not just one. Each ref
+    carries the cwd/branch read from the same head-read record, newest-first
+    by mtime."""
+    project_a = Path("/home/dev/work/alpha")
+    project_b = Path("/home/dev/work/beta")
+    folder_a = claude_home / "projects" / _ClaudeHome.encode_cwd(project_a)
+    folder_b = claude_home / "projects" / _ClaudeHome.encode_cwd(project_b)
+    folder_a.mkdir(parents=True)
+    folder_b.mkdir(parents=True)
+    sid_a = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    sid_b = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    path_a = folder_a / f"{sid_a}.jsonl"
+    path_b = folder_b / f"{sid_b}.jsonl"
+    path_a.write_text(
+        f'{{"type":"user","cwd":"{project_a}","gitBranch":"main",'
+        '"timestamp":"2026-06-01T10:00:00.000Z"}\n',
+        encoding="utf-8",
+    )
+    path_b.write_text(
+        f'{{"type":"user","cwd":"{project_b}","gitBranch":"feature/x",'
+        '"timestamp":"2026-06-02T10:00:00.000Z"}\n',
+        encoding="utf-8",
+    )
+    os.utime(path_a, (1000, 1000))
+    os.utime(path_b, (2000, 2000))
+
+    refs = adapter.discover_all()
+    assert [ref.session_id for ref in refs] == [sid_b, sid_a]  # newest-first by mtime
+    by_id = {ref.session_id: ref for ref in refs}
+    assert by_id[sid_a].cwd == str(project_a)
+    assert by_id[sid_a].git_branch == "main"
+    assert by_id[sid_a].adapter_kind == "claude_code"
+    assert by_id[sid_b].cwd == str(project_b)
+    assert by_id[sid_b].git_branch == "feature/x"
+
+
+def test_discover_all_degrades_a_cwdless_transcript_instead_of_dropping_it(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """~2 % of real transcripts never reveal a cwd in a bounded head read
+    (#226 evidence). The row still surfaces with ``cwd=None`` — it is never
+    silently dropped from the catalog."""
+    folder = claude_home / "projects" / "some-unresolvable-folder"
+    folder.mkdir(parents=True)
+    sid = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    (folder / f"{sid}.jsonl").write_text(
+        '{"type":"mode","mode":"default"}\n{"type":"summary","summary":"no cwd here"}\n',
+        encoding="utf-8",
+    )
+
+    refs = adapter.discover_all()
+    assert len(refs) == 1
+    assert refs[0].session_id == sid
+    assert refs[0].cwd is None
+    assert refs[0].git_branch is None
+
+
+def test_discover_paths_never_walks_the_projects_root(
+    adapter: ClaudeCodeAdapter, claude_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The 2 s activity poll's cost must not change (#227): per-cwd discovery
+    must reach its answer through the one forward-encoded folder, never by
+    iterating every folder under ``projects/`` — that broader walk belongs to
+    ``discover_all`` alone. Proven by making a host-wide ``iterdir`` a hard
+    error; ``discover_paths``/``discover_sessions`` never call it (only the
+    direct encoded-folder ``glob``, which pathlib implements without
+    ``Path.iterdir``)."""
+    cwd = Path("/home/dev/work/one-folder")
+    folder = claude_home / "projects" / _ClaudeHome.encode_cwd(cwd)
+    folder.mkdir(parents=True)
+    sid = "66666666-6666-4666-8666-666666666666"
+    (folder / f"{sid}.jsonl").write_text(f'{{"type":"user","cwd":"{cwd}"}}\n', encoding="utf-8")
+    (claude_home / "projects" / "some-other-encoded-folder").mkdir(parents=True)
+
+    real_iterdir = Path.iterdir
+
+    def _guarded_iterdir(self: Path) -> Iterator[Path]:
+        if self == claude_home / "projects":
+            raise AssertionError("discover_paths must not walk the projects root")
+        return real_iterdir(self)
+
+    monkeypatch.setattr(Path, "iterdir", _guarded_iterdir)
+    assert adapter.discover_sessions(cwd) == [sid]
 
 
 # ─── encode_cwd (the documented folder rule) ────────────────────────────────
@@ -1857,6 +2375,98 @@ def test_fleet_activity_multiple_threads_grouped_independently(
     assert all(session.parent_session_id == sid for session, _ in fleet)
 
 
+def test_subagent_turns_returns_the_threads_own_turns(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """A fleet child's own conversation, rendered through the SAME projection
+    the main thread's ``turns()`` uses — the turns sibling of
+    :meth:`ClaudeCodeAdapter.fleet_activity`, and what makes a fleet row's
+    ``session_id`` (the sub-agent thread id) reachable at all, since it never
+    appears in any workspace's own session listing (``discover_paths``
+    deliberately skips ``subagents/``)."""
+    sid = "19191919-1919-4191-8191-191919191919"
+    cwd = Path("/home/dev/work/fleet-turns")
+    _write_lines(
+        claude_home,
+        cwd,
+        sid,
+        [
+            '{"type":"user","uuid":"u1","timestamp":"2026-06-01T10:00:00.000Z",'
+            '"isSidechain":false,"message":{"role":"user","content":"fan out"}}',
+        ],
+    )
+    _write_subagent(
+        claude_home,
+        cwd,
+        sid,
+        "agent09",
+        [
+            '{"type":"user","uuid":"su1","isSidechain":true,"agentId":"agent09",'
+            '"timestamp":"2026-06-01T10:00:01.000Z",'
+            '"message":{"role":"user","content":"Explore the config loader."}}',
+            '{"type":"assistant","uuid":"sa1","isSidechain":true,"agentId":"agent09",'
+            '"timestamp":"2026-06-01T10:00:02.000Z","message":{"id":"sm1","role":"assistant",'
+            '"stop_reason":"tool_use",'
+            '"content":[{"type":"tool_use","id":"stu1","name":"Read",'
+            '"input":{"file_path":"config.py"}}]}}',
+            '{"type":"user","uuid":"sr1","isSidechain":true,"agentId":"agent09",'
+            '"timestamp":"2026-06-01T10:00:03.000Z","message":{"role":"user","content":['
+            '{"type":"tool_result","tool_use_id":"stu1","content":"def load(): ..."}]}}',
+            '{"type":"assistant","uuid":"sa2","isSidechain":true,"agentId":"agent09",'
+            '"timestamp":"2026-06-01T10:00:04.000Z","message":{"id":"sm2","role":"assistant",'
+            '"stop_reason":"end_turn",'
+            '"content":[{"type":"text","text":"It loads from config.py."}]}}',
+        ],
+    )
+
+    turns = adapter.subagent_turns(cwd, sid, "agent09")
+    assert len(turns) == 1
+    (turn,) = turns
+    assert turn.user_text == "Explore the config loader."
+    assert [(e.role, e.text) for e in turn.entries] == [
+        ("tool", "Read"),
+        ("assistant", "It loads from config.py."),
+    ]
+
+
+def test_subagent_turns_empty_for_unknown_thread(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """An id that isn't one of this session's own sub-agent threads degrades
+    to ``()``, never raises — the same posture as ``fleet_activity``."""
+    sid = "20202020-2020-4202-8202-202020202020"
+    cwd = Path("/home/dev/work/fleet-turns-unknown")
+    _write_lines(
+        claude_home,
+        cwd,
+        sid,
+        [
+            '{"type":"user","uuid":"u1","timestamp":"2026-06-01T10:00:00.000Z",'
+            '"isSidechain":false,"message":{"role":"user","content":"fan out"}}',
+        ],
+    )
+    _write_subagent(
+        claude_home,
+        cwd,
+        sid,
+        "agent10",
+        [
+            '{"type":"user","uuid":"su1","isSidechain":true,"agentId":"agent10",'
+            '"timestamp":"2026-06-01T10:00:01.000Z","message":{"role":"user","content":"go"}}',
+        ],
+    )
+    assert adapter.subagent_turns(cwd, sid, "nonexistent") == ()
+
+
+def test_subagent_turns_empty_when_no_subagents_dir(
+    adapter: ClaudeCodeAdapter, claude_home: Path
+) -> None:
+    """No ``subagents/`` dir at all is the common case — the cheap early exit
+    mirroring ``fleet_activity``'s own no-op."""
+    _install(claude_home, BASIC_CWD, BASIC_SID, BASIC)
+    assert adapter.subagent_turns(BASIC_CWD, BASIC_SID, "whatever") == ()
+
+
 def test_claude_offline_decoration_disallows_web_tools() -> None:
     """#148: `tools_offline` maps to Claude Code's `--disallowedTools` flag,
     dropping the two network-facing built-ins."""
@@ -1914,6 +2524,26 @@ def test_session_controls_empty_when_no_dot_claude(
     assert controls.commands == ()
     assert controls.skills == ()
     assert controls.mcp_servers == ()
+
+
+def test_project_mcp_servers_reads_the_worktrees_committed_registry(
+    adapter: ClaudeCodeAdapter, claude_home: Path, tmp_path: Path
+) -> None:
+    """The bare-names projection of the same scan, in declaration order.
+
+    Public because the container trust stamp pre-approves exactly this list, and
+    a second parser for one JSON object is how the two come to disagree. The
+    USER registry is not included — a container cannot reach it.
+    """
+    del claude_home
+    cwd = tmp_path / "wt"
+    cwd.mkdir()
+    (cwd / ".mcp.json").write_text(
+        json.dumps({"mcpServers": {"gitea": {}, "playwright": {}}}), encoding="utf-8"
+    )
+
+    assert adapter.project_mcp_servers(cwd) == ("gitea", "playwright")
+    assert adapter.project_mcp_servers(tmp_path / "bare") == ()
 
 
 def test_session_controls_tolerates_malformed_mcp_json(
