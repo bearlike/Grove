@@ -13,16 +13,11 @@
     },
     "playwright": {
       "command": "npx",
-      "args": [
-        "@playwright/mcp@latest"
-      ]
+      "args": ["@playwright/mcp@latest"]
     },
     "tmux": {
       "command": "npx",
-      "args": [
-        "-y",
-        "tmux-mcp"
-      ]
+      "args": ["-y", "tmux-mcp"]
     },
     "openalex": {
       "type": "http",
