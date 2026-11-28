@@ -4,6 +4,7 @@ import { code } from "./_source";
 import { describe, expect, it } from "vitest";
 
 import { RAIL_WIDTH } from "@/components/grove/shell/rail-width";
+import { shellTransition } from "@/components/grove/shell/shell-motion";
 
 /**
  * SOURCE assertions, deliberately — these are Tailwind classes on JSX
@@ -20,21 +21,26 @@ const sidebar = readFileSync("components/grove/shell/app-sidebar.tsx", "utf8");
 const header = readFileSync("components/grove/shell/shell-header.tsx", "utf8");
 const fleetTree = readFileSync("components/grove/fleet/fleet-tree.tsx", "utf8");
 const workPanel = readFileSync("components/grove/workspace/work-panel.tsx", "utf8");
+const css = readFileSync("app/globals.css", "utf8");
 
 describe("the desktop rail shares one readable measure", () => {
-  it("uses 23.8rem, approximately 305px at the desktop density root", () => {
+  it("uses 20.944rem, approximately 268px at the desktop density root", () => {
     // The measure moved OUT of this file when a second rail appeared (the
     // public share view), so the width is now asserted at its single source
     // and the shell is only checked for using it. Asserting the old literal
     // here would pin the spelling of a call site rather than the measure.
-    expect(RAIL_WIDTH).toBe("w-[23.8rem]");
-    expect(shell).toContain('collapsed ? "w-12" : RAIL_WIDTH');
+    expect(RAIL_WIDTH).toBe("w-[20.944rem]");
+    expect(shell).toContain('collapsed ? "w-0" : RAIL_WIDTH');
     expect(shell).not.toContain("w-65");
     expect(shell).not.toContain('"w-82"');
   });
 
-  it("collapsed width is untouched — collapse still narrows to the icon rail", () => {
-    expect(shell).toContain('"w-12"');
+  it("collapsed, the rail slides fully away and its content keeps its width", () => {
+    expect(shell).toContain('collapsed && !peek && "pointer-events-none opacity-0"');
+    expect(shell).toContain("inert={collapsed && !peek}");
+    // Peek floats the rail over the page as a panel without widening the slot.
+    expect(shell).toContain('peek && "rail-peek"');
+    expect(shell).toContain("<RailToggle />");
   });
 });
 
@@ -82,27 +88,33 @@ describe("the fleet list fills whichever container renders it (#57)", () => {
     // expression: the formatter is free to wrap the ternary across lines, and
     // the contract is what each state renders, not where the line breaks.
     expect(fleetTree).toContain('"w-full overflow-hidden px-2 pt-1 [@media(pointer:coarse)]:px-0.5"');
-    expect(fleetTree).toContain(': "w-full overflow-y-auto p-3"');
+    expect(fleetTree).toContain(': "w-full overflow-x-hidden overflow-y-auto p-4 pr-[calc(1rem-6px)] [scrollbar-gutter:stable]"');
   });
 });
 
 describe("the rail and workspace header are independently sized chrome", () => {
   it("shares the header band without a top-only shell inset", () => {
-    expect(shell).toContain("px-2 pb-2 md:pl-0");
-    expect(sidebar).toContain('"workspace-header flex shrink-0 items-center gap-2 [@media(pointer:coarse)]:h-14"');
-    expect(sidebar).toContain('<BrandMark className="size-7 shrink-0" />');
+    // The gutter is the theme's `shell-stage`, never spacing utilities here.
+    expect(shell).not.toContain("px-2 pb-2 md:pl-0");
+    expect(shell).toContain("shell-stage flex h-full min-w-0 flex-1 flex-col overflow-hidden");
+    expect(sidebar).toContain('"workspace-header shell-rail-band flex shrink-0 items-center gap-2"');
+    // The fixed rail toggle replaced the brand mark; the band keeps its slot.
+    expect(sidebar).not.toContain("<BrandMark");
+    expect(sidebar).toContain("<RailToggleSlot />");
   });
 
-  it("fits native 24px controls inside the 32px workspace header", () => {
+  it("fits native 24px controls inside the shell band", () => {
     expect(header).toContain('workspace-header');
-    expect(readFileSync("app/globals.css", "utf8")).toMatch(/\.workspace-header\s*\{\s*min-height: 32px/);
+    expect(css).toMatch(/\.workspace-header\s*\{\s*min-height: var\(--shell-band\)/);
     expect(header).not.toContain("h-12");
     expect(header).toContain("size-6 min-h-[24px] min-w-[24px]");
-    expect(header).toContain("[@media(pointer:coarse)]:h-14");
+    // The coarse-pointer height is the token's, not a second number per band.
+    expect(header).not.toContain("[@media(pointer:coarse)]:h-14");
   });
 
-  it("the header line still carries the toggle, the title and nothing portalled in", () => {
-    expect(header).toContain('data-testid="shell-sidebar-toggle"');
+  it("the header line keeps the toggle's slot while the rail is away, the title and nothing portalled in", () => {
+    expect(header).toContain("{collapsed ? <RailToggleSlot /> : null}");
+    expect(sidebar).toContain('data-testid="shell-sidebar-toggle"');
     expect(header).toMatch(/\{title \?\? sectionFor\(pathname\)\.label\}/);
   });
 });
@@ -130,9 +142,10 @@ describe("workspace search is an explicit dialog, not a persistent rail field", 
  */
 describe("the rail gutters its contents, and gutters them the same everywhere", () => {
   it("expanded, bands share a horizontal gutter while the scroller clears the edge fades", () => {
-    expect(fleetTree).toContain('"w-full overflow-y-auto p-3"');
-    expect(sidebar).toContain('collapsed ? "px-2 [@media(pointer:coarse)]:px-0.5" : "border-b border-border px-3"');
-    expect(sidebar).toContain('collapsed ? "p-2 [@media(pointer:coarse)]:px-0.5" : "p-3"');
+    // Every line starts on the tree's 1rem inset; the footer's account row bleeds its own padding past it.
+    expect(fleetTree).toContain('"w-full overflow-x-hidden overflow-y-auto p-4 pr-[calc(1rem-6px)] [scrollbar-gutter:stable]"');
+    expect(sidebar).toContain('collapsed ? "px-2 [@media(pointer:coarse)]:px-0.5" : "px-4"');
+    expect(sidebar).toContain('collapsed ? "p-2 [@media(pointer:coarse)]:px-0.5" : "px-1.5 py-3"');
   });
 
   it("collapsed, every band stays px-2 — 8 + a 32px icon + 8 IS the 48px rail", () => {
@@ -142,7 +155,6 @@ describe("the rail gutters its contents, and gutters them the same everywhere", 
     // expression: the formatter is free to wrap the ternary across lines, and
     // the contract is what each state renders, not where the line breaks.
     expect(fleetTree).toContain('"w-full overflow-hidden px-2 pt-1 [@media(pointer:coarse)]:px-0.5"');
-    expect(shell).toContain('"w-12"');
   });
 });
 
@@ -159,13 +171,23 @@ describe("roomier vertical spacing preserves compact horizontal controls", () =>
     expect(fleetTree).toContain(className);
   });
 
-  it("the footer's destinations run on the same rhythm as the list above them", () => {
-    expect(sidebar).toContain("flex shrink-0 flex-col gap-1.5 border-t");
+  it("lists the shell's destinations under New workspace, on the rows' own rhythm", () => {
+    expect(fleetTree).toMatch(/<div className=\{cn\("flex flex-col gap-0\.5", !collapsed && "-mx-2\.5"\)\}>\s*<div className="flex items-center gap-1\.5">/);
+    // A hairline sets Filter apart from New workspace on the one line they share.
+    expect(fleetTree).toContain('<Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />');
+    expect(fleetTree).toContain("{nav}");
+    // One rule closes the destinations, above the first group (pinned when there is one).
+    expect(fleetTree).toMatch(/\{nav\}\s*<\/div>\s*\{\/\*[^*]*\*\/\}\s*\{collapsed \? null : <Separator data-testid="rail-nav-divider" \/>\}/);
+    // Search leads them: an action in the same row geometry as the routes.
+    const nav = sidebar.slice(sidebar.indexOf("nav={"), sidebar.indexOf("/>\n      </div>", sidebar.indexOf("nav={")));
+    expect(nav.indexOf("<SearchRow")).toBeGreaterThan(-1);
+    expect(nav.indexOf("<SearchRow")).toBeLessThan(nav.indexOf("RAIL_ITEMS.map"));
+    expect(sidebar.match(/className=\{navRowClass\(collapsed\)\}/g)).toHaveLength(2);
   });
 
-  it("keeps body lines closer than neighboring workspace cards", () => {
-    const metrics = code("components/grove/fleet/workspace-metrics.tsx");
-    expect(metrics).toMatch(/flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="rail-metadata"/);
+  it("keeps rows of one group closer than neighboring groups", () => {
+    expect(fleetTree).toContain('className="-mx-2.5 flex flex-col gap-0.5 [section+&]:mt-1"');
+    expect(fleetTree).toContain('cn("flex flex-col gap-0.5", (isPinned || group.repoName)');
     expect(fleetTree).toContain('className="flex flex-col gap-3"');
   });
 });
@@ -188,16 +210,18 @@ describe("the daemon's version and uptime live in the status footer, not the rai
     expect(sidebar).toContain("AccountMenu");
   });
 
-  it("mounts the status footer exactly once, in the shell", () => {
-    expect(shell.match(/<StatusFooter/g) ?? []).toHaveLength(1);
+  it("replaces the constant status footer with attention nav badges in the rail", () => {
+    expect(shell).not.toContain("<StatusFooter");
+    expect(shell).toContain("fleetAttention={footer.attention}");
+    expect(shell).toContain("usageAttention={footer.usageAttention}");
   });
 });
 
 /** Three adjacent 32px bands read through their closing rules, not gaps. */
 describe("workspace chrome has a fixed three-band budget", () => {
-  it("closes the shell header at its 32px band edge", () => {
+  it("closes the shell header at the shell band's edge", () => {
     expect(header).toContain('workspace-header');
-    expect(readFileSync("app/globals.css", "utf8")).toMatch(/\.workspace-header\s*\{\s*min-height: 32px/);
+    expect(css).toMatch(/\.workspace-header\s*\{\s*min-height: var\(--shell-band\)/);
     expect(header).toContain('border-b border-border');
     expect(header).not.toContain('h-8');
   });
@@ -208,18 +232,20 @@ describe("workspace chrome has a fixed three-band budget", () => {
    * therefore bought only the smaller type, which measured 9.6px on the built
    * app: metadata size on the app's primary navigation.
    */
-  it("uses the vendor's nav type inside an explicit 32px work band", () => {
+  it("uses the vendor's nav type inside the same shell band as the header", () => {
     expect(workPanel).toContain('AdaptiveTabsList');
     expect(workPanel).toContain('workspace-work-tabs');
-    expect(readFileSync("app/globals.css", "utf8")).toMatch(/\.workspace-work-tabs\s*\{\s*min-height: 32px/);
+    expect(css).toMatch(/\.workspace-work-tabs\s*\{\s*min-height: var\(--shell-band\)/);
     expect(workPanel).not.toContain('"pt-4"');
     expect(workPanel).not.toContain('activeTab === "diagram" ? "pt-0" : "pt-4"');
   });
 
-  it("keeps native pane navigation at the rendered type floor with no inter-band gap", () => {
+  it("shows or hides the work panel with one toggle, and keeps the work tabs on the vendored line tabs", () => {
     const workspace = readFileSync("components/grove/workspace/index.tsx", "utf8");
     const adaptive = readFileSync("components/grove/workspace/adaptive-tabs.tsx", "utf8");
-    expect(workspace).toContain('AdaptiveTabsList className="h-full"');
+    expect(workspace).toContain('data-testid="pane-toggle"');
+    expect(workspace).toContain("<PanelRightIcon");
+    expect(workspace).not.toContain("AdaptiveTabsList");
     expect(adaptive).toContain('variant="line"');
     expect(adaptive).toContain('@/components/ui/tabs');
     expect(workspace).not.toContain('@/components/assistant-ui/tabs');
@@ -251,22 +277,78 @@ describe("workspace chrome has a fixed three-band budget", () => {
 });
 
 
-describe("the shell keeps its structural edges", () => {
-  it("separates the rail with a border instead of a second width", () => {
-    expect(shell).toContain('border-r border-border');
+/**
+ * THE SHELL'S LANGUAGE (design-system section 13): one canvas, panels floating
+ * on it, one gap. The look lives in `globals.css` as five classes over four
+ * tokens, and shell files only NAME those classes. A source census, because the
+ * failure is a file quietly drawing its own frame, which renders fine.
+ */
+describe("the shell is one canvas with floating panels", () => {
+  const SHELL_FILES = [
+    "components/grove/shell/app-shell.tsx",
+    "components/grove/shell/app-sidebar.tsx",
+    "components/grove/shell/shell-header.tsx",
+    "components/grove/annotation/annotation-host.tsx",
+    "components/grove/split-handle.tsx",
+    "components/grove/workspace/index.tsx",
+    "components/grove/public/public-workspace.tsx",
+  ];
+  const sources = new Map(SHELL_FILES.map((file) => [file, code(file)]));
+
+  it("defines each shell token once, in the theme", () => {
+    for (const token of ["--shell-gap", "--shell-band", "--shell-radius", "--shell-hairline"]) {
+      expect(css, token).toMatch(new RegExp(`:root \\{[^}]*${token}: [\\d.]+px;`));
+    }
+    // Every line the shell draws is the one hairline in the one colour.
+    expect(css).toMatch(/\.shell-panel:not\(:has\(\.shell-panel\)\) \{[^}]*border: var\(--shell-edge\) solid var\(--shell-line\)/);
+    expect(css).toMatch(/\.workspace-work-tabs \{[^}]*border-bottom: var\(--shell-hairline\) solid var\(--shell-line\)/);
+    // No second spelling of the gap or the band anywhere in the stylesheet.
+    expect(css).not.toMatch(/min-height: (60|52|48|47|45)px/);
   });
 
-  it("keeps the split separator full-height on its existing border rule", () => {
-    // ONE divider for every split in the app: the workspace's and the
-    // annotation pane's both compose `SplitHandle`, and that atom is where the
-    // full-height rule lives. A second `ResizableHandle` call site is how two
-    // splits come to draw two different dividers.
-    const handle = readFileSync("components/grove/split-handle.tsx", "utf8");
-    expect(handle).toContain('"h-full transition-colors after:w-3');
+  it("draws the rail on the canvas, with no fill or divider of its own", () => {
+    expect(shell).toContain("shell-canvas flex h-dvh w-full flex-col overflow-hidden");
+    expect(shell).not.toContain("bg-surface-rail");
+    expect(shell).not.toContain("border-r");
+  });
+
+  it("gives every page one panel, from the one host every route renders in", () => {
+    const host = sources.get("components/grove/annotation/annotation-host.tsx")!;
+    expect(host.match(/shell-panel/g)).toHaveLength(2);
+    expect(shell).toContain("<AnnotationHost>{children}</AnnotationHost>");
+    // The workspace splits into two panels of its own.
+    expect(sources.get("components/grove/workspace/index.tsx")!.match(/"shell-panel /g)).toHaveLength(2);
+  });
+
+  it("never lets a shell file paint its own surface or frame", () => {
+    for (const [file, source] of sources) {
+      expect(source, file).not.toMatch(/\bbg-(?:surface-(?:base|rail|sunken)|background)\b/);
+      expect(source, file).not.toMatch(/\bborder-[lr]\b/);
+    }
+  });
+
+  it("opens and closes in one layout change, never by tweening a size", () => {
+    // Tweening a width re-wraps the transcript on every frame. The slide is
+    // `shellTransition`'s view transition; a size transition here undoes it.
+    for (const [file, source] of sources) {
+      expect(source, file).not.toMatch(/transition-\[(?:width|flex-grow|padding)/);
+    }
+    expect(css).not.toMatch(/\.shell-(?:stage|split|rail-toggle)[^{]*\{[^}]*transition: (?:width|padding|left)/);
+    // With no document (this runner), the change simply runs, exactly once.
+    let runs = 0;
+    shellTransition(() => { runs += 1; });
+    expect(runs).toBe(1);
+  });
+
+  it("splits with the shell's gap, through the one handle", () => {
+    // ONE handle for every split in the app: the workspace's and the
+    // annotation pane's both compose `SplitHandle`. A second `ResizableHandle`
+    // call site is how two splits come to draw two different gaps.
+    expect(sources.get("components/grove/split-handle.tsx")).toContain('"shell-split h-full after:w-3"');
+    expect(css).toMatch(/\.shell-split\s*\{\s*width: var\(--shell-gap\)/);
     for (const file of ["components/grove/workspace/index.tsx", "components/grove/annotation/annotation-host.tsx"]) {
-      const source = readFileSync(file, "utf8");
-      expect(source, file).toContain("<SplitHandle");
-      expect(source, file).not.toContain("<ResizableHandle");
+      expect(sources.get(file), file).toContain("<SplitHandle");
+      expect(sources.get(file), file).not.toContain("<ResizableHandle");
     }
   });
 });
@@ -305,39 +387,34 @@ describe("the workspace header navigates and no longer reports", () => {
 });
 
 /** Browser tests measure height and adjacency; these pin the composition boundary. */
-describe("session navigation composes the shared card material", () => {
-  it("uses CardShell without importing or modifying the vendored Card", () => {
-    expect(fleetTree).toContain('from "@/components/grove/card"');
+describe("session navigation is a flat list, not a stack of cards", () => {
+  it("composes neither Grove's card nor the vendored one", () => {
+    expect(fleetTree).not.toContain('from "@/components/grove/card"');
     expect(fleetTree).not.toContain('from "@/components/ui/card"');
     expect(fleetTree).not.toContain('h-17 w-full');
   });
 
-  it("leads with the agent tile and keeps independent states off the title line", () => {
+  it("gives the link to the title alone", () => {
     const row = code("components/grove/fleet/fleet-tree.tsx").split("function WorkspaceRow")[1];
-    const header = row.match(/<header\b[\s\S]*?<\/header>/)?.[0];
-    expect(header).toBeDefined();
-    expect(row.indexOf('data-testid="rail-agent-tile"')).toBeGreaterThan(-1);
-    expect(row.indexOf('data-testid="rail-agent-tile"')).toBeLessThan(row.indexOf("<header"));
-    expect(header).not.toContain("<AgentMark");
-    expect(header).toContain("<LoopingText");
-    expect(header).toContain("text-base");
-    expect(header).not.toContain('data-testid="fleet-row-attention-mark"');
-    expect(header).not.toContain('data-testid="fleet-row-phase-mark"');
-    expect(row).toContain('data-testid="rail-context"');
+    const link = row.match(/<Link\b[\s\S]*?<\/Link>/)?.[0];
+    expect(link).toBeDefined();
+    expect(link).toContain("<LoopingText");
+    expect(link).toContain("text-sm");
+    expect(link).not.toContain("<AgentMark");
+    expect(row).not.toContain('data-testid="rail-context"');
   });
 
-  it("uses the same tile-and-lines anatomy for the loading skeleton", () => {
+  it("uses the same one-line anatomy for the loading skeleton", () => {
     const skeleton = fleetTree.split("function FleetSkeleton")[1];
-    expect(skeleton).toContain("<CardShell");
-    expect(skeleton).toContain('<Skeleton className="size-10 shrink-0" />');
-    expect(skeleton).not.toContain("h-17");
+    expect(skeleton).not.toContain("<CardShell");
+    expect(skeleton).toContain("min-h-8");
   });
 
   it("keeps options outside the navigation link with an actual pointer floor", () => {
     const row = code("components/grove/fleet/fleet-tree.tsx").split("function WorkspaceRow")[1];
     expect(row.indexOf("</Link>")).toBeLessThan(row.indexOf("<DropdownMenuTrigger"));
-    expect(row).toContain("min-h-[28px]");
-    expect(row).toContain("min-w-[28px]");
+    expect(fleetTree).toContain("min-h-[28px] min-w-[28px]");
+    expect(row).toContain("TRAILING_TARGET");
     expect(row).not.toContain("opacity-80");
   });
 });
@@ -353,8 +430,8 @@ describe("the sidebar keeps its scanned-text and project identity contracts", ()
     expect(fleetTree).not.toContain("BRANCH_GLYPH");
   });
 
-  it("keeps a flat row's project name in the accessible description rather than a third line", () => {
-    expect(fleetTree).toContain('<span className="sr-only">Project: {row.repoName}</span>');
+  it("keeps a flat row's project name in the accessible name rather than a second line", () => {
+    expect(fleetTree).toContain("${row.repoName}. ${state.agent_name}.`}");
     expect(fleetTree).not.toContain("PROJECT_MIN_WIDTH");
   });
 

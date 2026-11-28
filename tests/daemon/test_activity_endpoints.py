@@ -12,7 +12,7 @@ import json
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI
@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from starlette.middleware.gzip import GZipMiddleware
 
 from grove.core.activity import ActivityService, DashboardDelta
+from grove.core.activity_runtime import ActivityRuntime
 from grove.core.config import GroveConfig
 from grove.core.contracts.activity import DashboardEvent
 from grove.core.contracts.views import WorkspacePaneView
@@ -152,6 +153,12 @@ def test_workspace_activity_reuses_the_maintained_row(
     def _boom(*_args: object, **_kwargs: object) -> object:
         raise AssertionError("maintained activity must not be recomputed")
 
+    # The daemon serves before its first projection is built, and a row that is
+    # not built yet is rightly computed. Without this wait the request raced the
+    # bootstrap, and lost whenever git ran slowly late in a long test process.
+    assert client.portal is not None
+    runtime: ActivityRuntime = cast(FastAPI, client.app).state.activity_runtime
+    client.portal.call(runtime.wait_ready)
     monkeypatch.setattr(ActivityService, "_workspace_activity", _boom)
     assert client.get("/workspaces/a1/activity").status_code == 200
 

@@ -51,7 +51,7 @@ function recorded(
 
 function render(data: unknown): string {
   history.data = data;
-  return renderToStaticMarkup(<WorkspaceHistoryDialog workspaceId="ws1" repoRoot="/repo" />);
+  return renderToStaticMarkup(<WorkspaceHistoryDialog workspaceId="ws1" repo={{ node: null, root: "/repo" }} />);
 }
 
 const NAME = {
@@ -70,8 +70,8 @@ describe("the public Info tab history gate", () => {
       fs.readFile(new URL("../../components/grove/workspace/info-tab.tsx", import.meta.url), "utf8"),
     );
 
-    expect(source).toContain("useWorkspaceHistory(repoRoot === null ? null : state.id)");
-    expect(source).toContain("{repoRoot !== null && <WorkspaceHistoryDialog workspaceId={state.id} repoRoot={repoRoot} />}");
+    expect(source).toContain("useWorkspaceHistory(repo === null ? null : state.id)");
+    expect(source).toContain("{repo !== null && <WorkspaceHistoryDialog workspaceId={state.id} repo={repo} />}");
   });
 });
 

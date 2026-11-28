@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 import { Providers } from "@/components/grove/providers";
-import { GeistMono, GeistSans } from "./fonts";
+import { GeistMono, GeistSans, SourceSerif } from "./fonts";
 import { TITLE_TEMPLATE } from "./title";
 
 import "./globals.css";
@@ -54,7 +54,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      className={`${GeistSans.variable} ${GeistMono.variable} ${SourceSerif.variable}`}
     >
       <body className="font-sans antialiased">
         {/* THE TOAST HOST IS INSIDE `Providers`, NOT HERE. It needs that file's

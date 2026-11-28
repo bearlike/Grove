@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { CircleHelpIcon } from "lucide-react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -18,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { SessionOverview } from "./session-overview";
 import { replyCount } from "@/lib/grove/adapters";
 import { useHasUnread } from "./unread";
-import { COLUMN_KEYS, kanbanColumns, UNREPORTED_COLUMN, type ColumnKey, type Selection } from "./kanban";
+import { COLUMN_KEYS, columnOf, kanbanColumns, UNREPORTED_COLUMN, type ColumnKey, type Selection } from "./kanban";
 import { overviewAlign, OVERVIEW_COLLISION_PADDING, type OverviewAlign } from "./overview-placement";
 import { phaseGlyph, phaseLabel } from "./tokens";
 import { WorkspaceCard } from "./workspace-card";
@@ -57,7 +58,23 @@ export function FleetBoard({
   /** Fold empty columns to a rail. The filter menu owns the switch. */
   hideEmpty?: boolean;
 }): React.ReactNode {
-  const columns = kanbanColumns(rows);
+  // A CARD THAT CHANGES COLUMN GLIDES THERE. The browser's view transition
+  // does the tween: the board holds the old arrangement for the one commit in
+  // which the new one arrives, then swaps inside `startViewTransition`, and
+  // each card's own `view-transition-name` pairs its two positions. Where the
+  // API is missing, or motion is unwanted, the swap is immediate.
+  const arrangement = rows.map((row) => `${row.workspace.state.id}:${columnOf(row)}`).join("|");
+  const [held, setHeld] = useState({ arrangement, rows });
+  const moving = held.arrangement !== arrangement;
+  useEffect(() => {
+    if (!moving) return;
+    const swap = (): void => setHeld({ arrangement, rows });
+    if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) swap();
+    else document.startViewTransition(() => flushSync(swap));
+    // `rows` is read at the swap; only a changed arrangement starts one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrangement]);
+  const columns = kanbanColumns(moving ? held.rows : rows);
   // A reader can open one folded column without changing the switch — "show
   // me Verify anyway" is a glance, not a preference. Reset when rows arrive
   // in it, because then it is no longer empty and the fold does not apply.
@@ -175,6 +192,8 @@ function BoardCard({
     <KanbanBoardColumnListItem
       cardId={id}
       className="fleet-board-card list-none border-0 p-0"
+      // The name that pairs this card's old and new place across a column move.
+      style={{ viewTransitionName: `board-${id.replace(/[^A-Za-z0-9_-]/g, "_")}` }}
       data-testid="fleet-board-card"
       data-blocked={row.workspace.phase?.blocked ? "true" : "false"}
     >
@@ -190,6 +209,7 @@ function BoardCard({
             <WorkspaceCard
               workspace={row.workspace}
               repoName={row.repoName}
+              node={row.node}
               grouped={grouped}
               selected={selected}
               onSelectedChange={onToggleSelected}

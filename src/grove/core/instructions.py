@@ -30,6 +30,18 @@ from typing import TYPE_CHECKING, Final, Literal
 if TYPE_CHECKING:
     from grove.core.agents.model import AgentQuestion, AnswerSelection
 
+#: What Grove can do for the person, said once wherever an agent gets its
+#: standing context (the start brief, the MCP instructions, `working-in-grove`).
+#: Agents never offered these because nothing told them they exist. It is spent
+#: on every session, so it is capped at 350 characters and a test holds the cap.
+FEATURE_HINT: Final = (
+    "Offer a Grove feature when one fits, in passing and never as a blocker: attach files or "
+    "links as artifacts (PDF, CSV, images, diffs); mermaid in a reply renders in the web "
+    "transcript; draw.io diagrams for visuals to edit together; ticket and todo progress; "
+    "mailbox to other agents; image annotation in the web composer; the web app's "
+    '"Take the tour".'
+)
+
 # Which of Grove's three voices a block carries. A closed set because it drives
 # the body renderers below and because it is published to the agent verbatim —
 # a new kind is a new sentence a model reads, not a free-form label.

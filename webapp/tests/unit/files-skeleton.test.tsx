@@ -40,10 +40,9 @@ describe("the Files skeleton", () => {
     expect(loaded).toContain('data-testid="files-tab"');
   });
 
-  it("is a card with a header band, not a bare block", () => {
-    expect(pending).toContain('data-slot="card"');
-    expect(pending).toContain('data-slot="card-header"');
-    expect(pending).toContain('data-slot="card-action"');
+  it("is a headed panel section, not a bare block", () => {
+    expect(pending).toContain("panel-section");
+    expect(pending).toContain('data-testid="panel-section-toggle"');
   });
 
   it("stands in one bar per file row", () => {

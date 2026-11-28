@@ -4,7 +4,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { AppIcon, isIconSlug } from "@/components/grove/app-icon";
-import { enrichedCatalog, modelOptions } from "@/components/grove/model-option";
+import {
+  ModelRowBody,
+  enrichedCatalog,
+  modelOptions,
+  modelRows,
+  parseModelPickerPrefs,
+  type ModelPickerPrefs,
+  type ScoredModelOption,
+} from "@/components/grove/model-option";
 import {
   contextWindowLabel,
   modelIconSlug,
@@ -41,6 +49,15 @@ describe("modelNamespace", () => {
     expect(modelNamespace(["fable", "fable-5"])).toBe("");
     expect(modelNamespace(["opus", "opus-5", "opus-4"])).toBe("");
     expect(modelNamespace(["only-one"])).toBe("");
+  });
+
+  it("folds the gateway prefix even when a curated catalog mixes in bare aliases", () => {
+    // The claude-litellm roster: aliases beside `anthropic-` ids. One bare id
+    // used to disable the fold for every row.
+    const curated = ["opus", "sol", "anthropic-qwen-max[1m]", "anthropic-grok-4.7", "flint:40b-a2b", "anthropic-qwen3.8:27b"];
+    const namespace = modelNamespace(curated);
+    expect(namespace).toBe("anthropic-");
+    expect(curated.map((id) => modelLabel(id, namespace))).toEqual(["Opus", "Sol", "Qwen-Max", "grok-4.7", "flint:40b-a2b", "qwen3.8:27b"]);
   });
 
   it("folds on slash and colon separators too", () => {
@@ -161,6 +178,133 @@ describe("modelOptions", () => {
     // The folded-out namespace AND the marker must both stay searchable.
     expect(options[0]?.keywords).toEqual(["anthropic-deepseek-v4-pro[1m]"]);
     expect(renderToStaticMarkup(<>{options[0]?.icon}</>)).toContain('data-testid="model-mark"');
+  });
+
+  const STATS = [
+    { id: "anthropic-opus", name: null, context_window: null, score: 20, output_cost: 25, speed: 50 },
+    { id: "anthropic-gpt-6-astra", name: null, context_window: null, score: 64.8, output_cost: 0.4, speed: 150 },
+    { id: "anthropic-fable", name: null, context_window: null, score: 42.4, output_cost: 3 },
+    { id: "anthropic-unscored", name: null, context_window: null },
+    "anthropic-bare",
+  ];
+  const ALL: ModelPickerPrefs = {
+    sort: "catalog",
+    direction: "desc",
+    badges: { score: true, cost: true, speed: true },
+  };
+  const ids = (rows: ReturnType<typeof modelRows>) => rows.flatMap((g) => g.options.map((o) => o.id));
+  const markup = (option: ScoredModelOption | undefined) =>
+    option?.badge ? renderToStaticMarkup(<>{option.badge}</>) : null;
+
+  it("badges only rows with stats, each coloured against the list's own range", () => {
+    const [group] = modelRows(modelOptions(STATS).options, ALL, "anthropic-");
+    const rows = group!.options;
+    expect(group!.heading).toBe("anthropic-");
+    expect(markup(rows[0])).toMatch(/data-kind="score"[^>]*--score:0\.000[^>]*>20</);
+    expect(markup(rows[1])).toMatch(/data-kind="score"[^>]*--score:1\.000[^>]*>65</);
+    // Cost is inverted — the cheapest row is the green end — and formatted per magnitude.
+    expect(markup(rows[1])).toMatch(/data-kind="cost"[^>]*--score:1\.000[^>]*>\$0\.4</);
+    expect(markup(rows[0])).toMatch(/data-kind="cost"[^>]*--score:0\.000[^>]*>\$25</);
+    expect(markup(rows[1])).toContain(">150 t/s<");
+    // A shown stat this row lacks keeps an empty slot, so the speed column does not shift.
+    expect(markup(rows[2])).toContain('data-testid="model-stat-gap" data-kind="speed"');
+    expect([markup(rows[3]), markup(rows[4])]).toEqual([null, null]);
+    expect(renderToStaticMarkup(<ModelRowBody model={rows[0]!} />)).toContain('data-testid="model-stats"');
+  });
+
+  it("hides the badges a reader switched off, and drops rows left with none", () => {
+    const [group] = modelRows(modelOptions(STATS).options, { ...ALL, badges: { score: false, cost: false, speed: true } }, "");
+    expect(markup(group!.options[0])).not.toContain('data-kind="score"');
+    expect(markup(group!.options[0])).toContain('data-kind="speed"');
+    expect(markup(group!.options[2])).toBeNull();
+  });
+
+  it("puts a lone value mid-ramp rather than dividing by zero", () => {
+    const [group] = modelRows(modelOptions([{ id: "only", name: null, context_window: null, score: 50 }]).options, ALL, "");
+    expect(markup(group!.options[0])).toContain("--score:0.500");
+  });
+
+  it.each([
+    ["score", "desc", ["anthropic-gpt-6-astra", "anthropic-fable", "anthropic-opus"]],
+    ["score", "asc", ["anthropic-opus", "anthropic-fable", "anthropic-gpt-6-astra"]],
+    ["cost", "asc", ["anthropic-gpt-6-astra", "anthropic-fable", "anthropic-opus"]],
+    ["cost", "desc", ["anthropic-opus", "anthropic-fable", "anthropic-gpt-6-astra"]],
+    ["speed", "desc", ["anthropic-gpt-6-astra", "anthropic-opus", "anthropic-fable"]],
+    ["speed", "asc", ["anthropic-opus", "anthropic-gpt-6-astra", "anthropic-fable"]],
+  ] as const)("sorts by %s %s, rows without the stat last in catalog order", (sort, direction, first) => {
+    const order = ids(modelRows(modelOptions(STATS).options, { ...ALL, sort, direction }, ""));
+    expect(order.slice(0, 3)).toEqual(first);
+    expect(order.slice(3)).toEqual(["anthropic-unscored", "anthropic-bare"]);
+  });
+
+  it("keeps catalog order whatever the direction", () => {
+    const catalog = ids(modelRows(modelOptions(STATS).options, ALL, ""));
+    expect(ids(modelRows(modelOptions(STATS).options, { ...ALL, direction: "asc" }, ""))).toEqual(catalog);
+  });
+
+  it.each([
+    ["asc", ["Anthropic", "OpenAI", "Other"]],
+    ["desc", ["OpenAI", "Anthropic", "Other"]],
+  ] as const)("groups by provider alphabetically %s, catalog order inside, unknowns last as Other", (direction, headings) => {
+    const rows = modelRows(
+      modelOptions([...STATS, "fast-group", "anthropic-sonnet"]).options,
+      { ...ALL, sort: "provider", direction },
+      "x",
+    );
+    expect(rows.map((g) => g.heading)).toEqual(headings);
+    expect(Object.fromEntries(rows.map((g) => [g.heading, g.options.map((o) => o.id)]))).toEqual({
+      Anthropic: ["anthropic-opus", "anthropic-fable", "anthropic-sonnet"],
+      OpenAI: ["anthropic-gpt-6-astra"],
+      Other: ["anthropic-unscored", "anthropic-bare", "fast-group"],
+    });
+  });
+
+  // OpenCode addresses every model as `provider/model`, so its catalog has one
+  // namespace per provider rather than one for the whole list.
+  const OPENCODE = [
+    { id: "litellm/opus", name: null, context_window: null, score: 52 },
+    { id: "litellm/gpt-5.6-sol", name: "Sol", context_window: null },
+    "opencode/big-pickle",
+    { id: "openrouter/anthropic/claude-opus-5.5", name: null, context_window: null, score: 60 },
+  ];
+
+  it("heads one group per provider for a provider/model catalog, folding the provider out of each row", () => {
+    const { namespace, options } = modelOptions(OPENCODE);
+    expect(namespace).toBe("");
+    const rows = modelRows(options, ALL, undefined);
+    expect(rows.map((g) => [g.heading, g.options.map((o) => o.name)])).toEqual([
+      ["litellm", ["Opus", "Sol"]],
+      // The same rule a bare alias gets everywhere: all letters, so capitalised.
+      ["opencode", ["Big-Pickle"]],
+      ["openrouter", ["anthropic/claude-opus-5.5"]],
+    ]);
+    expect(ids(rows)).toEqual(OPENCODE.map((entry) => (typeof entry === "string" ? entry : entry.id)));
+  });
+
+  it("keeps a provider/model catalog flat and fully spelled under a stat sort", () => {
+    const rows = modelRows(modelOptions(OPENCODE).options, { ...ALL, sort: "score" }, undefined);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.options.slice(0, 2).map((o) => o.name)).toEqual([
+      "openrouter/anthropic/claude-opus-5.5",
+      "litellm/opus",
+    ]);
+  });
+
+  it("does not section a catalog where any id lacks a provider", () => {
+    const rows = modelRows(modelOptions(["litellm/opus", "sonnet"]).options, ALL, undefined);
+    expect(rows.map((g) => g.heading)).toEqual([undefined]);
+  });
+
+  it("reads stored prefs defensively, falling back field by field", () => {
+    expect(parseModelPickerPrefs(null)).toEqual(ALL);
+    expect(parseModelPickerPrefs("not json")).toEqual(ALL);
+    // A value the previous build wrote (`score-desc`) is no longer a sort, so it reads as the default.
+    expect(parseModelPickerPrefs('{"sort":"score-desc","direction":"up","badges":{"cost":false}}')).toEqual({
+      sort: "catalog",
+      direction: "desc",
+      badges: { score: true, cost: false, speed: true },
+    });
+    expect(parseModelPickerPrefs('{"sort":"speed","direction":"asc"}')).toMatchObject({ sort: "speed", direction: "asc" });
   });
 
   it("leaves a Codex catalog whole", () => {

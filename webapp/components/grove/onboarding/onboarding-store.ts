@@ -20,14 +20,12 @@ export const SEEN_KEY = "grove.onboarding.seen";
  */
 export type OnboardingDemand =
   // landing page
-  | { readonly kind: "sample-image" }
   | { readonly kind: "annotate" }
   | { readonly kind: "prompt"; readonly text: string }
   | { readonly kind: "reset" }
   // workspace page
   | { readonly kind: "pane"; readonly view: "split" | "transcript" | "work" }
-  | { readonly kind: "work-tab"; readonly tab: "terminal" | "info" | "diagram" }
-  | { readonly kind: "workspace-prompt"; readonly text: string };
+  | { readonly kind: "work-tab"; readonly tab: "changes" | "info" | "diagram" };
 
 interface OnboardingUi {
   readonly open: boolean;

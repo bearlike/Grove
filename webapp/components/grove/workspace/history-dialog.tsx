@@ -15,7 +15,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { historyTimeline, type HistoryEvent } from "@/lib/grove/adapters/history-timeline";
 import { ticketKey, useTicketProviders, useTickets, useWorkspaceHistory } from "@/lib/grove/hooks";
-import type { RecordedTicketView, TicketProviderView, TicketRef, WorkspaceHistoryView } from "@/lib/grove/api";
+import type {
+  RecordedTicketView,
+  RepoRef,
+  TicketProviderView,
+  TicketRef,
+  WorkspaceHistoryView,
+} from "@/lib/grove/api";
 import { HistoryFeed } from "./history-feed";
 
 /**
@@ -27,10 +33,10 @@ import { HistoryFeed } from "./history-feed";
  */
 export function WorkspaceHistoryDialog({
   workspaceId,
-  repoRoot,
+  repo,
 }: {
   workspaceId: string;
-  repoRoot: string;
+  repo: RepoRef;
 }): React.ReactNode {
   const history = useWorkspaceHistory(workspaceId);
   const [open, setOpen] = useState(false);
@@ -65,7 +71,7 @@ export function WorkspaceHistoryDialog({
             Recorded progress, names and tickets in one chronology.
           </DialogDescription>
         </DialogHeader>
-        {open && <HistoryContent recorded={recorded} repoRoot={repoRoot} />}
+        {open && <HistoryContent recorded={recorded} repo={repo} />}
         {history.isError && (
           <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border pt-3">
             <p className="min-w-0 text-xs text-content-secondary">
@@ -88,10 +94,10 @@ export function WorkspaceHistoryDialog({
 
 function HistoryContent({
   recorded,
-  repoRoot,
+  repo,
 }: {
   recorded: WorkspaceHistoryView;
-  repoRoot: string;
+  repo: RepoRef;
 }): React.ReactNode {
   // Radix unmounts the content while closed, keeping conversion and ticket
   // enrichment off the Task card's ordinary render path.
@@ -103,8 +109,8 @@ function HistoryContent({
     }),
     [recorded.tickets],
   );
-  const providers = useTicketProviders(repoRoot);
-  const resolved = useTickets(repoRoot, refs.map(({ ref }) => ref), configuredProviders(providers.data));
+  const providers = useTicketProviders(repo);
+  const resolved = useTickets(repo, refs.map(({ ref }) => ref), configuredProviders(providers.data));
   const ticketUrls = new Map(
     refs.flatMap(({ ticketKey: recordedKey, ref }) => {
       const url = resolved.byKey.get(ticketKey(ref))?.url;

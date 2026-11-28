@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ExternalLinkIcon, LinkIcon, PaperclipIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
-import { CardScroll, SectionCard } from "@/components/grove/card";
+import { CardScroll, PanelSection } from "@/components/grove/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { artifactDetail, artifactFaviconUrl, artifactName } from "@/lib/grove/adapters";
@@ -16,7 +16,7 @@ import { FileTypeIcon } from "./file-type-icon";
 /** The record fields an artifact surface reads: the list, and what makes a path relative. */
 type ArtifactOwner = Pick<WorkspaceStateView, "id" | "artifact_refs" | "worktree_path" | "repo_root">;
 
-const ROW = "flex w-full min-w-0 items-center gap-2 px-3 py-2 text-start";
+const ROW = "flex w-full min-w-0 items-center gap-2 px-3 py-2.5 text-start";
 // Same inset, opaque focus mark a ticket row carries; see `TicketRow` for why.
 // The Controls tab's own focus contract (`tests/unit/controls-focus.test.ts`).
 const CONTROL_FOCUS = "min-h-[24px] border focus-visible:border-ring focus-visible:ring-ring/50";
@@ -44,16 +44,11 @@ export function ArtifactsCard({ state }: { state: ArtifactOwner }) {
   if (refs.length === 0) return null;
 
   return (
-    <SectionCard
+    <PanelSection
       icon={<PaperclipIcon />}
       title="Artifacts"
-      action={
-        <span className="text-xs tabular-nums text-content-tertiary" data-testid="artifact-count">
-          {refs.length} attached
-        </span>
-      }
+      summary={<span data-testid="artifact-count">{refs.length} attached</span>}
       flush
-      className="@xl:col-span-2"
       data-testid="artifacts-card"
     >
       <CardScroll className="max-h-80">
@@ -93,7 +88,7 @@ export function ArtifactsCard({ state }: { state: ArtifactOwner }) {
         detail={open ? artifactDetail(open, roots) : ""}
         onClose={() => setOpen(null)}
       />
-    </SectionCard>
+    </PanelSection>
   );
 }
 
@@ -113,11 +108,12 @@ export function ArtifactControlsCard({ state }: { state: ArtifactOwner }) {
   const error = attach.error ?? detach.error;
 
   return (
-    <SectionCard
+    <PanelSection
       icon={<PaperclipIcon />}
       title="Artifacts"
+      summary={refs.length > 0 ? `${refs.length} attached` : "None"}
+      defaultOpen={refs.length > 0}
       description="Attach a file path or a link. It opens from the Info tab."
-      className="@xl:col-span-2"
       data-testid="artifact-controls"
     >
       <form
@@ -172,11 +168,11 @@ export function ArtifactControlsCard({ state }: { state: ArtifactOwner }) {
       {refs.length > 0 && (
         <ul className="divide-y divide-border">
           {refs.map((ref) => (
-            <li key={ref.id} className="flex min-w-0 items-center gap-2 py-1.5">
+            <li key={ref.id} className="flex min-w-0 items-center gap-2 py-2">
               <ArtifactLabel artifact={ref} roots={roots} />
               <Button
-                size="sm"
-                variant="outline"
+                size="xs"
+                variant="ghost"
                 disabled={detach.isPending}
                 onClick={() => detach.mutate(ref.id)}
                 className={CONTROL_FOCUS}
@@ -189,7 +185,7 @@ export function ArtifactControlsCard({ state }: { state: ArtifactOwner }) {
           ))}
         </ul>
       )}
-    </SectionCard>
+    </PanelSection>
   );
 }
 
@@ -200,7 +196,7 @@ function ArtifactLabel({ artifact, roots }: { artifact: ArtifactRef; roots: read
       <ArtifactMark artifact={artifact} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm text-content-primary">{artifactName(artifact)}</span>
-        <span className="truncate font-mono text-xs text-content-tertiary">
+        <span className="truncate text-xs text-content-tertiary">
           {artifactDetail(artifact, roots)}
         </span>
       </span>

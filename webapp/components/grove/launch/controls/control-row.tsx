@@ -2,13 +2,11 @@
 
 import type { ReactNode } from "react";
 
-import { BranchPill } from "./branch-pill";
 import { AgentPill } from "./agent-pill";
 import { ProjectPill } from "./project-pill";
 import { NodePill } from "./node-pill";
 import { RuntimePill } from "./runtime-pill";
 import { WorkingDirectoryPill } from "./working-directory-pill";
-import { ProfilePill } from "./profile-pill";
 import { LAUNCH_TESTIDS } from "../launch-state";
 
 /**
@@ -26,9 +24,10 @@ import { LAUNCH_TESTIDS } from "../launch-state";
  * lighter, four fit — and the shelf is free to wrap on a narrow window without
  * orphaning anything, because there is no second row for a pill to fall out of.
  *
- * The approved order starts with the project context, then where it runs, then
- * the tool and profile. Each group is separated by spacing only, so the shelf
- * stays one quiet surface.
+ * The order starts with the project context, then where it runs, then the
+ * tool and profile. The host leads the project group, because it decides which
+ * projects there are to pick: a checkout belongs to one machine. Each group is
+ * separated by spacing only, so the shelf stays one quiet surface.
  *
  * The cascade's answers are seeded by `LaunchStateProvider`, not here: the
  * More options dialog composes the same state without this row's surface.
@@ -37,18 +36,14 @@ export function LaunchControlRow(): ReactNode {
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3" data-testid={LAUNCH_TESTIDS.controls}>
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1">
+        <NodePill />
         <ProjectPill />
         <WorkingDirectoryPill />
-        <BranchPill />
       </div>
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1">
-        <NodePill />
         <RuntimePill />
       </div>
-      <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1">
-        <AgentPill />
-        <ProfilePill />
-      </div>
+      <AgentPill />
     </div>
   );
 }

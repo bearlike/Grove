@@ -214,3 +214,26 @@ def test_current_codex_fixture_matches_the_full_reducers(
     facts = SpineFactsCache().facts(messages)
 
     assert (facts.duration, facts.token_classes, facts.generation_latency) == _full(messages)
+
+
+def _edit(second: int, path: str, *, thread: str | None = None) -> AgentMessage:
+    block = ContentBlock(
+        type="tool_use",
+        tool_name="Edit",
+        tool_use_id=f"e{second}",
+        tool_input={"file_path": path, "old_string": "a", "new_string": "b"},
+    )
+    return _message("assistant", second, thread=thread, content=(block,))
+
+
+def test_the_last_main_thread_edit_is_remembered_across_an_append_and_a_rebuild() -> None:
+    cache = SpineFactsCache()
+    first = (_message("user", 0), _edit(1, "/repo/a.py"))
+    assert cache.facts(first).last_edit_path == "/repo/a.py"
+
+    # A sub-agent's edit says nothing about where the session works.
+    appended = (*first, _edit(2, "/repo/.worktrees/x/b.py"), _edit(3, "/tmp/sub.py", thread="t"))
+    assert cache.facts(appended).last_edit_path == "/repo/.worktrees/x/b.py"
+
+    # A replaced spine rebuilds, so an edit that is no longer in it is forgotten.
+    assert cache.facts((_message("user", 0),)).last_edit_path is None

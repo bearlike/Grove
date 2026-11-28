@@ -791,7 +791,7 @@ completions_app = typer.Typer(
 # cycle. Dependencies flow inward, and this module is the inner one.
 
 
-def _current_shell() -> str:
+def current_shell() -> str:
     """The shell that launched this process, defaulting to zsh.
 
     Typer bundles ``shellingham`` for exactly this, so detection is not
@@ -833,7 +833,7 @@ def completions_show(shell: str | None = _SHELL_OPTION) -> None:
     from grove.tui.cli_workspace import clean_exit  # noqa: PLC0415 - see above
 
     with clean_exit():
-        typer.echo(CompletionScript.render(shell or _current_shell()))
+        typer.echo(CompletionScript.render(shell or current_shell()))
 
 
 @completions_app.command("install")
@@ -851,7 +851,7 @@ def completions_install(
     """
     from grove.tui.cli_workspace import clean_exit  # noqa: PLC0415 - see above
 
-    resolved = shell or _current_shell()
+    resolved = shell or current_shell()
     with clean_exit():
         path = CompletionScript.install(resolved, directory=directory)
 
@@ -897,4 +897,4 @@ def register(app: typer.Typer) -> None:
     app.add_typer(completions_app, name="completions")
 
 
-__all__ = ["Complete", "CompletionScript", "completions_app", "register"]
+__all__ = ["Complete", "CompletionScript", "completions_app", "current_shell", "register"]

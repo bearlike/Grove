@@ -19,7 +19,7 @@ import pytest
 from grove.mcp.server import McpServerConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TEMPLATE_DIR = REPO_ROOT / "packaging" / "systemd"
+TEMPLATE_DIR = REPO_ROOT / "src" / "grove" / "core" / "data" / "services"
 
 
 @pytest.fixture(autouse=True)

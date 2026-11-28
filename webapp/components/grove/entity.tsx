@@ -1,4 +1,4 @@
-import { FolderGit2Icon, GitBranchIcon, MapPinIcon } from "lucide-react";
+import { FolderGit2Icon, GitBranchIcon, MapPinIcon, ServerIcon } from "lucide-react";
 
 import { LoopingText } from "@/components/grove/overflow-text";
 import { cn } from "@/lib/utils";
@@ -91,6 +91,7 @@ function EntityLabel({
  */
 export const PROJECT_GLYPH = FolderGit2Icon;
 export const BRANCH_GLYPH = GitBranchIcon;
+export const NODE_GLYPH = ServerIcon;
 
 /**
  * The floor a project name keeps before a branch sharing its row may crowd it
@@ -131,6 +132,21 @@ export function ProjectLabel({
   className?: string;
 }): React.ReactNode {
   return <EntityLabel kind="Project" value={name} Icon={FolderGit2Icon} mono={false} className={className} />;
+}
+
+/**
+ * A machine in the fleet: the hub or one of its nodes. A server rather than
+ * the launch row's network mark, because this names ONE machine a thing runs
+ * on, where that control chooses among them.
+ */
+export function NodeLabel({
+  name,
+  className,
+}: {
+  name: string;
+  className?: string;
+}): React.ReactNode {
+  return <EntityLabel kind="Node" value={name} Icon={ServerIcon} mono={false} className={className} />;
 }
 
 /** A git branch. Mono, because a branch name is an identifier the user may have to retype. */

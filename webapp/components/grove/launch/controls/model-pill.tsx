@@ -2,10 +2,18 @@
 
 import { useMemo, type ReactNode } from "react";
 
-import { ModelMark, modelOptions } from "@/components/grove/model-option";
+import {
+  ModelMark,
+  ModelPickerMenu,
+  modelOptions,
+  modelRows,
+  useModelPickerPrefs,
+} from "@/components/grove/model-option";
 import { Input } from "@/components/ui/input";
-import { LaunchPill, type LaunchPillOption } from "../control-pill";
-import { LAUNCH_TESTIDS, useLaunchControls, useLaunchProblem } from "../launch-state";
+import { ModelMenuCurrent, ModelMenuRule } from "@/components/grove/model-menu";
+import { LaunchPill, LaunchPillMenu, type LaunchPillOption } from "../control-pill";
+import { EffortPill } from "./effort-pill";
+import { LAUNCH_TESTIDS, useLaunchControls, useLaunchRepo, useLaunchProblem } from "../launch-state";
 import { customModelError, inheritedModel } from "@/lib/grove/adapters/launch";
 import { modelLabel } from "@/lib/grove/adapters/model";
 import { useModels, useWorkspaceDefaults } from "@/lib/grove/hooks";
@@ -18,11 +26,14 @@ const CUSTOM_MODEL_MAX_LENGTH = 64;
 /** The model resolved by the selected agent's catalog, or typed by the user. */
 export function ModelPill(): ReactNode {
   const { values, set } = useLaunchControls();
+  const repo = useLaunchRepo();
   const problem = useLaunchProblem("model");
-  const defaults = useWorkspaceDefaults(values.repoRoot);
+  // The effort row is inside this menu, so its problem must show on the closed trigger too.
+  const effortProblem = useLaunchProblem("effort");
+  const defaults = useWorkspaceDefaults(repo);
   // `defaults.agent` is the engine's resolved agent (#1093), never a guess.
   const agentName = values.agentName ?? defaults.data?.agent ?? null;
-  const catalog = useModels(values.repoRoot, agentName);
+  const catalog = useModels(repo, agentName);
   // A saved id that its agent no longer advertises is still an explicit custom
   // choice, just as the TUI selects MODEL_CUSTOM for it.
   const isCustom =
@@ -34,15 +45,21 @@ export function ModelPill(): ReactNode {
     () => modelOptions(catalog.data ?? []),
     [catalog.data],
   );
+  const prefs = useModelPickerPrefs();
+  const hasStats = catalogOptions.some(({ stats }) => stats && Object.keys(stats).length > 0);
   const options = useMemo<readonly LaunchPillOption[]>(
     () => [
-      ...catalogOptions.map(({ id, name, description, icon, keywords }) => ({
-        id,
-        label: name,
-        description,
-        icon,
-        keywords,
-      })),
+      ...modelRows(catalogOptions, prefs, undefined).flatMap(({ heading, options: members }) =>
+        members.map(({ id, name, description, icon, keywords, badge }) => ({
+          id,
+          label: name,
+          description,
+          icon,
+          keywords,
+          badge,
+          ...(heading === undefined ? {} : { group: heading }),
+        })),
+      ),
       {
         id: CUSTOM_MODEL_OPTION,
         label: "Custom…",
@@ -52,7 +69,7 @@ export function ModelPill(): ReactNode {
         opensPanel: true,
       },
     ],
-    [catalogOptions],
+    [catalogOptions, prefs],
   );
   // NO `?? catalog[0]`. Same rule as the runtime pill: a control may only
   // display a value something actually resolved, and the first entry of a
@@ -71,13 +88,37 @@ export function ModelPill(): ReactNode {
         ? `No models configured for ${agentName}`
         : undefined;
 
+  const label = selectedModel === null || selectedModel === "" ? (isCustom ? "Custom…" : "Agent default") : modelLabel(selectedModel, namespace);
+  const selectedOption = catalogOptions.find(({ id }) => id === selectedModel);
+
   return (
-    <LaunchPill
+    <LaunchPillMenu
       kind="model"
       ariaLabel="Model"
+      label={selectedOption?.name ?? label}
+      leading={selectedModel ? <ModelMark id={selectedModel} /> : undefined}
+      disabledReason={disabledReason}
+      error={validationError ?? problem ?? effortProblem}
+      current={
+        <ModelMenuCurrent
+          mark={selectedModel ? <ModelMark id={selectedModel} /> : undefined}
+          name={selectedOption?.name ?? label}
+          description={selectedOption?.description ?? (selectedModel ? null : "The agent picks its own model")}
+        />
+      }
+    >
+    <EffortPill />
+    <ModelMenuRule />
+    <LaunchPill
+      row="More models"
+      rowValue={false}
+      kind="model"
+      ariaLabel="More models"
       value={isCustom ? CUSTOM_MODEL_OPTION : values.model}
       options={options}
       searchNoun="models"
+      searchAccessory={<ModelPickerMenu />}
+      wide={hasStats}
       // "Agent default" is a VALUE, not a placeholder — it is precisely what
       // an omitted `model` produces, so it belongs here rather than the bare
       // control name a genuinely unknown value would get.
@@ -130,5 +171,6 @@ export function ModelPill(): ReactNode {
         </div>
       ) : null}
     </LaunchPill>
+    </LaunchPillMenu>
   );
 }

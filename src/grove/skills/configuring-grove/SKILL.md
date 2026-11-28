@@ -412,11 +412,12 @@ Instructions the daemon puts into a WORKING session on its own. `enabled`
 `60`) is how often each running workspace is checked. `rules` is a list merged
 by `name` across layers like `agents`, so naming a built-in changes only the
 fields you give. Each rule: `name`, `when` (`session_start` / `compaction` /
-`phase_stale` / `unnamed` / `manual`), `text` (with `{title}`, `{phase}`,
-`{age}`, `{missing}` filled in), `enabled`, `after_minutes` (for
-`phase_stale`, default `10`), `max_sends` (per session) and
-`include_instructions`. Built-ins: `start`, `compaction`, `phase`, `unnamed`
-(at most twice). A `manual` rule fires only through `grove trigger fire`, which
+`phase_stale` / `unnamed` / `worktree_moved` / `manual`), `text` (with
+`{title}`, `{phase}`, `{age}`, `{missing}`, `{worktree}`, `{shown}` filled in),
+`enabled`, `after_minutes` (for `phase_stale`, default `10`), `max_sends` (per
+session) and `include_instructions`. Built-ins: `start`, `compaction`, `phase`,
+`unnamed` (at most twice), `moved` (once, when the agent's edits land in another
+worktree of the repo than the workspace shows). A `manual` rule fires only through `grove trigger fire`, which
 targets `-w <id>`, `--all`, or filters (`--repo`, `--agent`, `--phase`,
 `--ticket`, `--title-prefix`). The retired `nudges.phase` and
 `brief.self_naming` still load and map onto the `phase` and `unnamed` rules.

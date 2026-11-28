@@ -21,6 +21,7 @@ import type {
   WhoamiView,
   WorkspaceStateView,
 } from "@/lib/grove/api";
+import { nodeKey } from "@/lib/grove/api/repo-ref";
 import { usedPercent } from "@/components/grove/usage/tokens";
 
 /* ───────────────────────────── 1 · workspace ─────────────────────────────── */
@@ -160,7 +161,8 @@ export function projectContext(
   selectedCwd: string | null,
 ): FooterContext {
   if (selectedCwd === null) return EMPTY_CONTEXT;
-  const project = (snapshot?.projects ?? []).find((p) => p.cwd === selectedCwd);
+  // The rail's project id: a `cwd`, qualified by its node off this daemon.
+  const project = (snapshot?.projects ?? []).find((p) => nodeKey(p.node, p.cwd) === selectedCwd);
   if (!project) return EMPTY_CONTEXT;
   return {
     project: project.repo_name,

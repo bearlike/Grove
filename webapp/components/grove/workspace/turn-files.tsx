@@ -98,8 +98,8 @@ export const TurnFilesCard: FC<{
         <CollapsibleContent>
           {/* The rule spans the card's full width, so header and list read as
               two parts of one card, not as one undivided block. */}
-          {open && <Separator data-testid="turn-files-separator" />}
-          {open && (
+          <Separator data-testid="turn-files-separator" />
+          {(
             <ul className="divide-y divide-border px-4 pb-1">
               {files.map((file) => (
                 <TurnFileRow key={file.path} file={file} />

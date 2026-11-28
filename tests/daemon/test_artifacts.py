@@ -81,3 +81,28 @@ def test_an_unknown_workspace_is_404(daemon: tuple[TestClient, Path]) -> None:
         client.post("/workspaces/nope/artifacts", json={"target": "https://e.com"}).status_code
         == 404
     )
+
+
+def test_a_message_attachment_reads_back_by_id_and_never_by_path(
+    daemon: tuple[TestClient, Path],
+) -> None:
+    """The transcript opens a sent file through this route. The id is the only
+    address, a symlink planted under the root is refused, and the bytes always
+    download rather than render."""
+    client, _repo_root = daemon
+    root = Path(JsonWorkspaceStore().get("ws1").worktree_path) / ".grove" / "attachments"
+    (root / "0123456789ab").mkdir(parents=True)
+    (root / "0123456789ab" / "shot.svg").write_bytes(b"<svg onload=alert(1)/>")
+
+    content = client.get("/workspaces/ws1/attachments/0123456789ab/content")
+    assert content.status_code == 200
+    assert content.content == b"<svg onload=alert(1)/>"
+    assert content.headers["content-type"] == "application/octet-stream"
+    assert content.headers["x-content-type-options"] == "nosniff"
+    assert "shot.svg" in content.headers["content-disposition"]
+
+    (root / "ba9876543210").mkdir()
+    (root / "ba9876543210" / "hosts").symlink_to("/etc/hosts")
+    for ref in ("ba9876543210", "ffffffffffff", "..%2F..%2Fetc"):
+        refused = client.get(f"/workspaces/ws1/attachments/{ref}/content")
+        assert refused.status_code == 404, ref

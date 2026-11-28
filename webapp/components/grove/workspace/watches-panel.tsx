@@ -12,34 +12,56 @@ import {
   RelativeTime,
   useNow,
 } from "@/components/grove/relative-time";
-import { orderWatches, watchSubject } from "@/lib/grove/adapters";
+import { isAwaited, listedWatches, orderWatches, watchSubject } from "@/lib/grove/adapters";
 import type { WatchList, WatchView } from "@/lib/grove/api";
+import { SHELF_OPEN, ShelfPill } from "./shelf-pill";
 
 /**
  * The watches this workspace has armed — the callbacks it halted to wait for.
  *
- * Composed exactly like the Queue card beside it (`CardShell` +
- * `CardDisclosure`), and closed by default for the same reason: the summary
- * already announces how many are running, and a list that opened on its own
- * would push the composer down while someone is typing. Renders nothing when
+ * Closed, it is a bubble on the status shelf counting the watches the agent
+ * is still waiting on; opened, it is a card composed like the Queue card (`CardShell` +
+ * `CardDisclosure`). Closed by default: a list that opened on its own would
+ * push the composer down while someone is typing. Renders nothing when
  * the workspace has never registered a watch — an empty card would claim
  * there is something here to look at.
  */
 export function WatchesPanel({
   watches,
   defaultOpen = false,
+  open: openProp,
+  onOpenChange,
 }: {
   watches: WatchList;
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }): React.ReactNode {
-  const [open, setOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  // The shelf passes both so only one of its cards is open at a time.
+  const open = openProp ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   // Optional in the generated type (the contract's `default_factory`), though
   // the daemon always sends it.
-  const rows = orderWatches(watches.watches ?? []);
+  const rows = orderWatches(listedWatches(watches.watches ?? []));
   if (rows.length === 0) return null;
 
+  if (!open) {
+    return (
+      <ShelfPill
+        icon={<AlarmClockIcon aria-hidden />}
+        label="Watches"
+        summary={summaryLabel(rows)}
+        active={rows.filter(isAwaited).length}
+        total={rows.length}
+        onOpen={() => setOpen(true)}
+        data-testid="watch-pill"
+      />
+    );
+  }
+
   return (
-    <CardShell data-testid="watch-card" data-collapsed={!open}>
+    <CardShell className={SHELF_OPEN} data-testid="watch-card">
       <CardDisclosure
         open={open}
         onOpenChange={setOpen}

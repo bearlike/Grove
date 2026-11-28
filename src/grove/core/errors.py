@@ -409,6 +409,16 @@ class ResumeNotSupported(GroveError):
     """
 
 
+class SessionSeedError(GroveError):
+    """A new session could not be started from another agent's conversation.
+
+    The target tool refused the conversation, or kept less of it than it was
+    given. A move that loses messages reads as an agent that forgot, so it
+    fails the create instead of launching into a partial history. Maps to 502
+    at the daemon edge: the request was valid and the tool behind it failed.
+    """
+
+
 # ─── onboarding errors (raised by grove.core.agents.onboarding) ─────────────
 
 

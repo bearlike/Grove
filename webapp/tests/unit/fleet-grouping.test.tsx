@@ -31,7 +31,7 @@ describe("fleetGroups", () => {
       ]),
     );
 
-    expect(fleetGroups(rows, "none")).toEqual([{ key: "all", repoName: null, rows }]);
+    expect(fleetGroups(rows, "none")).toEqual([{ key: "all", repoName: null, node: null, rows }]);
   });
 
   it("merges nested project rows by root, leads with the most recently active project, and retains recency within each group", () => {
@@ -107,7 +107,7 @@ describe("grouping is an arrangement, not a filter", () => {
       <FleetFilterMenu
         filter={{ ...NO_FILTER, groupBy: "project" }}
         onFilterChange={() => undefined}
-        facets={{ states: [], projects: [{ repoRoot: "/repos/grove", repoName: "Grove", count: 1 }], attention: 0 }}
+        facets={{ states: [], projects: [{ key: "/repos/grove", repoName: "Grove", node: null, count: 1 }], nodes: [], runtimes: [], attention: 0 }}
       />,
     );
 

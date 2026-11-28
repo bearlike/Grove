@@ -260,7 +260,7 @@ from here.
 | Watching | `grove_get_fleet_status`, `grove_peek_workspace`, `grove_get_workspace_phase`, `grove_get_workspace_todo`, `grove_attach_instruction` |
 | Waiting | `grove_register_watch`, `grove_list_watches`, `grove_cancel_watch` |
 | Lifecycle | `grove_create_workspace`, `grove_pause_workspace`, `grove_resume_workspace`, `grove_respawn_workspace`, `grove_kill_workspace` |
-| Workspace metadata | `grove_update_workspace` |
+| Workspace metadata and corrections (title, description, the worktree the changes live in, the base ref, the primary session) | `grove_update_workspace` |
 | Steering | `grove_send_workspace_message`, `grove_set_workspace_phase` |
 | Links and sessions | `grove_attach_ticket`, `grove_detach_ticket`, `grove_attach_artifact`, `grove_detach_artifact`, `grove_remap_workspace_session` |
 

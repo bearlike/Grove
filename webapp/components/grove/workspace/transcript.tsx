@@ -29,6 +29,7 @@ import { WorkspaceComposerSurface } from "./composer";
 import { Thread, type ThreadComponents } from "./thread";
 import { THREAD_INSET, THREAD_WIDTH } from "./thread-width";
 import { TodoPanel } from "./todo-panel";
+import { SHELF } from "./shelf-pill";
 import { WatchesPanel } from "./watches-panel";
 import { agentExited } from "./selectors";
 import { WorkingLoader } from "@/components/grove/working-loader";
@@ -310,32 +311,27 @@ function ThreadPane({
                 It clears the instant the transcript or the queue shows the
                 same text for real, so it never doubles either of them. */}
             {sending && <SendingEcho text={sending} />}
-            {/* Directly under the echo, for the same reason it is first: this
-                is where the next message will appear, and the whole point is to
-                say that one is coming. It is the ONLY thing in this footer that
-                reports the agent rather than the conversation, which is why it
-                needs no condition beyond the agent working — a pending question
-                means `waiting`, so the two can never claim the floor at once. */}
-            {working && (
-              <WorkingLoader operation={operation} liveWorkspaceId={native ? workspaceId : null} />
-            )}
-            {todo && <TodoPanel todo={todo} />}
-            {queue && <QueuePanel queue={queue} />}
-            {/* Beside Queue: both say what this agent is waiting on. */}
-            {watches && <WatchesPanel watches={watches} />}
-            {/* Directly above the composer, below Queue — the approved
-                mockup's placement: a live subagent roster reads as
-                "what is happening right now", the same shelf as the queue
-                and the plan, never inside the parent's own transcript. */}
-            {fleet && (
-              <SubagentFleetPanel
-                fleet={fleet}
-                workspaceId={workspaceId}
-                stale={fleetStale}
-                parentWorking={fleetParentWorking}
-                onOpenTranscript={onOpenSubagentTranscript}
-              />
-            )}
+            {/* THE STATUS SHELF: watches and subagents rest as two small bubbles
+                on one row, so the transcript keeps the height two closed cards
+                used to take. Each opens into its card above the row. */}
+            {/* The working loader shares the shelf's row with the bubbles instead of
+                stacking a line of its own above them. It needs no condition beyond
+                the agent working: a pending question means `waiting`. */}
+            <StatusShelf
+              leading={
+                working ? (
+                  <WorkingLoader operation={operation} liveWorkspaceId={native ? workspaceId : null} />
+                ) : null
+              }
+              todo={todo}
+              queue={queue}
+              watches={watches}
+              fleet={fleet}
+              workspaceId={workspaceId}
+              fleetStale={fleetStale}
+              fleetParentWorking={fleetParentWorking}
+              onOpenSubagentTranscript={onOpenSubagentTranscript}
+            />
             {pending.map((group) => (
               <PendingQuestion
                 key={group.groupId}
@@ -404,5 +400,56 @@ function SendingEcho({ text }: { text: string }) {
     >
       Sending: {text}
     </p>
+  );
+}
+
+/** Everything that rides above the composer, on ONE row: the working loader, then the plan, queue, watches and subagents as bubbles. Opening one closes the others. A new status surface joins this row rather than stacking above it. */
+function StatusShelf({
+  leading,
+  todo,
+  queue,
+  watches,
+  fleet,
+  workspaceId,
+  fleetStale,
+  fleetParentWorking,
+  onOpenSubagentTranscript,
+}: {
+  /** What the agent is doing right now, at the row's start; the bubbles follow it. */
+  leading: React.ReactNode;
+  todo: React.ComponentProps<typeof TodoPanel>["todo"] | null | undefined;
+  queue: WorkspaceQueueView | null;
+  watches: WatchList | null;
+  fleet: SubagentFleetData | null;
+  workspaceId: string;
+  fleetStale: boolean;
+  fleetParentWorking: boolean | null;
+  onOpenSubagentTranscript: (sessionId: string, label: string) => void;
+}): React.ReactNode {
+  const [open, setOpen] = useState<"plan" | "queue" | "watches" | "subagents" | null>(null);
+  return (
+    <div className={SHELF} data-testid="status-shelf">
+      {leading ? <div className="min-w-0 flex-1">{leading}</div> : null}
+      {todo && <TodoPanel todo={todo} open={open === "plan"} onOpenChange={(next) => setOpen(next ? "plan" : null)} />}
+      {queue && <QueuePanel queue={queue} open={open === "queue"} onOpenChange={(next) => setOpen(next ? "queue" : null)} />}
+      {watches && (
+        <WatchesPanel
+          watches={watches}
+          open={open === "watches"}
+          onOpenChange={(next) => setOpen(next ? "watches" : null)}
+        />
+      )}
+      {fleet && (
+        <SubagentFleetPanel
+          fleet={fleet}
+          workspaceId={workspaceId}
+          stale={fleetStale}
+          parentWorking={fleetParentWorking}
+          onOpenTranscript={onOpenSubagentTranscript}
+          open={open === "subagents"}
+          onOpenChange={(next) => setOpen(next ? "subagents" : null)}
+        />
+      )}
+    </div>
   );
 }

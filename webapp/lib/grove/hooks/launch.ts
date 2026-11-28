@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query";
 
+import { repoKey, type RepoRef } from "@/lib/grove/api";
 import type { components } from "@/lib/grove/api/types.gen";
 import { groveClient } from "./client";
 import { groveKeys } from "./keys";
@@ -14,11 +15,11 @@ type LaunchOptionsView = components["schemas"]["LaunchOptionsView"];
 type CreateWorkspaceRequest = components["schemas"]["CreateWorkspaceRequest"];
 
 /** Read the resolved defaults that the selected repository's create path would use. */
-export function useWorkspaceDefaults(repoRoot: string | null): UseQueryResult<WorkspaceDefaultsView> {
+export function useWorkspaceDefaults(repo: RepoRef | null): UseQueryResult<WorkspaceDefaultsView> {
   return useQuery({
-    queryKey: groveKeys.defaults(repoRoot ?? ""),
-    queryFn: () => groveClient.getWorkspaceDefaults(repoRoot!),
-    enabled: repoRoot !== null,
+    queryKey: groveKeys.defaults(repoKey(repo)),
+    queryFn: () => groveClient.getWorkspaceDefaults(repo!),
+    enabled: repo !== null,
   });
 }
 
@@ -41,14 +42,15 @@ export function useLaunchPreview(request: string | null): UseQueryResult<LaunchP
 
 /**
  * Where a create in this repository could run: configured runtimes, the
- * implemented ones that are not configured, and each hub node's rows. Fetched
- * once per repo; container readiness inside it is the daemon's own short memo.
+ * implemented ones that are not configured. Asked of the host that holds the
+ * checkout, so every row is that host's own. Fetched once per repo; container
+ * readiness inside it is the daemon's own short memo.
  */
-export function useLaunchOptions(repoRoot: string | null): UseQueryResult<LaunchOptionsView> {
+export function useLaunchOptions(repo: RepoRef | null): UseQueryResult<LaunchOptionsView> {
   return useQuery({
-    queryKey: groveKeys.launchOptions(repoRoot ?? ""),
-    queryFn: () => groveClient.getLaunchOptions(repoRoot!),
-    enabled: repoRoot !== null,
+    queryKey: groveKeys.launchOptions(repoKey(repo)),
+    queryFn: () => groveClient.getLaunchOptions(repo!),
+    enabled: repo !== null,
     refetchOnWindowFocus: false,
   });
 }
@@ -56,7 +58,7 @@ export function useLaunchOptions(repoRoot: string | null): UseQueryResult<Launch
 export interface SaveDefaultsInput {
   readonly defaults: WorkspaceDefaultsView;
   readonly scope: DefaultsScope;
-  readonly repoRoot?: string;
+  readonly repo?: RepoRef;
 }
 
 /**
@@ -69,10 +71,10 @@ export interface SaveDefaultsInput {
 export function useSaveDefaults(): UseMutationResult<WorkspaceDefaultsSaveView, Error, SaveDefaultsInput> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ defaults, scope, repoRoot }: SaveDefaultsInput) =>
-      groveClient.saveWorkspaceDefaults(defaults, scope, repoRoot),
-    onSuccess: (_result, { repoRoot }) => {
-      if (repoRoot) void queryClient.invalidateQueries({ queryKey: groveKeys.defaults(repoRoot) });
+    mutationFn: ({ defaults, scope, repo }: SaveDefaultsInput) =>
+      groveClient.saveWorkspaceDefaults(defaults, scope, repo),
+    onSuccess: (_result, { repo }) => {
+      if (repo) void queryClient.invalidateQueries({ queryKey: groveKeys.defaults(repoKey(repo)) });
     },
   });
 }
@@ -88,13 +90,13 @@ type TicketRef = components["schemas"]["TicketRef"];
  * suggestion at all. Pass the flag straight from `useTicketProviders`.
  */
 export function useAssignedTickets(
-  repoRoot: string | null,
+  repo: RepoRef | null,
   configured: boolean,
 ): UseQueryResult<TicketRef[]> {
   return useQuery({
-    queryKey: groveKeys.assignedTickets(repoRoot ?? ""),
-    queryFn: () => groveClient.listAssignedTickets(repoRoot!),
-    enabled: repoRoot !== null && configured,
+    queryKey: groveKeys.assignedTickets(repoKey(repo)),
+    queryFn: () => groveClient.listAssignedTickets(repo!),
+    enabled: repo !== null && configured,
   });
 }
 

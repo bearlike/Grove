@@ -22,6 +22,6 @@ test("workspace navigation uses two lean rows without losing content space", asy
   await page.setViewportSize({ width: 420, height: 850 });
   await expect(header).toBeVisible();
   expect((await header.boundingBox())!.height).toBeCloseTo(32, 1);
-  await expect(page.getByTestId("pane-work")).toBeInViewport();
+  await expect(page.getByTestId("pane-toggle")).toBeInViewport();
   await page.screenshot({ path: "test-results/workspace-header-compact-mobile.png" });
 });

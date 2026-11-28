@@ -13,6 +13,12 @@ owner's ``/federation/forward/…`` under a hub-signed bearer. On the node that
 prefix is the only way in from the hub: the node checks the signature, rewrites
 the path back to ``/workspaces/…`` and stamps a node-local session bearer, so the
 verb then runs through the node's ordinary routes and ordinary auth.
+
+**A request may also NAME its node.** ``?node=<name>`` on any route is that
+node's request, forwarded whole, because a repo path, an agent list or a branch
+only means something on the host that holds the checkout. The hub's own name is
+the hub's own routes. That one rule is what lets a client fill a create form
+from the host it is about to create on.
 """
 
 from __future__ import annotations
@@ -21,12 +27,12 @@ import asyncio
 import json
 import os
 import re
-import socket
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from contextlib import suppress
 from datetime import timedelta
 from functools import partial
 from typing import Any
+from urllib.parse import parse_qs
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -51,13 +57,32 @@ from grove.core.contracts.federation import (
 from grove.core.contracts.project_identity import ProjectIdentity
 from grove.core.contracts.requests import CreateWorkspaceRequest
 from grove.core.errors import GroveError
-from grove.core.federation import Hub, NodeAuthRefused, NodeBearer, NodeKey, NodeRecord, PeerLink
-from grove.core.federation.hub import OwnerUnreachable, PlacementRefused
+from grove.core.federation import (
+    FORWARD_PREFIX,
+    Hub,
+    NodeAuthRefused,
+    NodeBearer,
+    NodeClient,
+    NodeKey,
+    NodeRecord,
+    PeerLink,
+)
+from grove.core.federation.hub import OwnerUnreachable, PlacementRefused, UnknownNode
 from grove.core.registry import RepoRegistry
 from grove.core.workspace import Runtime
+from grove.daemon._node_fleet import NodeFleet
+from grove.daemon._sse import _SseHub
 
 _WORKSPACE_PATH = re.compile(r"^/workspaces/([a-f0-9]{32})(/.*)?$")
-_FORWARD_PREFIX = "/federation/forward"
+# The query parameter a request names its node with.
+_NODE_PARAM = "node"
+# What the hub answers when it cannot route a request, by why. Each is gated by
+# the hub's session check like the forward it stands in for.
+_REFUSALS: dict[type[GroveError], tuple[int, str]] = {
+    OwnerUnreachable: (503, "owner_unreachable"),
+    UnknownNode: (404, "node_not_found"),
+    PlacementRefused: (HTTP_409_CONFLICT, "placement_refused"),
+}
 # Hop-by-hop headers never cross a proxy; the rest go through untouched.
 _HOP_BY_HOP = frozenset(
     {
@@ -94,11 +119,13 @@ class FederationRouter:
         link: PeerLink | None,
         node_key: NodeKey | None,
         auth_dep: Callable[..., object],
+        fleet: NodeFleet | None = None,
     ) -> None:
         self._cfg = cfg
         self.hub = hub
         self.link = link
         self.node_key = node_key
+        self.fleet = fleet
         self._auth_dep = auth_dep
 
     async def require_node(self, request: Request) -> NodeRecord:
@@ -136,6 +163,8 @@ class FederationRouter:
         @router.post("/federation/register", status_code=204)
         async def register(body: RegisterRequest, node: NodeRecord = node_dep) -> None:
             await asyncio.to_thread(self._require_hub().register, node, body)
+            if self.fleet is not None:
+                self.fleet.watch(node)
 
         @router.get("/federation/ping", response_model=NodeIdentityView)
         async def ping(request: Request) -> NodeIdentityView:
@@ -210,6 +239,8 @@ class FederationRouter:
         async def forget(node_id: str) -> None:
             if not await asyncio.to_thread(self._require_hub().forget, node_id):
                 raise HTTPException(404, _envelope("node_not_found", f"no node {node_id}"))
+            if self.fleet is not None:
+                await self.fleet.forget(node_id)
 
         return router
 
@@ -226,7 +257,7 @@ class FederationRouter:
         return self.hub
 
     def _name(self) -> str:
-        return self._cfg.node.name or socket.gethostname()
+        return self._cfg.node.listed_name
 
 
 def _verify_hub_call(request: Request, held: tuple[str, str] | None, *, skew: float) -> str:
@@ -259,26 +290,28 @@ class FederationProxy:
         authenticate_caller: Callable[[Request], Awaitable[object]],
         session_store: SessionStore,
         resolve_create: Callable[[CreateWorkspaceRequest], tuple[ProjectIdentity, dict[str, str]]],
-        timeout_seconds: float,
+        nodes: NodeClient,
+        name: str,
+        runs_workspaces: bool,
         max_clock_skew_seconds: float,
-        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.app = app
-        self._transport = transport
         self._hub = hub
         self._node_key = node_key
         self._link = link
         self._authenticate = authenticate_caller
         self._resolve_create = resolve_create
         self._sessions = session_store
-        self._timeout = timeout_seconds
+        self._nodes = nodes
+        self._name = name
+        self._runs_workspaces = runs_workspaces
         self._skew = max_clock_skew_seconds
         self._forward_token: str | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
-        elif self._node_key is not None and scope["path"].startswith(_FORWARD_PREFIX + "/"):
+        elif self._node_key is not None and scope["path"].startswith(FORWARD_PREFIX + "/"):
             await self._admit(scope, receive, send)
         elif self._link is not None and self._link.draining and _is_create(scope):
             await _json(
@@ -295,31 +328,36 @@ class FederationProxy:
         """Hub side: forward what a node owns, union what spans nodes, keep the rest."""
         try:
             await self._dispatch(hub, scope, receive, send)
-        except OwnerUnreachable as exc:
-            # Gated like the forward it stands in for: who owns a workspace is
-            # not something an anonymous caller may learn.
+        except tuple(_REFUSALS) as exc:
+            # Gated like the forward it stands in for: who owns a workspace, or
+            # which nodes exist, is not something an anonymous caller may learn.
             try:
                 await self._authenticate(Request(scope))
             except HTTPException as refused:
                 await _json(send, refused.status_code, {"detail": refused.detail}, refused.headers)
                 return
-            await _json(send, 503, {"detail": _envelope("owner_unreachable", f"hub: {exc}")})
+            status, code = _REFUSALS[type(exc)]
+            await _json(send, status, {"detail": _envelope(code, f"hub: {exc}")})
 
     async def _dispatch(self, hub: Hub, scope: Scope, receive: Receive, send: Send) -> None:
         path: str = scope["path"]
+        named = _named_node(scope)
+        if named is not None and named != self._name:
+            await self._to_node(hub, named, scope, receive, send)
+            return
         if match := _WORKSPACE_PATH.match(path):
             owner = await asyncio.to_thread(hub.owner, match.group(1))
             if owner is not None:
-                await self._forward(owner, scope, await _body(receive), send)
+                await self._forward(owner, scope, await _body(receive), send, receive)
                 return
         elif (scope["method"], path) == ("POST", "/workspaces"):
-            await self._place(hub, scope, await _body(receive), send)
+            await self._place(hub, scope, receive, send)
             return
         elif (scope["method"], path) in _ADDRESSED_WRITES:
             body = await _body(receive)
             owner = await asyncio.to_thread(hub.owner, _recipient(body))
             if owner is not None:
-                await self._forward(owner, scope, body, send)
+                await self._forward(owner, scope, body, send, receive)
             else:
                 await self.app(scope, _replay(body), send)
             return
@@ -328,23 +366,77 @@ class FederationProxy:
             return
         await self.app(scope, receive, send)
 
-    async def _place(self, hub: Hub, scope: Scope, body: bytes, send: Send) -> None:
-        """Hub side: a create lands on the least-loaded node that fits, or is refused.
+    async def _to_node(
+        self, hub: Hub, name: str, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        """Hub side: a request naming a node is that node's, forwarded whole.
+
+        A create reserves a slot first, so a named node is never overcommitted,
+        and records the new workspace's owner at once. The node answers for
+        everything else about it: its own checkout, agents and runtimes.
+
+        Raises:
+            UnknownNode: No admitted node carries ``name``.
+            OwnerUnreachable: The node is out of sight.
+            PlacementRefused: The node is draining or at capacity for a create.
+        """
+        body = await _body(receive)
+        if not _is_create(scope):
+            node = await asyncio.to_thread(hub.named, name)
+            await self._forward(node, scope, body, send, receive)
+            return
+        node = await asyncio.to_thread(partial(hub.place, None, {}, node=name))
+        created: list[str | None] = [None]
+        try:
+            await self._forward(node, scope, body, _observing(send, created), receive)
+        finally:
+            hub.settle(node.node_id, created[0])
+
+    def _stays(self, request: CreateWorkspaceRequest, named: str | None) -> bool:
+        """Whether this hub runs a create itself rather than placing it on a node.
+
+        Args:
+            request: The create as sent.
+            named: The node the request's query names, or ``None``.
+
+        Returns:
+            ``True`` for a create that names this hub, or names nothing while
+            the hub runs workspaces.
+
+        Raises:
+            PlacementRefused: The create names this hub and it runs none.
+        """
+        target = named or request.node
+        if target == self._name:
+            if not self._runs_workspaces:
+                raise PlacementRefused(
+                    "cannot place a workspace: this hub runs none "
+                    "(set federation.node.runs_workspaces)"
+                )
+            return True
+        return self._runs_workspaces and target is None and request.selector is None
+
+    async def _place(self, hub: Hub, scope: Scope, receive: Receive, send: Send) -> None:
+        """Hub side: a create stays here, or lands on the least-loaded node that fits.
 
         With no node registered at all, the hub is a plain daemon and creates
-        locally. Otherwise every create goes to a node: the hub keeps metadata,
-        not workspaces.
+        locally. A hub that runs workspaces also keeps a create that names it,
+        or names nothing. Every other create goes to a node.
         """
         try:
             await self._authenticate(Request(scope))
         except HTTPException as exc:
             await _json(send, exc.status_code, {"detail": exc.detail}, exc.headers)
             return
+        body = await _body(receive)
         if not await asyncio.to_thread(hub.has_nodes):
             await self.app(scope, _replay(body), send)
             return
         try:
             request = CreateWorkspaceRequest.model_validate_json(body)
+            if self._stays(request, _named_node(scope)):
+                await self.app(scope, _replay(body), send)
+                return
             identity, selector = await asyncio.to_thread(self._resolve_create, request)
             node = await asyncio.to_thread(
                 partial(
@@ -369,6 +461,7 @@ class FederationProxy:
                 scope,
                 forwarded.model_dump_json(exclude_none=True).encode(),
                 _observing(send, created),
+                receive,
             )
         finally:
             hub.settle(node.node_id, created[0])
@@ -385,32 +478,19 @@ class FederationProxy:
             await _json(send, local[0], local[1])
             return
         nodes = await asyncio.to_thread(self._hub.reachable_nodes) if self._hub else []
-        remote = await asyncio.gather(*(self._fetch(node, scope) for node in nodes))
+        query = scope.get("query_string", b"").decode("latin-1")
+        remote = await asyncio.gather(
+            *(self._nodes.read(node, scope["path"], query) for node in nodes)
+        )
         parts = [part for part in remote if part is not None]
-        merge = _UNION_READS[scope["path"]]
-        query = scope.get("query_string", b"").decode("latin-1")
-        await _json(send, 200, merge(local[1], parts, query))
+        await _json(send, 200, _UNION_READS[scope["path"]](local[1], parts, query))
 
-    async def _fetch(self, node: NodeRecord, scope: Scope) -> Any:
-        """One node's answer to the same read, or ``None`` when it could not give one."""
-        query = scope.get("query_string", b"").decode("latin-1")
-        url = f"{node.advertise_url.rstrip('/')}{_FORWARD_PREFIX}{scope['path']}"
-        bearer = NodeBearer.sign(node.node_id, node.signing_key, audience="node")
-        try:
-            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as c:
-                response = await c.get(
-                    url + (f"?{query}" if query else ""),
-                    headers={"Authorization": f"Bearer {bearer}"},
-                )
-        except httpx.HTTPError as exc:
-            logger.info("federation: {} skipped in union ({})", node.name, type(exc).__name__)
-            return None
-        if response.status_code != 200:
-            logger.info(
-                "federation: {} skipped in union (HTTP {})", node.name, response.status_code
-            )
-            return None
-        return response.json()
+    @staticmethod
+    async def _copy(upstream: httpx.Response, send: Send) -> None:
+        """The node's body to the caller, chunk by chunk, then the end of it."""
+        async for chunk in upstream.aiter_raw():
+            await send({"type": "http.response.body", "body": chunk, "more_body": True})
+        await send({"type": "http.response.body", "body": b"", "more_body": False})
 
     async def _admit(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Node side: a hub-signed forward becomes an ordinary local request."""
@@ -421,7 +501,7 @@ class FederationProxy:
             await _json(send, exc.status_code, {"detail": exc.detail})
             return
         local = dict(scope)
-        local["path"] = scope["path"][len(_FORWARD_PREFIX) :]
+        local["path"] = scope["path"][len(FORWARD_PREFIX) :]
         local["raw_path"] = local["path"].encode()
         token = await asyncio.to_thread(self._local_bearer)
         local["headers"] = [
@@ -438,8 +518,18 @@ class FederationProxy:
         self._forward_token = self._sessions.mint_local("federation-forward")
         return self._forward_token
 
-    async def _forward(self, owner: NodeRecord, scope: Scope, body: bytes, send: Send) -> None:
-        """Hub side: the caller must pass the hub's own gate before anything is sent on."""
+    async def _forward(
+        self, owner: NodeRecord, scope: Scope, body: bytes, send: Send, receive: Receive
+    ) -> None:
+        """Hub side: the caller must pass the hub's own gate before anything is sent on.
+
+        Args:
+            owner: The node that answers.
+            scope: The caller's request.
+            body: Its body, already read.
+            send: Where the node's answer goes.
+            receive: The caller's channel, read only to learn that it left.
+        """
         try:
             await self._authenticate(Request(scope))
         except HTTPException as exc:
@@ -450,22 +540,18 @@ class FederationProxy:
             for k, v in scope["headers"]
             if k.lower() not in _HOP_BY_HOP
         ]
-        headers.append(
-            (
-                "authorization",
-                f"Bearer {NodeBearer.sign(owner.node_id, owner.signing_key, audience='node')}",
-            )
-        )
+        headers.extend(self._nodes.headers(owner).items())
+        # httpx adds its own Accept-Encoding when the caller sent none, and the
+        # node's gzip would then reach a caller that never asked for it.
+        if not any(name.lower() == "accept-encoding" for name, _ in headers):
+            headers.append(("accept-encoding", "identity"))
         query = scope.get("query_string", b"").decode("latin-1")
-        url = f"{owner.advertise_url.rstrip('/')}{_FORWARD_PREFIX}{scope['path']}"
-        client = httpx.AsyncClient(
-            timeout=httpx.Timeout(self._timeout, read=None), transport=self._transport
-        )
+        client = self._nodes.session(streaming=True)
         try:
             upstream = await client.send(
                 client.build_request(
                     scope["method"],
-                    url + (f"?{query}" if query else ""),
+                    self._nodes.url(owner, scope["path"], query),
                     headers=headers,
                     content=body,
                 ),
@@ -495,12 +581,40 @@ class FederationProxy:
                     ],
                 }
             )
-            async for chunk in upstream.aiter_raw():
-                await send({"type": "http.response.body", "body": chunk, "more_body": True})
-            await send({"type": "http.response.body", "body": b"", "more_body": False})
+            await _until_caller_leaves(self._copy(upstream, send), receive)
         finally:
             await upstream.aclose()
             await client.aclose()
+
+
+async def _until_caller_leaves(work: Coroutine[Any, Any, None], receive: Receive) -> None:
+    """Run ``work`` and stop it the moment the caller disconnects.
+
+    A forwarded stream never ends on its own, and a server's ``send`` to a
+    caller that has left does not raise. Without this, every viewer who
+    closed a tab left one open stream to the node behind, which the node
+    kept feeding as if someone were still watching.
+
+    Args:
+        work: Copies the node's answer to the caller.
+        receive: The caller's channel; its next message after the body is
+            the disconnect.
+    """
+
+    async def left() -> None:
+        while (await receive())["type"] != "http.disconnect":
+            pass
+
+    copying = asyncio.ensure_future(work)
+    leaving = asyncio.ensure_future(left())
+    try:
+        await asyncio.wait({copying, leaving}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in (copying, leaving):
+            task.cancel()
+        await asyncio.gather(leaving, return_exceptions=True)
+    with suppress(asyncio.CancelledError):
+        await copying
 
 
 async def _body(receive: Receive) -> bytes:
@@ -545,10 +659,16 @@ def _observing(send: Send, created: list[str | None]) -> Send:
     return observe
 
 
+def _named_node(scope: Scope) -> str | None:
+    """The node a request's query names, or ``None`` when it names none."""
+    query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+    return (query.get(_NODE_PARAM) or [None])[-1] or None
+
+
 def _is_create(scope: Scope) -> bool:
     """Only a NEW workspace is refused while draining; every verb on a running one works."""
     path: str = scope["path"]
-    return bool(scope["method"] == "POST" and path.removeprefix(_FORWARD_PREFIX) == "/workspaces")
+    return bool(scope["method"] == "POST" and path.removeprefix(FORWARD_PREFIX) == "/workspaces")
 
 
 def _recipient(body: bytes) -> str:
@@ -697,11 +817,39 @@ class Federation:
         node_key: NodeKey | None,
         auth_dep: Callable[..., object],
         transport: httpx.AsyncBaseTransport | None = None,
+        stream: _SseHub | None = None,
+        next_seq: Callable[[], int] | None = None,
     ) -> None:
+        """Wire one daemon's federation.
+
+        Args:
+            cfg: The validated federation block.
+            hub: The node catalog, on a hub; ``None`` on a node.
+            link: The registration loop, on a node; ``None`` on a hub.
+            node_key: Where a node keeps its key; ``None`` on a hub.
+            auth_dep: The session gate for the human-facing ``/nodes`` routes.
+            transport: Replaces the network to a node in tests.
+            stream: The hub's event stream, which its nodes' rows are joined
+                into. ``None`` leaves the fleet local, as on a node.
+            next_seq: Mints the stream's next sequence; required with ``stream``.
+        """
         self.cfg = cfg
-        self.transport = transport
+        self.nodes = NodeClient(
+            timeout_seconds=cfg.node.request_timeout_seconds, transport=transport
+        )
+        self.fleet: NodeFleet | None = None
+        if hub is not None and stream is not None and next_seq is not None:
+            self.fleet = NodeFleet(
+                hub,
+                self.nodes,
+                name=cfg.node.listed_name,
+                stream=stream,
+                next_seq=next_seq,
+                reconnect_ceiling_seconds=cfg.node.reconnect_ceiling_seconds,
+            )
+            stream.set_merge(self.fleet.merged)
         self.routes = FederationRouter(
-            cfg, hub=hub, link=link, node_key=node_key, auth_dep=auth_dep
+            cfg, hub=hub, link=link, node_key=node_key, auth_dep=auth_dep, fleet=self.fleet
         )
         self._task: asyncio.Task[None] | None = None
 
@@ -714,12 +862,22 @@ class Federation:
         workspaces: Callable[[], list[str]],
         projects: Callable[[], list[ProjectIdentity]],
         runtimes: tuple[str, ...] = (),
+        stream: _SseHub | None = None,
+        next_seq: Callable[[], int] | None = None,
     ) -> Federation | None:
         if not cfg.enabled:
             return None
         hub = build_hub(cfg)
         if hub is not None:
-            return cls(cfg, hub=hub, link=None, node_key=None, auth_dep=auth_dep)
+            return cls(
+                cfg,
+                hub=hub,
+                link=None,
+                node_key=None,
+                auth_dep=auth_dep,
+                stream=stream,
+                next_seq=next_seq,
+            )
         key = NodeKey()
         link = build_link(cfg, key=key, workspaces=workspaces, projects=projects, runtimes=runtimes)
         return cls(cfg, hub=None, link=link, node_key=key, auth_dep=auth_dep)
@@ -747,16 +905,25 @@ class Federation:
             authenticate_caller=authenticate_caller,
             session_store=session_store,
             resolve_create=resolve_create,
-            timeout_seconds=federation.cfg.node.request_timeout_seconds,
+            nodes=federation.nodes,
+            name=federation.cfg.node.listed_name,
+            runs_workspaces=federation.cfg.node.runs_workspaces,
             max_clock_skew_seconds=federation.cfg.node.max_clock_skew_seconds,
-            transport=federation.transport,
         )
+
+    @staticmethod
+    def owned_elsewhere(federation: Federation | None) -> Callable[[], frozenset[str]]:
+        """A read of the workspaces this daemon lists and its nodes own; empty off a hub."""
+        hub = federation.routes.hub if federation is not None else None
+        return hub.owned if hub is not None else frozenset
 
     def start(self) -> None:
         if self.routes.link is not None:
             self._task = asyncio.create_task(self.routes.link.run(), name="grove-federation-link")
 
     async def close(self) -> None:
+        if self.fleet is not None:
+            await self.fleet.close()
         if self._task is not None:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
@@ -773,7 +940,7 @@ def build_link(
     node = cfg.node
     return PeerLink(
         hub_url=node.hub_url,
-        name=node.name or socket.gethostname(),
+        name=node.listed_name,
         advertise_url=node.advertise_url,
         key=key,
         join_token=lambda: os.environ.get(node.join_token_env) if node.join_token_env else None,

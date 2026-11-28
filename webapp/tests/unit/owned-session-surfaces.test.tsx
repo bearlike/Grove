@@ -19,30 +19,22 @@ describe("OwnedSessionBadge", () => {
   });
 });
 
-function keys(props: { native: boolean; canInterrupt: boolean }): string {
+function keys(props: { native: boolean }): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <SendKeysCard workspaceId="w1" status="active" canInterrupt={props.canInterrupt} native={props.native} />
+      <SendKeysCard workspaceId="w1" status="active" native={props.native} />
     </QueryClientProvider>,
   );
 }
 
 describe("SendKeysCard on a native session", () => {
-  it("withholds every key group and keeps the provider-channel cancel", () => {
-    const html = keys({ native: true, canInterrupt: true });
-    expect(html).toContain('data-native="true"');
-    expect(html).toContain('data-testid="chat-interrupt"');
-    expect(html).not.toContain('data-testid="send-keys-arrows"');
-    expect(html).not.toContain('data-testid="send-keys-commands"');
-  });
-
-  it("renders nothing at all when there is neither a terminal nor a turn to cancel", () => {
-    expect(keys({ native: true, canInterrupt: false })).toBe("");
+  it("renders nothing: there is no terminal, and cancel lives with the lifecycle verbs", () => {
+    expect(keys({ native: true })).toBe("");
   });
 
   it("keeps the full keyboard for a terminal session", () => {
-    const html = keys({ native: false, canInterrupt: false });
+    const html = keys({ native: false });
     expect(html).toContain('data-testid="send-keys-arrows"');
-    expect(html).not.toContain('data-native="true"');
+    expect(html).not.toContain('data-testid="chat-interrupt"');
   });
 });

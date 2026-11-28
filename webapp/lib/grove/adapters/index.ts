@@ -62,6 +62,8 @@ export type {
 } from "./attachments";
 
 export { baseBranchOf } from "./branch";
+export { counterpartProject, fleetNodes, nodeLabel } from "./nodes";
+export type { FleetNode } from "./nodes";
 
 export {
   configureMessage,
@@ -232,5 +234,5 @@ export type {
   SystemFacts,
 } from "./footer";
 
-export { orderWatches, watchSubject } from "./watches";
+export { isAwaited, listedWatches, orderWatches, watchSubject } from "./watches";
 

@@ -17,7 +17,8 @@ import {
  */
 describe("projectSelectionValues", () => {
   it("remembers a nested project's directory as identity, not as a picked value", () => {
-    expect(projectSelectionValues({ repoRoot: "/repos/grove", cwd: "/repos/grove/webapp" })).toEqual({
+    expect(projectSelectionValues({ node: null, repoRoot: "/repos/grove", cwd: "/repos/grove/webapp" })).toEqual({
+      node: null,
       repoRoot: "/repos/grove",
       projectCwd: null,
       selectedProjectCwd: "/repos/grove/webapp",
@@ -29,7 +30,8 @@ describe("projectSelectionValues", () => {
     // into `projectCwd` would send a value for every create and make
     // `agent_cwds.default` permanently unreachable — invisibly, since the
     // resulting workspace still starts at the root and looks correct.
-    expect(projectSelectionValues({ repoRoot: "/repos/grove", cwd: "/repos/grove" })).toEqual({
+    expect(projectSelectionValues({ node: null, repoRoot: "/repos/grove", cwd: "/repos/grove" })).toEqual({
+      node: null,
       repoRoot: "/repos/grove",
       projectCwd: null,
       selectedProjectCwd: "/repos/grove",
@@ -37,7 +39,7 @@ describe("projectSelectionValues", () => {
   });
 
   it("clears a directory chosen under a different project", () => {
-    const switched = projectSelectionValues({ repoRoot: "/repos/other", cwd: "/repos/other" });
+    const switched = projectSelectionValues({ node: null, repoRoot: "/repos/other", cwd: "/repos/other" });
     expect(switched.projectCwd).toBeNull();
     expect(switched.repoRoot).toBe("/repos/other");
   });
@@ -45,8 +47,8 @@ describe("projectSelectionValues", () => {
 
 describe("resolveLaunchProject", () => {
   const choices = [
-    { repoRoot: "/repos/grove", cwd: "/repos/grove", label: "Grove" },
-    { repoRoot: "/repos/other", cwd: "/repos/other", label: "Other" },
+    { node: null, repoRoot: "/repos/grove", cwd: "/repos/grove", label: "Grove" },
+    { node: null, repoRoot: "/repos/other", cwd: "/repos/other", label: "Other" },
   ] as const;
 
   it("restores the remembered project when the launch query names an unavailable project", () => {
@@ -54,7 +56,7 @@ describe("resolveLaunchProject", () => {
       resolveLaunchProject({
         choices,
         requestedCwd: "/repos/removed",
-        remembered: { repoRoot: "/repos/other", cwd: "/repos/other", label: "" },
+        remembered: { node: null, repoRoot: "/repos/other", cwd: "/repos/other", label: "" },
       }),
     ).toEqual(choices[1]);
   });
@@ -64,7 +66,7 @@ describe("resolveLaunchProject", () => {
       resolveLaunchProject({
         choices: [],
         requestedCwd: "/repos/removed",
-        remembered: { repoRoot: "/repos/other", cwd: "/repos/other", label: "" },
+        remembered: { node: null, repoRoot: "/repos/other", cwd: "/repos/other", label: "" },
       }),
     ).toBeNull();
   });

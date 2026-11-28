@@ -11,6 +11,8 @@ function row(id: string, createdBy: string | null): FleetRow {
     workspace: { ...built, state: { ...built.state, created_by: createdBy } },
     repoName: "grove",
     repoRoot: "/repos/grove",
+    projectKey: "/repos/grove",
+    node: null,
   };
 }
 

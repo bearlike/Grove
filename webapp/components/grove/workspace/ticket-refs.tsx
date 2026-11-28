@@ -2,14 +2,14 @@
 
 import { TicketIcon, TriangleAlertIcon } from "lucide-react";
 
-import { CardScroll, SectionCard } from "@/components/grove/card";
+import { CardScroll, PanelSection } from "@/components/grove/card";
 import { PhaseBadge } from "@/components/grove/fleet/badges";
 import { phaseLabel } from "@/components/grove/fleet/tokens";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { PhaseView, TicketProviderView, TicketRef } from "@/lib/grove/api";
+import type { PhaseView, RepoRef, TicketProviderView, TicketRef } from "@/lib/grove/api";
 import { ticketKey, useTicketProviders, useTickets } from "@/lib/grove/hooks";
 import { cn } from "@/lib/utils";
 import { TicketProgressMeter } from "./phase-meter";
@@ -69,12 +69,12 @@ const BOUNDED_ROWS = 6;
  * pure `Map` lookup and this card gains no request, no hook and no failure mode.
  */
 export function TicketRefsCard({
-  repoRoot,
+  repo,
   refs,
   phase,
   onNavigate,
 }: {
-  repoRoot: string | null;
+  repo: RepoRef | null;
   refs: readonly TicketRef[];
   phase: PhaseView | null;
   onNavigate?: (tab: PanelTab) => void;
@@ -84,18 +84,18 @@ export function TicketRefsCard({
   // the host's own tracker credential, so doing it for an unauthenticated
   // reader would let an anonymous request drive an authenticated outbound call
   // and put a private tracker's prose on a public page. The second is that a
-  // repo root is a host path, which that payload deliberately does not carry.
+  // repo address is a host path, which that payload deliberately does not carry.
   // Both hooks already gate on `repo !== null`, so this costs no request.
-  const providers = useTicketProviders(repoRoot);
+  const providers = useTicketProviders(repo);
   const configured = configuredProviders(providers.data);
-  const live = useTickets(repoRoot, refs, configured);
+  const live = useTickets(repo, refs, configured);
   const claims = ticketPhases(phase);
   // A DISABLED query is pending forever (see `useTickets`' own note on why it
   // reads `isLoading` rather than `isPending`), so without this the rows would
   // report "resolving" for the life of the page on a surface that is never
   // going to resolve anything. Not resolving and not-yet-resolved are different
   // states and only one of them ever ends.
-  const resolving = repoRoot !== null;
+  const resolving = repo !== null;
 
   // The stored refs are the spine and the live reads are enrichment over them:
   // rows exist, in order, before any request resolves.
@@ -155,26 +155,18 @@ export function TicketRefsCard({
   const rollup = ticketRollup(refs, phase);
 
   return (
-    <SectionCard
+    <PanelSection
       icon={<TicketIcon />}
       title="Tickets"
-      action={
-        <span
-          className="text-xs tabular-nums text-content-tertiary"
-          data-testid="ticket-count"
-        >
-          {refs.length} linked
-        </span>
-      }
+      summary={<span data-testid="ticket-count">{refs.length} linked</span>}
       flush
-      className="@xl:col-span-2"
       data-testid="tickets-card"
     >
       {/* One child, because a `flush` card's body still spaces its rows: the
           list and its notes are one stack separated by rules, not by gutters. */}
       <div className="@container/tickets flex min-w-0 flex-col">
         {rollup && (
-          <div className="p-3 pb-2">
+          <div className="border-b border-border p-3">
             <TicketProgressMeter rollup={rollup} />
           </div>
         )}
@@ -253,7 +245,7 @@ export function TicketRefsCard({
           </Note>
         )}
       </div>
-    </SectionCard>
+    </PanelSection>
   );
 }
 
@@ -311,7 +303,7 @@ export function TicketRow({
               {/* Dotted underline: the whole row is the link, but the id is the
                   part a reader points at, so it is the part that has to look
                   like a destination rather than a label. */}
-              <span className="shrink-0 font-mono text-xs tabular-nums text-content-primary underline decoration-dotted underline-offset-2">
+              <span className="shrink-0 text-xs tabular-nums text-content-primary underline decoration-dotted underline-offset-2">
                 {ticketIdLabel(ticket)}
               </span>
               {resolving && !ticket.title ? (
@@ -431,7 +423,7 @@ export function TicketRow({
 
   // The full title lives in `title` on the row, so a name clipped in a docked
   // half-width panel is still recoverable without opening the tracker.
-  const shared = "flex w-full min-w-0 flex-col gap-1 px-3 py-2 text-start";
+  const shared = "flex w-full min-w-0 flex-col gap-1 px-3 py-2.5 text-start";
   if (!ticket.url) {
     return (
       <div className={shared} title={ticket.title ?? undefined}>
@@ -521,6 +513,7 @@ function TicketsEmpty({
   onNavigate?: (tab: PanelTab) => void;
 }) {
   return (
+    <PanelSection icon={<TicketIcon />} title="Tickets" summary="None linked" defaultOpen={false}>
     <Alert data-testid="tickets-empty">
       <TicketIcon aria-hidden />
       <AlertTitle>No tickets are linked</AlertTitle>
@@ -544,6 +537,7 @@ function TicketsEmpty({
         )}
       </AlertDescription>
     </Alert>
+    </PanelSection>
   );
 }
 
@@ -626,7 +620,7 @@ function Bounded({
 function Note({ children, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      className="border-t border-border px-3 py-2 text-xs text-content-tertiary"
+      className="border-t border-border px-3 py-2.5 text-xs text-content-tertiary"
       {...props}
     >
       {children}

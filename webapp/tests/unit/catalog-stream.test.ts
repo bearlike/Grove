@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 const read = (path: string): string => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
-const sse = read("lib/grove/api/sse.ts");
+// The listener list lives with the shared stream hub, which both transports use.
+const sse = read("lib/grove/api/sse-hub.ts");
 const stream = read("lib/grove/hooks/stream.tsx");
 const queries = read("lib/grove/hooks/queries.ts");
 const gallery = read("lib/grove/hooks/gallery.ts");

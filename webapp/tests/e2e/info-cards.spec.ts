@@ -133,7 +133,7 @@ async function useScenario(page: Page, current: () => Scenario): Promise<void> {
 
 async function settled(page: Page): Promise<void> {
   await expect(page.getByTestId("work-panel")).toBeVisible();
-  await page.getByTestId("pane-work").click();
+  await page.getByTestId("pane-toggle").click();
   await page.getByTestId("work-panel-tab-info").click();
   await expect(page.getByTestId("info-tab")).toBeVisible();
   await page.evaluate(async () => {

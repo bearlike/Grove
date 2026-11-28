@@ -357,6 +357,7 @@ class DigestEntryView(BaseModel):
     role: Literal[
         "user",
         "assistant",
+        "reasoning",
         "tool",
         "summary",
         "status",

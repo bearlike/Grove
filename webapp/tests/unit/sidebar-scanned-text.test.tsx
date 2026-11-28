@@ -4,11 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   LoopingText,
-  MarqueePauseButton,
   ScannedTextScope,
 } from "@/components/grove/overflow-text";
 import { BranchLabel, ProjectLabel } from "@/components/grove/entity";
-import { SessionMetadata } from "@/components/grove/fleet/workspace-metrics";
+import { SessionTimes } from "@/components/grove/fleet/workspace-metrics";
 import { workspace } from "@/tests/fixtures/fleet";
 
 const metrics = readFileSync("components/grove/fleet/workspace-metrics.tsx", "utf8");
@@ -41,16 +40,17 @@ describe("the server and the first client render agree, scope or no scope", () =
     expect(scoped.match(/feat\/sidebar-navigation/g)).toHaveLength(1);
   });
 
-  it("falls back to an ordinary clipped line, which is also the reduced-motion state", () => {
+  it("falls back to a clipped line that fades, never an ellipsis, which is also the reduced-motion state", () => {
     const html = renderToStaticMarkup(<LoopingText>a very long label</LoopingText>);
-    expect(html).toContain("truncate");
+    expect(html).not.toContain("truncate");
     expect(html).toContain("overflow-hidden");
+    expect(readFileSync("app/globals.css", "utf8")).toMatch(/\.looping-text\[data-overflowing="true"\] \{\s*mask-image: linear-gradient\(to right/);
   });
 
   it("hides every visual clone from the accessibility tree", () => {
     // The clone is client-only, so the RULE is pinned at its source: each
     // duplicate carries `aria-hidden`, and there is exactly one un-hidden copy.
-    const clones = overflow.slice(overflow.indexOf("{looping ? ("));
+    const clones = overflow.slice(overflow.indexOf("{active ? ("));
     expect(clones).toContain("<span aria-hidden");
     expect(clones).toContain("<span ref={clone} aria-hidden");
   });
@@ -61,14 +61,23 @@ describe("the motion gates are the requirement, not a fallback", () => {
     ["a reader who asked the system for less motion", "prefers-reduced-motion: reduce"],
     ["a row scrolled out of the rail", "onScreen.has(box)"],
     ["a hidden document — NOT a blurred window", "document.hidden"],
-    ["the shared pause control", "if (paused || !live) running.pause()"],
+    ["a label nobody is pointing at", "const active = looping && engaged;"],
   ])("stops for %s", (_who, source) => {
     expect(overflow).toContain(source);
   });
 
-  it("never gates on focus or hover, which would make the loop a hover affordance", () => {
+  it("moves only while its host is hovered or holds keyboard focus, never at rest", () => {
+    // Asked for, 2026-11-20: ambient motion down a whole rail was noise.
+    expect(overflow).toContain('box.closest<HTMLElement>("[data-marquee-host]") ?? box');
+    expect(overflow).toContain('host.addEventListener("pointerenter", enter)');
+    expect(overflow).toContain('host.addEventListener("pointerleave", leave)');
+    // Keyboard focus counts; the focus a mouse click leaves behind does not.
+    expect(overflow).toContain('host.querySelector(":focus-visible")');
+    // A blurred window is still being read, so window blur stays out of it.
     expect(overflow).not.toContain("window.addEventListener(\"blur\"");
-    expect(overflow).not.toContain(":hover");
+    // At rest the label clips (the fade is CSS) and renders no clone.
+    expect(overflow).toContain("{active ? (");
+    expect(overflow).toContain('!active && "min-w-0 flex-1 overflow-hidden"');
   });
 
   it("shares one observer pair across every label instead of one timer per row", () => {
@@ -86,29 +95,15 @@ describe("the motion gates are the requirement, not a fallback", () => {
   });
 });
 
-describe("the pause control is discoverable and states the action", () => {
-  it("names what pressing it will do and reports what it currently is", () => {
-    const html = renderToStaticMarkup(
-      <ScannedTextScope>
-        <MarqueePauseButton />
-      </ScannedTextScope>,
-    );
-    expect(html).toContain('aria-label="Pause scrolling text"');
-    expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain('data-testid="marquee-pause"');
-  });
-
-  it("sits with the list's other instruments rather than in a settings surface", () => {
+describe("the rail's control row", () => {
+  it("holds New workspace and Filter, and no pause button now that nothing moves on its own", () => {
     const tree = readFileSync("components/grove/fleet/fleet-tree.tsx", "utf8");
-    // The control ROW, delimited by its own class and the end of the branch
-    // that renders it — a character distance would pass or fail on a reflow.
     const start = tree.indexOf('className="flex items-center gap-1.5"');
     const row = tree.slice(start, tree.indexOf(") : null}", start));
     expect(start).toBeGreaterThan(-1);
     expect(row).toContain("<NewWorkspaceButton");
-    expect(row).not.toContain("<ThreadListSearch");
     expect(row).toContain("<FleetFilterMenu");
-    expect(row).toMatch(/<MarqueePauseButton\b[^>]*\/>/);
+    expect(tree).not.toContain("MarqueePauseButton");
   });
 });
 
@@ -130,7 +125,7 @@ describe("the shared entity labels keep their behaviour outside the scope", () =
 
 describe("the session metric ledger", () => {
   const html = renderToStaticMarkup(
-    <SessionMetadata workspace={{ ...workspace({ id: "sample", lastEventAt: "2026-08-09T00:00:00Z" }), dirty_files: 7, diff_added: 124, diff_removed: 18 }} />,
+    <SessionTimes createdIso={workspace({ id: "sample" }).state.created_at} updatedIso="2026-08-09T00:00:00Z" />,
   );
 
   it("holds only the age and last update, with no change ledger", () => {
@@ -143,7 +138,6 @@ describe("the session metric ledger", () => {
   it("keeps the times non-shrinking and outside the marquee", () => {
     expect(html).toMatch(/class="flex shrink-0 items-center gap-1 whitespace-nowrap[^"]*" aria-label="[^"]*" data-testid="rail-times"/);
     expect(html).not.toContain('data-testid="looping-text"');
-    expect(metrics).toContain("createdIso={workspace.state.created_at}");
   });
 
   it("carries no monospace anywhere", () => {
@@ -153,6 +147,6 @@ describe("the session metric ledger", () => {
   it("names each time it shows, because only one of them is the sort key", () => {
     expect(html).toContain("Age: ");
     expect(html).toContain("Last update: ");
-    expect(metrics).toContain("updatedIso={lastTranscriptIso(workspace)}");
+    expect(readFileSync("components/grove/fleet/workspace-card.tsx", "utf8")).toContain("updatedIso={lastTranscriptIso(workspace)}");
   });
 });

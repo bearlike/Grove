@@ -172,11 +172,51 @@ async function describePage(page) {
  * or a capture silently ships with the rail expanded and nothing looks wrong.
  */
 async function collapseSidebar(page) {
-  await page.getByTestId("shell-sidebar-toggle").click();
-  await page
-    .locator('[data-testid="app-sidebar"][data-collapsed="true"]')
-    .waitFor({ timeout: 5_000 });
+  const collapsed = page.locator('[data-testid="app-sidebar"][data-collapsed="true"]');
+  // `/fleet` collapses the rail on its own WITHOUT storing the preference
+  // (`useRouteCollapse`), so a click there would expand it and the next route
+  // would restore "expanded". When the route already collapsed it, store the
+  // preference directly instead of toggling.
+  if (await collapsed.count()) {
+    await page.evaluate(() => localStorage.setItem("grove.sidebar.collapsed", "true"));
+  } else {
+    await page.getByTestId("shell-sidebar-toggle").click();
+  }
+  // `attached`, not the default `visible`: the collapsed rail is zero-width (it peeks on hover).
+  await collapsed.waitFor({ state: "attached", timeout: 5_000 });
   await settle(page, 400);
+}
+
+/**
+ * Open or close the workspace split. shortcut: a toggle click on a page that
+ * just loaded or just re-laid out is sometimes lost, so retry up to 3 times off
+ * `aria-pressed`; find the cause if it gets worse.
+ */
+async function setSplit(page, on) {
+  const toggle = page.getByTestId("pane-toggle");
+  const want = String(on);
+  for (let i = 0; i < 3 && (await toggle.getAttribute("aria-pressed")) !== want; i++) {
+    await toggle.click();
+    await settle(page, 600);
+  }
+  await page
+    .locator(`[data-testid="pane-toggle"][aria-pressed="${want}"]`)
+    .waitFor({ timeout: 10_000 });
+}
+
+/**
+ * Select a work-panel tab right after the split opens. While the panel animates
+ * in, the transcript pane overlaps the tab strip and swallows a real click, so
+ * dispatch the `mousedown` Radix tabs activate on, then assert the selection.
+ */
+async function selectWorkTab(page, value) {
+  const tab = page.getByTestId(`work-panel-tab-${value}`);
+  if ((await tab.getAttribute("aria-selected")) !== "true") {
+    await tab.dispatchEvent("mousedown", { button: 0 });
+  }
+  await page
+    .locator(`[data-testid="work-panel-tab-${value}"][aria-selected="true"]`)
+    .waitFor({ timeout: 10_000 });
 }
 
 // Force the space-black DARK theme on every capture. next-themes defaults to
@@ -256,6 +296,8 @@ async function main() {
     viewport: { width: 1600, height: 900 },
     deviceScaleFactor: 2,
     colorScheme: "dark",
+    // embed.diagrams.net answers 403 to a "HeadlessChrome" user agent.
+    userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36`,
   });
   await forceDark(ctx);
   const d = await ctx.newPage();
@@ -353,7 +395,7 @@ async function main() {
     // `paneView === "work" ? workPanel : transcript`). Click split so the
     // shot shows the transcript AND the work panel together, as the docs
     // caption describes; it is only offered at >= 1024px (SPLIT_MIN_WIDTH).
-    await d.getByTestId("pane-split").click();
+    await setSplit(d, true);
     await d.getByTestId("work-panel").waitFor({ timeout: 10_000 });
 
     // Land on Info, not Terminal. `tabOnViewChange` already returns "info"
@@ -361,7 +403,7 @@ async function main() {
     // localStorage per workspace, so the tab a capture lands on is only
     // deterministic if the driver states it. The docs caption describes the
     // Info tab, and a terminal pane duplicates what webapp-home already shows.
-    await d.getByTestId("work-panel-tab-info").click();
+    await selectWorkTab(d, "info");
     // WAIT ON CONTENT, NOT ON THE TAB. The transcript renders a skeleton until
     // the activity snapshot has named a primary session AND `/turns` has
     // answered, and the Info tab's Activity card reads the same snapshot —
@@ -370,6 +412,12 @@ async function main() {
     // runs. The first message and the metrics grid are the two facts the
     // caption describes; wait for both.
     await d.getByTestId("user-message-collapse").first().waitFor({ timeout: DATA_WAIT_MS });
+    // The Activity section, which holds the metrics, is folded by default. Its
+    // header flickers between unstable and hidden while the split settles, so
+    // dispatch the click; the visible-wait on the metrics below proves it opened.
+    await d
+      .locator('[data-testid="panel-section-toggle"][aria-expanded="false"]', { hasText: "Activity" })
+      .dispatchEvent("click");
     await d.locator('[data-testid="metrics"] [data-testid="metric-turns"]').waitFor({
       timeout: DATA_WAIT_MS,
     });
@@ -387,10 +435,10 @@ async function main() {
     // page keeps its draft in view; the docs shot is about the editor, so the
     // handle is dragged to 40% of the window and the pane takes the rest.
     // Dragging rather than seeding a layout: the group persists nothing, and
-    // a drag is what a reader does. The click on `pane-transcript` collapses
+    // a drag is what a reader does. Toggling `pane-toggle` off collapses
     // the work panel first so the page half is the transcript and its
     // composer, which is where the staged file card sits.
-    await d.getByTestId("pane-transcript").click();
+    await setSplit(d, false);
     await d.getByTestId("work-panel").waitFor({ state: "hidden", timeout: 10_000 });
     const chooser = d.waitForEvent("filechooser");
     await d.getByRole("button", { name: /add attachment/i }).click();
@@ -466,9 +514,9 @@ async function main() {
     await d.goto(`${BASE}/w/${diagramTarget.id}`, { waitUntil: "domcontentloaded" });
     await d.getByTestId("workspace-page").waitFor({ timeout: 20_000 });
     await settle(d, 1000);
-    await d.getByTestId("pane-split").click();
+    await setSplit(d, true);
     await d.getByTestId("work-panel").waitFor({ timeout: 10_000 });
-    await d.getByTestId("work-panel-tab-diagram").click();
+    await selectWorkTab(d, "diagram");
     try {
       await d
         .getByTestId("diagram-save-state")
@@ -479,7 +527,6 @@ async function main() {
       await settle(d, 2500);
       await shot(d, "webapp-diagram-split");
 
-      await d.getByTestId("pane-work").click();
       await settle(d, 2500);
       // The tab's own fit lands the drawing with its lower third clipped in
       // the full-width pane: the fit is computed for the split's frame, and
@@ -527,12 +574,9 @@ async function main() {
     // rendered, then assert the pane, so the sequence is fixed rather than
     // raced: one shot came back split with draw.io still on its loading page.
     await d.getByTestId("user-message-collapse").first().waitFor({ timeout: DATA_WAIT_MS });
-    await d.getByTestId("pane-work").click();
-    await d
-      .locator('[data-testid="pane-work"][data-state="active"]')
-      .waitFor({ timeout: 10_000 });
+    await setSplit(d, true);
     await d.getByTestId("work-panel").waitFor({ timeout: 10_000 });
-    await d.getByTestId("work-panel-tab-diagram").click();
+    await selectWorkTab(d, "diagram");
     try {
       await d
         .getByTestId("diagram-save-state")
@@ -549,7 +593,7 @@ async function main() {
       await d.keyboard.press("Control+Shift+H");
       await settle(d, 1500);
       await d
-        .locator('[data-testid="pane-work"][data-state="active"]')
+        .locator('[data-testid="pane-toggle"][aria-pressed="true"]')
         .waitFor({ timeout: 5_000 });
       await shot(d, "webapp-diagram-palette");
     } catch (error) {

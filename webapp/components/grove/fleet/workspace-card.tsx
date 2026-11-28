@@ -4,7 +4,7 @@ import { TriangleAlertIcon } from "lucide-react";
 
 import { AgentMark } from "@/components/grove/agent-mark";
 import { SectionCard } from "@/components/grove/card";
-import { BranchLabel, PROJECT_MIN_WIDTH, ProjectLabel } from "@/components/grove/entity";
+import { BranchLabel, NodeLabel, PROJECT_MIN_WIDTH, ProjectLabel } from "@/components/grove/entity";
 import { LoopingText, OverflowText, ScannedTextScope } from "@/components/grove/overflow-text";
 import { WorkingMark } from "@/components/grove/working-loader";
 import { cn } from "@/lib/utils";
@@ -32,12 +32,15 @@ import type { WorkspaceActivity } from "./types";
 export const WorkspaceCard = memo(function WorkspaceCard({
   workspace,
   repoName,
+  node = null,
   grouped = false,
   selected,
   onSelectedChange,
 }: {
   workspace: WorkspaceActivity;
   repoName: string;
+  /** The node it runs on, when the fleet spans more than one; a group heading says it otherwise. */
+  node?: string | null;
   grouped?: boolean;
   /**
    * Bulk selection, offered only when the surface has bulk verbs. Both or
@@ -79,6 +82,7 @@ export const WorkspaceCard = memo(function WorkspaceCard({
       description={
         <span className="flex min-w-0 items-center gap-2">
           {!grouped ? <ProjectLabel name={repoName} className={PROJECT_MIN_WIDTH} /> : null}
+          {!grouped && node ? <NodeLabel name={node} /> : null}
           <BranchLabel name={state.branch} />
           {base ? (
             <>

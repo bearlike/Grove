@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { SlidersHorizontalIcon } from "lucide-react";
 
 import {
   Composer,
@@ -9,12 +10,13 @@ import {
   ComposerSend,
   ComposerToolbar,
 } from "@/components/elements/composer";
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useCreateWorkspaceUi } from "@/components/grove/fleet/create-store";
 import { useHeightTween } from "@/components/grove/dictation-waveform";
 import { LaunchAttachFiles, LaunchAttachmentChips } from "./composer-files";
 import { useOpenPillKind } from "./control-pill";
 import { LaunchControlRow } from "./controls/control-row";
-import { EffortPill } from "./controls/effort-pill";
 import { ModelPill } from "./controls/model-pill";
 import { LaunchDictateButton, LaunchVoiceView } from "./launch-dictation";
 import { useLaunchDraft } from "./launch-draft";
@@ -46,6 +48,7 @@ export function LaunchComposer({
   readonly noteTestIds?: { readonly error: string; readonly refusal: string };
 }): React.ReactNode {
   const { values } = useLaunchControls();
+  const openMoreOptions = useCreateWorkspaceUi((state) => state.setOpen);
   const { launch, dictation } = useLaunchDraft();
   const openKind = useOpenPillKind();
   // The pill collapse between the editor and the recording strip, and back.
@@ -64,7 +67,6 @@ export function LaunchComposer({
       <ComposerBar ref={bar} className={expanded ? "min-h-0 flex-1" : undefined}>
         <LaunchAttachmentChips
           files={launch.attachments}
-          pendingReAdd={launch.pendingReAdd}
           onRemove={launch.removeFile}
           onReplace={(index, file) => void launch.replaceFile(index, file)}
         />
@@ -78,6 +80,11 @@ export function LaunchComposer({
           />
         ) : (
           <>
+            {expandControl ? (
+              <div className="absolute end-2.5 top-2.5 z-10 [&_button]:size-6 [&_button]:rounded-full [&_button_svg]:size-[0.7rem]">
+                {expandControl}
+              </div>
+            ) : null}
             <Textarea
               ref={inputRef}
               value={launch.prompt}
@@ -95,10 +102,11 @@ export function LaunchComposer({
                 launch.submit();
               }}
               placeholder="Describe the work you want to do..."
+              rows={1}
               className={
                 expanded
                   ? "min-h-0 w-full flex-1 resize-none px-3"
-                  : "max-h-72 min-h-32 w-full resize-none px-3"
+                  : "max-h-40 min-h-14 w-full resize-none overflow-y-auto ps-3 pe-9"
               }
               autoFocus
               disabled={disabled}
@@ -113,9 +121,6 @@ export function LaunchComposer({
                 </LaunchTip>
                 <LaunchTip label="Model" suppressed={openKind === "model"}>
                   <ModelPill />
-                </LaunchTip>
-                <LaunchTip label="Reasoning effort" suppressed={openKind === "effort"}>
-                  <EffortPill />
                 </LaunchTip>
               </ComposerActions>
               <ComposerActions>
@@ -137,7 +142,19 @@ export function LaunchComposer({
       </ComposerBar>
       <ComposerToolbar className="composer-shelf">
         <LaunchControlRow />
-        {voice ? null : expandControl}
+        {expanded ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => openMoreOptions(true)}
+            data-slot="composer-shelf-action"
+            data-testid="launch-more-options"
+          >
+            <SlidersHorizontalIcon aria-hidden />
+            More options
+          </Button>
+        )}
       </ComposerToolbar>
       <LaunchSummary testIds={noteTestIds} />
     </Composer>

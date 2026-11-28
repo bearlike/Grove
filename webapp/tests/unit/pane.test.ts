@@ -94,16 +94,17 @@ describe("visiblePane", () => {
     expect(visiblePane("split", false)).not.toBe("transcript");
   });
 
-  it("leaves a single-pane choice alone at any width", () => {
+  it("keeps the transcript at any width, and never shows work alone on a wide one", () => {
     for (const offered of [true, false]) {
       expect(visiblePane("transcript", offered)).toBe("transcript");
-      expect(visiblePane("work", offered)).toBe("work");
     }
+    expect(visiblePane("work", false)).toBe("work");
+    expect(visiblePane("work", true)).toBe("split");
   });
 
   it("always resolves to a pane the switcher is offering", () => {
     const offeredWhen = (splitOffered: boolean): readonly string[] =>
-      splitOffered ? ["transcript", "work", "split"] : ["transcript", "work"];
+      splitOffered ? ["transcript", "split"] : ["transcript", "work"];
     for (const view of ["transcript", "work", "split"] as const) {
       for (const offered of [true, false]) {
         expect(offeredWhen(offered)).toContain(visiblePane(view, offered));

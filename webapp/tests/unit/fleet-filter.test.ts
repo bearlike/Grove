@@ -11,7 +11,7 @@ describe("FleetFilterMenu", () => {
         variant: "sidebar",
         filter: { ...NO_FILTER, attentionOnly: true, hiddenStates: ["idle"] },
         onFilterChange: () => undefined,
-        facets: { states: [], projects: [], attention: 1 },
+        facets: { states: [], projects: [], nodes: [], runtimes: [], attention: 1 },
       }),
     );
 
@@ -20,16 +20,21 @@ describe("FleetFilterMenu", () => {
     expect(html).toContain(">2</span>");
     expect(html).not.toContain(">Filters</span>");
     expect(html).toContain('data-slot="tooltip-trigger"');
-    expect(html).toContain('min-h-[24px]');
+    expect(html).toContain('min-h-[28px]');
+    // Borderless in the rail, like the "+" in the column under it.
+    expect(html).toContain('data-variant="ghost"');
+    expect(html).not.toContain("border-edge-control");
   });
 
   it("keeps project hide controls on the dashboard only", () => {
     const facets = {
       states: [],
       projects: [
-        { repoRoot: "/repos/alpha", repoName: "Alpha", count: 1 },
-        { repoRoot: "/repos/beta", repoName: "Beta", count: 1 },
+        { key: "/repos/alpha", repoName: "Alpha", node: null, count: 1 },
+        { key: "/repos/beta", repoName: "Beta", node: null, count: 1 },
       ],
+      nodes: [],
+      runtimes: [],
       attention: 0,
     };
     const sidebar = renderToStaticMarkup(

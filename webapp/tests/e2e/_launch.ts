@@ -24,16 +24,24 @@ function row(page: Page, label: string) {
  * is skipped. One helper so every spec drives the flow identically.
  */
 export async function chooseProfile(page: Page, tool: string, profile: string): Promise<void> {
+  // One Agent pill whose menu holds an Agent row and, for a multi-entry tool,
+  // a Profile row; each row opens its list beside the menu.
   const shelf = page.getByTestId("launch-controls");
-  const agent = shelf.getByRole("combobox", { name: "Agent", exact: true });
-  await expect(agent).toBeEnabled({ timeout: 60_000 });
-  await agent.click();
-  await row(page, tool).click();
-  await expect(agent).toContainText(tool);
-
-  const pill = shelf.getByRole("combobox", { name: "Profile", exact: true });
-  if ((await pill.count()) === 0) return;
+  const pill = shelf.getByRole("button", { name: "Agent", exact: true });
+  const menu = page.locator('[data-pill-menu="agent"]');
+  await expect(pill).toBeEnabled({ timeout: 60_000 });
   await pill.click();
+  await menu.getByRole("combobox", { name: "Agent", exact: true }).click();
+  await row(page, tool).click();
+  await expect(pill).toContainText(tool);
+
+  await pill.click();
+  const profileRow = menu.getByRole("combobox", { name: "Profile", exact: true });
+  if ((await profileRow.count()) === 0) {
+    await page.keyboard.press("Escape");
+    return;
+  }
+  await profileRow.click();
   await row(page, profile).click();
   await expect(pill).toContainText(profile);
 }

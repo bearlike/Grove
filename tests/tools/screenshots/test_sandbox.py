@@ -53,17 +53,19 @@ def test_activate_redirects_every_lookup_into_the_root(
         assert Path(os.environ[name]).is_relative_to(sandbox.root)
 
 
+@pytest.mark.parametrize(("platform", "cache"), [("linux", ".cache"), ("darwin", "Library/Caches")])
 def test_activate_keeps_playwright_on_the_real_browser_cache(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str, cache: str
 ) -> None:
-    """The browser was installed under the real HOME; the sandbox's HOME is empty."""
+    """The browser was installed under the real HOME, where that platform's Playwright keeps it."""
     monkeypatch.setenv("HOME", str(tmp_path / "real-home"))
+    monkeypatch.setattr("sys.platform", platform)
     monkeypatch.delenv(Sandbox.BROWSERS_ENV, raising=False)
     sandbox = Sandbox(root=tmp_path / "sandbox")
 
     sandbox.activate()
 
-    expected = tmp_path / "real-home" / ".cache" / "ms-playwright"
+    expected = tmp_path / "real-home" / cache / "ms-playwright"
     assert Path(os.environ[Sandbox.BROWSERS_ENV]) == expected
 
 

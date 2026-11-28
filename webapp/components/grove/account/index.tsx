@@ -3,7 +3,6 @@
 import Link from "next/link";
 import {
   BookOpenIcon,
-  CompassIcon,
   LogOutIcon,
   MoonIcon,
   SettingsIcon,
@@ -31,7 +30,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { useOnboardingUi } from "@/components/grove/onboarding/onboarding-store";
 import { ACCOUNT_ITEMS } from "@/components/grove/shell/nav";
 import { useWhoami } from "@/lib/grove/hooks";
 
@@ -70,7 +68,6 @@ export function AccountMenu({
 }): React.ReactNode {
   const { resolvedTheme, setTheme } = useTheme();
   const whoami = useWhoami();
-  const openTour = useOnboardingUi((state) => state.setOpen);
 
   if (whoami.isPending) {
     return <Skeleton className={cn("h-8", collapsed ? "w-8" : "w-full")} />;
@@ -94,11 +91,11 @@ export function AccountMenu({
                 data-testid="account-menu"
                 className={cn(
                   "min-h-[28px] min-w-[28px] justify-start overflow-hidden font-normal transition-all duration-200 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]",
-                  collapsed ? "w-8 gap-0 px-0" : "w-full gap-2 px-1.5",
+                  collapsed ? "w-8 gap-0 px-0" : "w-full gap-2 px-2.5",
                 )}
               >
                 <Avatar size="sm">
-                  <AvatarFallback>{initials(user)}</AvatarFallback>
+                  <AvatarFallback className="bg-avatar font-medium text-avatar-foreground">{initials(user)}</AvatarFallback>
                 </Avatar>
                 {collapsed ? null : (
                   <>
@@ -162,10 +159,6 @@ export function AccountMenu({
           <DropdownMenuItem onSelect={() => setTheme(dark ? "light" : "dark")}>
             {dark ? <SunIcon /> : <MoonIcon />}
             {dark ? "Use light theme" : "Use dark theme"}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openTour(true)} data-testid="account-take-tour">
-            <CompassIcon />
-            Take the tour
           </DropdownMenuItem>
 
           <DropdownMenuSeparator />

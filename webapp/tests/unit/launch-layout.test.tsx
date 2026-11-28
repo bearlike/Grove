@@ -46,7 +46,7 @@ describe("the greeting", () => {
     expect(surface).not.toContain("launch-brand-field");
     const row = surface.slice(at(surface, "launch-greeting"), at(surface, "What should we work on?"));
     expect(at(row, "<AppLogo")).toBeLessThan(at(row, "<h1"));
-    expect(row).toContain("size-9");
+    expect(row).toContain("size-10");
   });
 
   it("leaves the look to the theme: no gradient or mask in the surface", () => {
@@ -101,12 +101,13 @@ describe("the main toolbar", () => {
   const toolbarOf = (): string =>
     surface.slice(at(surface, "<ComposerToolbar>"), at(surface, "</ComposerBar>"));
 
-  it("puts attach, model and effort left and dictate and send right", () => {
+  it("puts attach and model left and dictate and send right, with effort inside the model menu", () => {
+    expect(toolbarOf()).not.toContain("<EffortPill");
+    expect(read("components/grove/launch/controls/model-pill.tsx")).toContain("<EffortPill />");
     const toolbar = toolbarOf();
     const order = [
       "<LaunchAttachFiles",
       "<ModelPill",
-      "<EffortPill",
       "<LaunchDictateButton",
       "<ComposerSend",
     ].map((needle) => at(toolbar, needle));
@@ -120,14 +121,11 @@ describe("the main toolbar", () => {
     expect(surface).not.toContain("names this workspace");
   });
 
-  it("keeps expand out of the toolbar and in the shelf, withheld while dictating", () => {
+  it("places expand at the top-right of the composer bar, withheld while dictating", () => {
     expect(toolbarOf()).not.toContain("expandControl");
-    // Expanding remounts the composer. The dictation hook lives ABOVE that
-    // boundary so the recording survives, and the control is still withheld
-    // for its span so the editor cannot vanish mid-sentence.
-    expect(surface.slice(at(surface, "composer-shelf"))).toContain("{voice ? null : expandControl}");
-    // Above BOTH moves now: the shell-level draft owns it, so neither the
-    // expand dialog nor More options can drop a recording.
+    const bar = surface.slice(at(surface, "<ComposerBar"), at(surface, "</ComposerBar>"));
+    expect(at(bar, "<LaunchVoiceView")).toBeLessThan(at(bar, "expandControl"));
+    expect(at(bar, "expandControl")).toBeLessThan(at(bar, "<Textarea"));
     expect(read(DRAFT)).toContain("useLaunchDictation(launch.setPrompt, launch.submit)");
     expect(surface).not.toContain("useLaunchDictation(");
   });
@@ -137,7 +135,6 @@ describe("the main toolbar", () => {
     expect(toolbar).toContain(`<LaunchTip label="Attach files">`);
     // A pill's tip is withheld while its own menu is open, or the two stack.
     expect(toolbar).toContain(`<LaunchTip label="Model" suppressed={openKind === "model"}>`);
-    expect(toolbar).toContain(`<LaunchTip label="Reasoning effort" suppressed={openKind === "effort"}>`);
     expect(toolbar).toContain("<LaunchTip label={launch.isPending");
     // `TooltipTrigger asChild` overwrites the child's `data-slot`, which the
     // composer theme keys on, so the trigger is a wrapper span.
@@ -186,14 +183,14 @@ describe("the configuration shelf", () => {
   it("orders the shelf as project/location, runtime, then agent/profile", () => {
     // Each group narrows the next: where the work lands, where it runs, then
     // which tool and profile execute it.
+    // The node leads: a checkout belongs to one machine, so it decides which
+    // projects there are to pick.
     const order = [
+      "<NodePill",
       "<ProjectPill",
       "<WorkingDirectoryPill",
-      "<BranchPill",
-      "<NodePill",
       "<RuntimePill",
       "<AgentPill",
-      "<ProfilePill",
     ].map((needle) => at(row, needle));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -258,7 +255,7 @@ describe("the draft's seed effect", () => {
     const seeder = row.slice(row.indexOf("function LaunchDefaultsSeed"), row.indexOf("const PREVIEW_DEBOUNCE_MS"));
     expect(seeder.match(/useEffect\(/g) ?? []).toHaveLength(1);
     expect(row.match(/\bseed\(\s*\{/g) ?? []).toHaveLength(1);
-    expect(row).toContain("useWorkspaceDefaults(values.repoRoot)");
+    expect(row).toContain("useWorkspaceDefaults(address)");
     // `agentName` re-seeds the inherited model for the agent now selected.
     expect(row).toContain("[defaults.data, seed, agentName, repo, engineProfilePending]");
     for (const field of [
@@ -344,13 +341,9 @@ describe("staged files draw as the shared File row", () => {
     expect(files).toContain("onRemove={() => onRemove(index)}");
   });
 
-  it("still tells the user which files the browser could not restore", () => {
-    // `pendingReAdd` is the one state with no bytes behind it: a draft
-    // recovered after a navigation knows the names and cannot know the
-    // contents. Silently dropping those names makes a restored draft look
-    // complete when it is not.
-    expect(files).toContain("pendingReAdd");
-    expect(files).toContain("Re-add file");
+  it("does not narrate files the browser could not restore", () => {
+    // The person knows what they attached; a "Re-add file" line was noise.
+    expect(files).not.toContain("Re-add file");
   });
 
   it("names the region, and keeps the picker's own testid", () => {
@@ -372,7 +365,6 @@ describe("what must not change", () => {
       "LAUNCH_TESTIDS.headline",
       "LAUNCH_TESTIDS.composer",
       "LAUNCH_TESTIDS.input",
-      "LAUNCH_TESTIDS.footerLinks",
       "LAUNCH_TESTIDS.error",
       "LAUNCH_TESTIDS.refusal",
     ]) {
@@ -405,12 +397,11 @@ describe("what must not change", () => {
     expect(surface).not.toContain("launch.error");
   });
 
-  it("still opens the full form for everything the shelf does not carry", () => {
-    // Brief, base ref, skip-init and save-as-defaults have no pill and are not
-    // supposed to get one. `More options` is where they live and it is the
-    // reason the shelf can stay short.
-    expect(surface).toContain("More options");
-    expect(surface).toContain("openMoreOptions(true)");
+  it("places More options on the right end of the configuration shelf", () => {
+    const composer = read(COMPOSER);
+    expect(surface).not.toContain("LAUNCH_TESTIDS.footerLinks");
+    expect(composer.slice(at(composer, "composer-shelf"))).toContain("More options");
+    expect(composer.slice(at(composer, "composer-shelf"))).toContain("openMoreOptions(true)");
   });
 
   it("adds no runtime and no backend call to this route", () => {

@@ -21,16 +21,14 @@ describe("dense workspace scan contracts", () => {
     expect(html).not.toContain("bg-warning");
     expect(html).toContain("h-5");
   });
-  it("marks the current destination with an edge and a marker, never a fill", () => {
+  it("marks the current destination on the navigational link", () => {
     const tree = readFileSync(new URL("../../components/grove/fleet/fleet-tree.tsx", import.meta.url), "utf8");
     const row = tree.slice(tree.indexOf("function WorkspaceRow("));
     // Selection belongs to the navigational link, not a button wrapper: a
-    // raised card cannot be a nested target when its options control is a sibling.
-    expect(row).toContain("<CardShell");
+    // row cannot be a nested target when its options control is a sibling.
     expect(row).toContain("<Link");
     expect(row).not.toContain('variant="secondary"');
-    expect(row).toContain("active ? ROW_SELECTED : ROW_RESTING,");
-    expect(row).toContain('data-testid="fleet-row-marker"');
+    expect(row).toContain('data-selected={active ? "true" : "false"}');
     expect(row).toContain('aria-current={active ? "page" : undefined}');
     expect(row).not.toContain("opacity-80");
   });
@@ -41,15 +39,13 @@ describe("dense workspace scan contracts", () => {
     expect(tree).toContain("previous.row.repoName === next.row.repoName");
     expect(tree).toContain("previous.onPinChange === next.onPinChange");
   });
-  it("gives a project heading more room above it than below, without a separator", () => {
+  it("separates project groups by spacing alone, with the heading on its own rows' rhythm", () => {
     const tree = readFileSync(new URL("../../components/grove/fleet/fleet-tree.tsx", import.meta.url), "utf8");
-    // A heading belongs to the group BELOW it. The old stack put 34.6px above
-    // the label and 14.4px below (a separator's `my-1.5` between two `gap-3`
-    // section gaps), so every project name read as a footer for the group it
-    // followed. The rule was redundant once `--border` became visible.
-    expect(tree).not.toContain("<Separator");
-    expect(tree).toContain('index > 0 ? "pt-2" : "pt-0.5"');
-    expect(tree).toContain("pb-1.5");
+    // A heading belongs to the group BELOW it: groups sit `gap-3` apart while a
+    // heading and its rows share the group's own `gap-0.5`.
+    expect(tree.slice(tree.indexOf("].map((group) => {"))).not.toContain("<Separator");
+    expect(tree).toContain('className="-mx-2.5 flex flex-col gap-0.5 [section+&]:mt-1"');
+    expect(tree).toContain("flex shrink-0 flex-col gap-3 transition-opacity");
   });
   it("defaults the rail to grouped and uses native keyboard menus", () => {
     const tree = readFileSync(new URL("../../components/grove/fleet/fleet-tree.tsx", import.meta.url), "utf8");

@@ -575,8 +575,15 @@ class ResultMemo:
         key: tuple[Any, ...],
         paths: Sequence[Path],
         compute: Callable[[], _T],
+        *,
+        signature: tuple[Any, ...] | None = None,
     ) -> _T:
         """The memoized value, computing it at most once per concurrent miss.
+
+        ``signature`` replaces the stat signature of ``paths`` for a store whose
+        files cannot say which session changed: one database shared by every
+        session moves on any of them, so its reader supplies a signature of the
+        one session instead.
 
         ``compute`` runs outside the instance lock — it re-enters the fold cache,
         and holding this lock across that would invert the lock order. The cost
@@ -586,7 +593,7 @@ class ResultMemo:
         re-checks the entry under it; the loser of the race waits for a value it
         would otherwise have computed twice.
         """
-        sig = self.signature(paths)
+        sig = signature if signature is not None else self.signature(paths)
         with self._lock:
             hit = self._entries.get(key)
             if hit is not None and hit.signature == sig:

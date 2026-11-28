@@ -39,15 +39,10 @@ describe("a workspace title loops instead of truncating", () => {
   });
 });
 
-describe("one pause control governs every scope on the page", () => {
-  it("reads the pause from one store, never from state local to a scope", () => {
-    const scope = overflow.slice(
-      overflow.indexOf("export function ScannedTextScope("),
-      overflow.indexOf("export function MarqueePauseButton("),
-    );
-    expect(overflow).toContain("const useMarqueePause = create<");
-    expect(scope).toContain("useMarqueePause((state) => state.paused)");
-    expect(scope).toContain("useMarqueePause((state) => state.setPaused)");
-    expect(scope).not.toContain("useState(");
+describe("no scope carries a pause control", () => {
+  it("has no pause store or button: a label only moves while it is pointed at", () => {
+    expect(overflow).not.toContain("MarqueePauseButton");
+    expect(overflow).not.toContain("zustand");
+    expect(overflow).not.toContain("paused");
   });
 });

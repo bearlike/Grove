@@ -167,9 +167,10 @@ class TranscriptBuilder:
             row = Text(f"  {NOTIFICATION_GLYPH} ", style=f"bold {agent_hex}")
             row.append(truncate(summary, ENTRY_TEXT_CAP), style=muted)
             self.line(row)
-        elif entry.role in ("status", "summary"):
-            # Adapter-side notes (Mewbo status/summary events): commentary,
-            # not speech — no speaker label, quieter than a reply.
+        elif entry.role in ("status", "summary", "reasoning"):
+            # Adapter-side notes (Mewbo status/summary events) and a model's own
+            # reasoning: commentary, not speech — no speaker label, quieter
+            # than a reply.
             self.line(Text(f"  {truncate(entry.text, ENTRY_TEXT_CAP)}", style=f"italic {muted}"))
         elif entry.role == "question":
             # Structured ask-the-human: render the typed payload

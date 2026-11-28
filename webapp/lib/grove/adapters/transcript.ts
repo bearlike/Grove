@@ -385,6 +385,14 @@ function buildTurnMessages(
       continue;
     }
     if (!entry.text) continue;
+    // A THOUGHT IS PART OF THE WORK, so it rides the run like the calls around
+    // it. As a message of its own it read as a reply, and a model that thinks
+    // between calls had its run cut into single-step groups: one OpenCode
+    // session drew 73 groups for 135 calls, each behind a paragraph of prose.
+    if (entry.role === "reasoning") {
+      toolRun.push(thoughtPart(entry.text));
+      continue;
+    }
     flushToolRun();
 
     switch (entry.role) {
@@ -486,7 +494,22 @@ type ToolCallPart = {
    * reads this and expands the step into the native split-diff card.
    */
   groveFileEdit?: FileEditPartData;
+  /**
+   * What the model reasoned between two calls, riding the run it belongs to.
+   *
+   * The `groveMailbox` mechanism again: `ToolCallPart` reads this and draws a
+   * thought row, closed until opened.
+   */
+  groveThought?: string;
 };
+
+/** The `toolName` a thought row wears. Never a provider's tool. */
+export const THOUGHT_PART_NAME = "Thought";
+
+/** One block of the model's reasoning, shaped as a group part (see {@link mailboxPart}). */
+function thoughtPart(text: string): ToolCallPart {
+  return { type: "tool-call", toolName: THOUGHT_PART_NAME, argsText: "", groveThought: text };
+}
 
 /**
  * One incoming peer delivery, shaped as a group part.

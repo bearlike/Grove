@@ -1162,19 +1162,31 @@ def respawn_workspace(workspace: str = _WORKSPACE_ARG) -> None:
         typer.secho(f"respawned {state.id} ({state.title})", fg=typer.colors.GREEN)
 
 
-def fork_workspace(workspace: str = _WORKSPACE_ARG) -> None:
+def fork_workspace(
+    workspace: str = _WORKSPACE_ARG,
+    *,
+    agent: str | None = typer.Option(
+        None,
+        "--agent",
+        help="Run the fork on this agent instead of the source's own. An agent "
+        "of another kind moves the conversation to that tool.",
+    ),
+) -> None:
     """Fork a workspace's conversation into a new workspace.
 
     The new workspace gets its own worktree on a branch cut from the source's
     branch, and its agent starts from a copy of the source conversation. The
-    source keeps running. Claude Code and Codex agents only.
+    source keeps running. Claude Code, Codex and native OpenCode agents fork
+    onto themselves. ``--agent`` moves a conversation into an OpenCode agent
+    from any agent whose transcript Grove reads.
 
     \b
       grove fork a1b2
+      grove fork a1b2 --agent opencode
     """
     with clean_exit():
         manager, state = resolve_workspace(workspace)
-        fork = manager.fork(state.id)
+        fork = manager.fork(state.id, agent_name=agent)
         typer.secho(f"forked {state.id} into {fork.id} ({fork.title})", fg=typer.colors.GREEN)
         typer.echo(f"  branch:   {fork.branch}")
         typer.echo(f"  worktree: {fork.worktree_path}")
@@ -1286,11 +1298,38 @@ def edit_workspace(
     description: str | None = typer.Option(
         None, "--description", "-d", help="New description; pass an empty string to clear it."
     ),
+    worktree: str | None = typer.Option(
+        None,
+        "--worktree",
+        "-w",
+        help="The worktree the changes now live in (any path inside it, e.g. `.`); "
+        "pass an empty string to clear the correction.",
+    ),
+    base: str | None = typer.Option(
+        None, "--base", "-b", help="The ref the changes are compared against, e.g. origin/main."
+    ),
+    session: str | None = typer.Option(
+        None, "--session", "-s", help="Agent session id (unique prefix) to pin as primary."
+    ),
     as_json: bool = typer.Option(
         False, "--json", help="Emit the updated workspace record as JSON."
     ),
 ) -> None:
-    """Rename a workspace or change its description — metadata only.
+    """Edit what Grove records about a workspace. Every correction lives here.
+
+    Grove records where a workspace was started. An agent started at the repo
+    root often runs ``git worktree add`` and carries on there, and from then on
+    the changes, branch and commits Grove shows describe a checkout nobody is
+    working in. ``--worktree`` points those reads at the right one (the branch
+    follows its HEAD), ``--base`` re-anchors what the changes are compared
+    against, and ``--session`` pins the primary agent session.
+
+    \b
+      grove edit --worktree .                   # my changes are in this worktree now
+      grove edit --base origin/main             # compare against main
+      grove edit --worktree ""                  # back to where I was started
+
+    Renaming is the other half — metadata only.
 
     The write half of ``grove show``, over the same ``WorkspaceManager.update``
     seam the TUI's edit modal and ``PATCH /workspaces/{id}`` use, so all three
@@ -1304,7 +1343,7 @@ def edit_workspace(
     on the promise that it stays renameable, and until now the only ways to keep
     that promise were the TUI or a bearer token.
 
-    Omitting both flags is a refusal rather than a silent no-op: an update that
+    Omitting every flag is a refusal rather than a silent no-op: an update that
     changes nothing still looks like it worked.
 
     \b
@@ -1313,8 +1352,17 @@ def edit_workspace(
       grove edit --description ""               # clear it
     """
     with clean_exit():
-        if title is None and description is None:
-            raise GroveError("nothing to change: pass --title and/or --description")
+        named = {
+            "title": title,
+            "description": description,
+            "worktree": worktree,
+            "base": base,
+            "session": session,
+        }
+        if all(value is None for value in named.values()):
+            raise GroveError(
+                "nothing to change: pass --title, --description, --worktree, --base or --session"
+            )
         manager, state = resolve_or_infer_workspace(workspace)
         # Forward only what was named. `update` separates "leave alone" from
         # "clear" with its own sentinel, and an empty --description is a real
@@ -1323,11 +1371,7 @@ def edit_workspace(
         # reason it does: a `**kwargs` splat cannot be typed more narrowly than
         # the widest parameter it may reach, and the `is not None` guards are
         # the narrowing — only named fields ever get there.
-        fields: dict[str, Any] = {}
-        if title is not None:
-            fields["title"] = title
-        if description is not None:
-            fields["description"] = description
+        fields: dict[str, Any] = {name: value for name, value in named.items() if value is not None}
         updated = manager.update(state.id, **fields)
         if as_json:
             typer.echo(WorkspaceStateView.from_state(updated).model_dump_json(indent=2))
@@ -1335,6 +1379,12 @@ def edit_workspace(
         typer.secho(f"{updated.id}  {updated.title}", fg=typer.colors.GREEN, bold=True)
         if updated.description:
             typer.echo(f"  {_truncate(updated.description, cap=200)}")
+        if updated.work_path:
+            typer.echo(f"  changes read from {updated.work_path}")
+        if base is not None:
+            typer.echo(f"  compared against {updated.base_branch}")
+        if session is not None:
+            typer.echo(f"  session {updated.agent_session_id}")
 
 
 # ─── phase verb (the task-phase axis, grove.core.phase) ───────────────────────

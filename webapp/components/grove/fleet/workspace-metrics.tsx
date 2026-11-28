@@ -3,7 +3,6 @@
 import { CircleIcon, ClockIcon, HourglassIcon } from "lucide-react";
 
 import { absoluteTime, ageToken, useNow } from "@/components/grove/relative-time";
-import { lastTranscriptIso } from "@/lib/grove/adapters";
 import { abbreviate } from "@/components/grove/usage/format";
 import { cn } from "@/lib/utils";
 import type { WorkspaceActivity } from "./types";
@@ -38,34 +37,6 @@ function Figure({
     <span className={cn("tabular-nums", value === 0 ? "text-content-tertiary" : METRIC_TONE[tone])}>
       {prefix}{abbreviate(value)}
     </span>
-  );
-}
-
-/**
- * The rail row's second and last line: the row's claims (`context`) flowing
- * left, its age and last update flush right.
- *
- * The branch and the change ledger (dirty files, `+`/`−` deltas) used to take
- * a line each, which made every row three lines tall for figures a reader
- * scanning the rail does not act on. They remain one hover away in the row's
- * overview and on the Info and Changes tabs; the rail keeps only what ranks
- * and what asks for attention.
- */
-export function SessionMetadata({
-  workspace,
-  context,
-}: {
-  workspace: WorkspaceActivity;
-  context?: React.ReactNode;
-}): React.ReactNode {
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="rail-metadata">
-      <div className="min-w-0 flex-1">{context}</div>
-      <SessionTimes
-        createdIso={workspace.state.created_at}
-        updatedIso={lastTranscriptIso(workspace)}
-      />
-    </div>
   );
 }
 

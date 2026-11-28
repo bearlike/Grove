@@ -1,9 +1,12 @@
-"""Coverage for the OpenCode SQLite-backed adapter.
+"""Coverage for the OpenCode 2 adapter.
 
-``opencode_capture.db`` is a sanitized copy of real OpenCode 1.18.18 history.
-It includes two sessions in one cwd, a full text/tool/todo conversation, two
-empty sessions, and the observed failed-read shape: a tool part stuck at
-``state.status == "running"`` without an output or an end time.
+``opencode2_capture.db`` holds real OpenCode 2.4.3 rows (``session_v2`` /
+``session_message`` / ``session_part``), copied from a live database with the
+host's paths replaced. Every session in it was produced by the real binary:
+a shell call, a failed read, an answered and an unanswered question form, a
+manual compaction, a sub-agent launch with its child session, an interrupted
+run, a fork of that run, a file write and edit, a ``todowrite`` list (with
+``experimental.todo`` on), and a session with no messages.
 """
 
 from __future__ import annotations
@@ -11,66 +14,52 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from grove.core.agents import AgentActivityState, opencode
+from grove.core.agents.model import SessionControls
 from grove.core.agents.opencode import OpencodeAdapter
+from grove.core.agents.opencode_wire import STORE_UPDATED_KEY
+from grove.core.config import TelemetryConfig
+from grove.core.contracts.mailboxes import MailboxAddress, MailboxReceipt, MailboxSendRequest
+from grove.core.instructions import GroveInstruction
+from grove.core.mailboxes import MailboxEnvelope
+from grove.core.trace import TraceInstrumentor
 
-FIXTURES = Path(__file__).parent / "fixtures"
-CAPTURE = FIXTURES / "opencode_capture.db"
+CAPTURE = Path(__file__).parent / "fixtures" / "opencode2_capture.db"
 CWD = Path("/home/dev/projects/opencode-probe")
-TOOL_SESSION = "ses_f525508a0ffeX8SampFgKxjEU7"
-EMPTY_SESSION = "ses_f5255d97effeITSCQvW8ue24ns"
-RUNNING_SESSION = "ses_f52496e67ffeGA8PTKiewfnNIu"
+TOOL = "ses_dce0926cdffeYfgOH113dWvzIf"
+TOOL_ERROR = "ses_dce076445ffe0TD6NIBR05ds7D"
+FORM = "ses_dce06db90ffe6QjLH30wQgrT1F"
+ASKING = "ses_dcdf9d7ccffeHdKiS7w8FmFfip"
+COMPACTION = "ses_dce069492ffeLzYUFa9BbmHm1D"
+PARENT = "ses_dce05faceffek3Ra694eDGVHqa"
+CHILD = "ses_dce05df5effeiWCC9DPR3LsRpK"
+INTERRUPTED = "ses_dce065e9bffelbTyG9T7x2144U"
+FORK = "ses_dce0640b9ffemoMpO5MuStkhMw"
+EDIT = "ses_dce0353c0ffe0YY3mXC7LuzaVC"
+EMPTY = "ses_dcdf9d7d2ffefj1cC6160jK9Uy"
+TODO = "ses_dcddf2754ffeD3RLIcbDkP62El"
 
 
 @pytest.fixture(autouse=True)
 def _no_live_opencode_server(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep every read on the database unless a test names a server itself.
 
-    Clearing the address variable is what makes this true rather than merely
-    likely: with none configured the adapter never constructs a client at all,
-    so a developer box genuinely running OpenCode cannot change which source a
-    test exercises — the second-network-reacher discipline `tests/CLAUDE.md`
-    documents for the mewbo adapter. Tests proving the live-preference path
-    patch the client methods explicitly."""
-    monkeypatch.delenv(opencode._OpenCodeClient.BASE_URL_ENV, raising=False)
-    monkeypatch.setattr(opencode._OpenCodeClient, "messages", lambda self, cwd, session_id: None)
-    monkeypatch.setattr(opencode._OpenCodeClient, "descendants", lambda self, cwd, sid: None)
-    monkeypatch.setattr(opencode._OpenCodeClient, "providers", lambda self, cwd: None)
-
-
-def test_a_read_never_dials_a_server_nobody_configured(
-    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """No address means no HTTP at all, not a hopeful connection to a default.
-
-    `opencode serve` takes `--port 0` and mints a per-launch password, so a
-    fixed port can neither identify a Grove-owned server nor authenticate
-    against one. The cost of trying lands on the ~1 Hz activity tick: an
-    unreachable bounded GET measured 45 ms per call on this host, paid per
-    session per read, for an answer the database already holds.
+    With no address configured the adapter never constructs a client, so a
+    developer box running OpenCode cannot change which source a test reads.
     """
-
-    # The autouse fixture stubs the client's read METHODS, so patching those
-    # again would pass whether or not a client is built. Refuse at construction
-    # instead: that is the only point a guessed address can enter.
-    def _refuse(*args: object, **kwargs: object) -> None:
-        raise AssertionError("an unconfigured read must never construct an HTTP client")
-
-    monkeypatch.setattr(opencode._OpenCodeClient, "__init__", _refuse)
-
-    assert adapter.parse_activity(CWD, TOOL_SESSION).state is not None
-    assert adapter.read_turns(CWD, TOOL_SESSION)
-    assert adapter.fleet_activity(CWD, TOOL_SESSION) == []
-    assert adapter.available_models("opencode-missing-binary") == ()
+    monkeypatch.delenv(opencode._OpenCodeClient.BASE_URL_ENV, raising=False)
 
 
 @pytest.fixture
 def adapter(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> OpencodeAdapter:
+    # The capture's sessions finished long ago; keep them inside the live window.
+    monkeypatch.setattr(OpencodeAdapter, "SUBAGENT_SETTLED_AFTER_SECONDS", 10**12)
     data_home = tmp_path / "data"
     db = data_home / "opencode" / "opencode.db"
     db.parent.mkdir(parents=True)
@@ -79,90 +68,638 @@ def adapter(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> OpencodeAdapter:
     return OpencodeAdapter()
 
 
-def test_discovers_only_sessions_in_requested_cwd(adapter: OpencodeAdapter) -> None:
+def _entries(adapter: OpencodeAdapter, session_id: str) -> list[Any]:
+    return [entry for turn in adapter.read_turns(CWD, session_id) for entry in turn.entries]
+
+
+def test_a_read_never_dials_a_server_nobody_configured(
+    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No address means no HTTP at all, not a hopeful connection to a default.
+
+    ``opencode serve`` picks its own port behind a per-launch password, so a
+    guessed address can neither find nor authenticate against a server, and
+    the attempt would cost every activity tick a bounded timeout.
+    """
+
+    def _refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("an unconfigured read must never construct an HTTP client")
+
+    monkeypatch.setattr(opencode._OpenCodeClient, "__init__", _refuse)
+
+    assert adapter.parse_activity(CWD, TOOL).state is AgentActivityState.WAITING
+    assert adapter.read_turns(CWD, TOOL)
+    assert adapter.fleet_activity(CWD, TOOL) == []
+    assert adapter.available_models("opencode-missing-binary") == ()
+
+
+def test_discovers_top_level_sessions_of_the_requested_directory(adapter: OpencodeAdapter) -> None:
+    """A sub-agent's session is fleet, never a session a workspace could adopt."""
     sessions = adapter.discover_sessions(CWD)
 
-    assert TOOL_SESSION in sessions
-    assert EMPTY_SESSION in sessions
-    assert len(sessions) == 4
+    assert {TOOL, FORM, PARENT, EMPTY, FORK} <= set(sessions)
+    assert CHILD not in sessions
+    # The interrupted session was moved to another directory after its run.
+    assert INTERRUPTED not in sessions
+    assert INTERRUPTED in adapter.discover_sessions(Path("/home/dev/projects/opencode-other"))
     assert all(summary.cwd == str(CWD) for summary in adapter.list_sessions(CWD))
-    assert adapter.discover_sessions(Path("/home/dev/projects/homelab")) != sessions
+    assert CHILD not in {ref.session_id for ref in adapter.discover_all()}
+    assert adapter.locate_transcripts(CWD, CHILD) != []
 
 
-def test_maps_real_tool_parts_and_todo(adapter: OpencodeAdapter) -> None:
-    activity = adapter.parse_activity(CWD, TOOL_SESSION)
-    turns = adapter.read_turns(CWD, TOOL_SESSION)
-    messages = adapter.read_messages(CWD, TOOL_SESSION)
-    todo = adapter.latest_todo(CWD, TOOL_SESSION)
+def test_maps_a_real_shell_call_with_its_own_duration_and_exit_code(
+    adapter: OpencodeAdapter,
+) -> None:
+    activity = adapter.parse_activity(CWD, TOOL)
+    tool, reply = _entries(adapter, TOOL)
 
     assert activity.state is AgentActivityState.WAITING
-    assert activity.human_turns == 3
-    assert activity.assistant_replies == 6
-    assert activity.tool_calls == 4
-    assert activity.model == "claude-sonnet-5"
-    assert activity.tokens_in == 60_172
-    assert activity.tokens_out == 355
-    assert [
-        block.tool_name
-        for message in messages
-        for block in message.content
-        if block.type == "tool_use"
-    ] == [
-        "read",
-        "bash",
-        "todowrite",
-        "bash",
-    ]
-    assert any(
-        block.type == "tool_result"
-        and block.tool_use_id == "toolu_01Ky38hM9gr4GpcF46kp4cDR"
-        and block.text == "GROVE_PARITY_OK\n"
-        for message in messages
-        for block in message.content
-    )
+    assert (activity.human_turns, activity.assistant_replies, activity.tool_calls) == (1, 2, 1)
+    assert activity.model == "haiku"
+    # OpenCode names every session itself, so the activity carries a title.
+    assert activity.title == "Run echo grove-probe"
+    assert (activity.tokens_in, activity.tokens_out) == (53_356, 70)
+    assert activity.started_at is not None and activity.last_event_at is not None
+    assert tool.role == "tool" and tool.tool.name == "shell"
+    assert tool.tool.status == "ok"
+    assert tool.tool.result == "grove-probe\n"
+    # OpenCode times the call (`ran` to `completed`) and states the exit status.
+    assert tool.tool.duration_ms == 226
+    assert tool.tool.exit_code == 0
+    assert (reply.role, reply.text) == ("assistant", "DONE")
+    assert all(entry.at is not None for entry in (tool, reply))
+
+
+def test_a_failed_tool_is_a_structural_error_carrying_its_message(
+    adapter: OpencodeAdapter,
+) -> None:
+    """OpenCode 2 settles a failed call as ``status: error``; 1.x left it running."""
+    call = next(entry.tool for entry in _entries(adapter, TOOL_ERROR) if entry.tool is not None)
+
+    assert call.name == "read"
+    assert call.status == "error"
+    assert call.result is not None and call.result.startswith("File not found")
+
+
+def test_an_answered_question_form_renders_as_resolved_question_cards(
+    adapter: OpencodeAdapter,
+) -> None:
+    questions = [entry.question for entry in _entries(adapter, FORM) if entry.role == "question"]
+
+    assert [q.kind for q in questions] == ["single_select", "multi_select"]
+    assert [option.label for option in questions[0].options] == ["Red", "Blue"]
+    assert all(q.answered and q.source_tool == "question" for q in questions)
+    assert adapter.parse_activity(CWD, FORM).state is AgentActivityState.WAITING
+
+
+def test_an_unanswered_question_is_blocked_and_published_on_the_activity(
+    adapter: OpencodeAdapter,
+) -> None:
+    """The run is open and its question call has no result: a person is being waited on."""
+    activity = adapter.parse_activity(CWD, ASKING)
+
+    assert activity.state is AgentActivityState.BLOCKED
+    assert [q.kind for q in activity.questions] == ["single_select"]
+    assert not activity.questions[0].answered
+
+
+def test_a_finished_compaction_is_a_contentless_boundary_inside_its_turn(
+    adapter: OpencodeAdapter,
+) -> None:
+    messages = adapter.read_messages(CWD, COMPACTION)
+    (boundary,) = [message for message in messages if message.role == "compaction"]
+    reply, marker = _entries(adapter, COMPACTION)
+
+    assert boundary.content == ()
+    assert boundary.compaction is not None
+    assert boundary.compaction.trigger == "manual"
+    assert boundary.compaction.model == "haiku"
+    assert boundary.compaction.summary.startswith("## Objective")
+    assert boundary.compaction.duration_ms is None
+    assert (reply.role, marker.role) == ("assistant", "compaction")
+    assert marker.compaction == boundary.compaction
+    assert adapter.parse_activity(CWD, COMPACTION).human_turns == 1
+
+
+def test_an_interrupted_run_waits_and_its_shell_call_reads_as_an_error(
+    adapter: OpencodeAdapter,
+) -> None:
+    """An ``idle`` marked ``interrupted`` ends the run; a later model switch is only a marker."""
+    activity = adapter.parse_activity(CWD, INTERRUPTED)
+    (call,) = [entry.tool for entry in _entries(adapter, INTERRUPTED) if entry.tool is not None]
+
+    assert activity.state is AgentActivityState.WAITING
+    assert call.status == "error"
+    # The session's model is the one it was switched to after the run.
+    assert activity.model == "sonnet"
+
+
+def test_file_tools_render_as_file_edit_cards(adapter: OpencodeAdapter) -> None:
+    edits = [entry.file_edit for entry in _entries(adapter, EDIT) if entry.role == "file_edit"]
+
+    assert [(edit.old_text, edit.new_text) for edit in edits] == [("", "one"), ("one", "two")]
+    assert all(edit.path.endswith("/probe.txt") for edit in edits)
+
+
+def test_a_todowrite_list_is_the_session_s_todo_and_renders_as_a_checklist(
+    adapter: OpencodeAdapter,
+) -> None:
+    """OpenCode 2.4.3 leaves its ``todo`` table empty, so the tool call is the record."""
+    todo = adapter.latest_todo(CWD, TODO)
+    cards = [entry.todo for entry in _entries(adapter, TODO) if entry.role == "todo"]
+
     assert todo is not None
-    assert [(item.content, item.status) for item in todo.items] == [("parity", "pending")]
-    tool_calls = [entry.tool for turn in turns for entry in turn.entries if entry.tool is not None]
-    assert [call.status for call in tool_calls] == ["ok", "ok", "ok", "ok"]
-    # Every entry is stamped with its message's clock, in non-decreasing order.
-    stamps = [entry.at for turn in turns for entry in turn.entries]
-    assert stamps and all(at is not None for at in stamps)
-    assert stamps == sorted(stamps)  # type: ignore[type-var]
+    assert [(item.content, item.status) for item in todo.items] == [
+        ("alpha", "completed"),
+        ("beta", "in_progress"),
+        ("gamma", "pending"),
+    ]
+    assert cards == [todo]
+    assert adapter.latest_todo(CWD, TOOL) is None
 
 
-def test_keeps_real_stuck_tool_running_without_inventing_an_error(adapter: OpencodeAdapter) -> None:
-    """A real OpenCode 1.18.18 failed read remains a running part, not a result."""
-    (turn,) = adapter.read_turns(CWD, RUNNING_SESSION)
-    entry = next(
-        entry for entry in turn.entries if entry.tool is not None and entry.tool.name == "read"
+def test_a_sub_agent_result_is_a_notification_and_its_session_is_fleet(
+    adapter: OpencodeAdapter,
+) -> None:
+    activity = adapter.parse_activity(CWD, PARENT)
+    notices = [entry for entry in _entries(adapter, PARENT) if entry.role == "notification"]
+    fleet = adapter.fleet_activity(CWD, PARENT)
+
+    # The synthetic result is input nobody typed, so it is not a human turn.
+    assert activity.human_turns == 1
+    assert len(notices) == 1 and "background-result" in notices[0].text
+    assert [(session.session_id, session.parent_session_id) for session, _ in fleet] == [
+        (CHILD, PARENT)
+    ]
+    # The `subagent` call records the session it started, so the child nests
+    # under that call and its result names the same call.
+    spawning = next(
+        entry.tool.tool_use_id
+        for entry in _entries(adapter, PARENT)
+        if entry.tool is not None and entry.tool.name == "subagent"
+    )
+    assert fleet[0][0].spawn_tool_use_id == spawning
+    (notice,) = [m for m in adapter.read_messages(CWD, PARENT) if m.role == "notification"]
+    assert notice.tool_use_id == spawning
+    assert fleet[0][1].state is AgentActivityState.WAITING
+    assert adapter.subagent_turns(CWD, PARENT, CHILD)
+    assert adapter.subagent_turns(CWD, PARENT, TOOL) == ()
+    # The child reported back, so nothing is still running under the parent.
+    assert activity.active_subagents == 0
+
+
+class _Spans:
+    """Collects the span records a replay emits instead of exporting them."""
+
+    def __init__(self) -> None:
+        self.records: list[Any] = []
+
+    def __call__(self, record: Any) -> None:
+        self.records.append(record)
+
+    def flush(self) -> bool:
+        return True
+
+
+def test_a_replayed_generation_has_the_width_opencode_measured(adapter: OpencodeAdapter) -> None:
+    """OpenCode stamps each model call's start, first token and end; a trace keeps them.
+
+    The end is when the model stopped streaming, never when the reply's tools
+    finished. Read from real 2.4.3 rows.
+    """
+    replies = [m for m in adapter.read_messages(CWD, TOOL) if m.role == "assistant"]
+    assert replies
+    for reply in replies:
+        assert reply.timestamp is not None and reply.first_token_at is not None
+        assert reply.completed_at is not None
+        assert reply.timestamp <= reply.first_token_at <= reply.completed_at
+
+    spans = _Spans()
+    TraceInstrumentor(TelemetryConfig(enabled=True), sink=spans).replay(CWD, TOOL, adapter)
+
+    generations = [r for r in spans.records if r.kind == "generation"]
+    assert len(generations) == len(replies)
+    for span, reply in zip(generations, replies, strict=True):
+        assert (span.start_time, span.end_time) == (reply.timestamp, reply.completed_at)
+        assert span.end_time > span.start_time
+        first_token = span.attributes["langfuse.observation.completion_start_time"]
+        assert first_token == reply.first_token_at.isoformat()
+    # The tool the first reply called ran after its model call ended.
+    tool = next(r for r in spans.records if r.kind == "tool")
+    assert tool.start_time >= generations[0].start_time
+
+
+def test_a_session_is_named_at_an_owned_launch_and_renamed_through_the_api(
+    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert adapter.title_decoration("parser validation", native=True) == [
+        "--title",
+        "parser validation",
+    ]
+    # The TUI has no flag that names the session it opens.
+    assert adapter.title_decoration("parser validation") == []
+    ran: list[tuple[str, ...]] = []
+    monkeypatch.setattr(opencode, "_probe_opencode", lambda argv: ran.append(argv) or "")
+
+    assert adapter.rename_session(TOOL, 'say "hi"', command="vault run -- opencode --auto")
+    assert ran == [
+        (
+            "vault",
+            "run",
+            "--",
+            "opencode",
+            "api",
+            "PATCH",
+            f"/api/session/{TOOL}",
+            "--data",
+            '{"title": "say \\"hi\\""}',
+        )
+    ]
+    # A call that fails is a missing label, reported as such.
+    monkeypatch.setattr(opencode, "_probe_opencode", lambda argv: None)
+    assert adapter.rename_session(TOOL, "x", command="opencode") is False
+    assert adapter.rename_session(TOOL, "x", command="") is False
+
+
+def test_a_session_is_located_in_the_database_and_its_write_ahead_log(
+    adapter: OpencodeAdapter, tmp_path: Path
+) -> None:
+    """A live server writes to the log, and the database file moves only at a checkpoint.
+
+    Whatever watches or fingerprints a session reads these paths. With the
+    database alone a working session looked idle between checkpoints.
+    """
+    database = tmp_path / "data" / "opencode" / "opencode.db"
+    assert adapter.locate_transcripts(CWD, TOOL) == [database]
+    log = database.with_name("opencode.db-wal")
+    log.write_bytes(b"")
+    assert adapter.locate_transcripts(CWD, TOOL) == [database, log]
+    assert adapter.locate_transcripts(CWD, "ses_unknown") == []
+
+
+def test_a_session_is_read_whole_only_when_its_own_rows_change(
+    adapter: OpencodeAdapter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One database holds every session, so any session's write wakes every reader.
+
+    Measured on a 12,000 message session: each wake-up cost 115 ms of parsing
+    for a session that had not changed, several times a second.
+    """
+    reads: list[str] = []
+    real = opencode.OpenCodeStore.messages
+    monkeypatch.setattr(
+        opencode.OpenCodeStore,
+        "messages",
+        classmethod(lambda cls, session_id: reads.append(session_id) or real(session_id)),
+    )
+    before = adapter.read_messages(CWD, TOOL)
+    adapter.parse_activity(CWD, TOOL)
+    adapter.latest_todo(CWD, TOOL)
+    assert reads == [TOOL]
+
+    # Another session's write leaves this one's rows, and its cached read, alone.
+    with sqlite3.connect(tmp_path / "data" / "opencode" / "opencode.db") as conn:
+        conn.execute(
+            "UPDATE session_message SET time_updated = time_updated + 1 WHERE session_id = ?",
+            (TOOL_ERROR,),
+        )
+    adapter.read_messages(CWD, TOOL)
+    assert reads == [TOOL]
+
+    # Its own write is read at once.
+    with sqlite3.connect(tmp_path / "data" / "opencode" / "opencode.db") as conn:
+        conn.execute(
+            "UPDATE session_part SET time_updated = time_updated + 1 WHERE session_id = ?", (TOOL,)
+        )
+    assert adapter.read_messages(CWD, TOOL) == before
+    assert reads == [TOOL, TOOL]
+
+
+def test_the_queue_is_what_opencode_s_inbox_still_holds(
+    adapter: OpencodeAdapter, tmp_path: Path
+) -> None:
+    """OpenCode keeps an undelivered prompt in its inbox and removes it on delivery.
+
+    The rows are shaped as 2.4.3 writes them: one steered message, one queued
+    piece of Grove mail, and one of OpenCode's own synthetic notices.
+    """
+    assert adapter.reports_queue is True
+    # The capture predates the table; an unreadable inbox is an empty queue.
+    assert adapter.pending_queue(CWD, TOOL) == ()
+    request = MailboxSendRequest(
+        sender=MailboxAddress(workspace_id="a" * 32),
+        recipient=MailboxAddress(workspace_id="b" * 32),
+        subject="Pull request #7 changed",
+        body="New comment from a reviewer.",
+    )
+    receipt = MailboxReceipt(
+        message_id="mbx_" + "e" * 32,
+        sender=request.sender,
+        recipient=request.recipient,
+        stage="delivered",
+        created_at=datetime.now(UTC),
+    )
+    rows = [
+        ("msg_a", "synthetic", {"text": "<fork-notice>copied</fork-notice>"}, "steer", 1, 900),
+        ("msg_b", "user", {"text": "also add a test"}, "steer", 2, 1000),
+        ("msg_c", "user", {"text": MailboxEnvelope.render(receipt, request)}, "queue", 3, 2000),
+        ("msg_d", "user", {"text": "for another session"}, "steer", 4, 3000),
+    ]
+    with sqlite3.connect(tmp_path / "data" / "opencode" / "opencode.db") as conn:
+        conn.execute(
+            "CREATE TABLE session_inbox (id text PRIMARY KEY, session_id text NOT NULL, "
+            "type text NOT NULL, payload text NOT NULL, delivery text NOT NULL, "
+            "enqueued_seq integer NOT NULL, time_created integer NOT NULL)"
+        )
+        conn.executemany(
+            "INSERT INTO session_inbox VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (i, TOOL_ERROR if i == "msg_d" else TOOL, kind, json.dumps(payload), how, seq, at)
+                for i, kind, payload, how, seq, at in rows
+            ],
+        )
+
+    queue = adapter.pending_queue(CWD, TOOL)
+
+    assert [(item.position, item.text) for item in queue] == [
+        (0, "also add a test"),
+        (1, "Mail: Pull request #7 changed"),
+    ]
+    assert queue[0].sent_at == datetime.fromtimestamp(1, UTC)
+
+
+def test_grove_s_own_reminders_and_mail_are_notices_not_human_turns() -> None:
+    """Grove delivers both as user input, and nobody typed either.
+
+    A reminder is fenced as a Grove instruction and mail as a mailbox
+    envelope. Counted as human turns they inflate the turn count and render as
+    raw markup; mail also has a sender and a subject a reader wants kept.
+    """
+    request = MailboxSendRequest(
+        sender=MailboxAddress(workspace_id="a" * 32),
+        recipient=MailboxAddress(workspace_id="b" * 32),
+        subject="Ready for review",
+        body="PR 42 is open.",
+    )
+    receipt = MailboxReceipt(
+        message_id="mbx_" + "e" * 32,
+        sender=request.sender,
+        recipient=request.recipient,
+        stage="delivered",
+        created_at=datetime.now(UTC),
+    )
+    records: list[dict[str, Any]] = [
+        {"id": "msg_1", "type": "user", "time": {"created": 1}, "text": "fix the build"},
+        {
+            "id": "msg_2",
+            "type": "user",
+            "time": {"created": 2},
+            "text": GroveInstruction.reminder("report your phase"),
+        },
+        {
+            "id": "msg_3",
+            "type": "user",
+            "time": {"created": 3},
+            "text": MailboxEnvelope.render(receipt, request),
+        },
+    ]
+    parser = opencode._OpenCodeParser(records)
+    typed, reminder, mail = parser.messages()
+
+    assert [m.role for m in (typed, reminder, mail)] == ["user", "notification", "notification"]
+    assert parser.activity().human_turns == 1
+    assert reminder.mailbox is None
+    assert mail.mailbox is not None
+    assert (mail.mailbox.kind, mail.mailbox.subject, mail.mailbox.body) == (
+        "peer",
+        "Ready for review",
+        "PR 42 is open.",
+    )
+    (turn,) = parser.turns()
+    assert [entry.text for entry in turn.entries if entry.mailbox] == ["PR 42 is open."]
+
+
+def test_the_task_is_the_newest_thing_a_person_asked_never_grove_s_greeting() -> None:
+    """Every owned session opens with Grove's greeting as a user message.
+
+    Read as the first prompt, it was the task on every OpenCode fleet card and
+    public ticket comment on 2026-12-01, where a Claude Code session showed the
+    person's latest request.
+    """
+    records: list[dict[str, Any]] = [
+        {"id": "msg_1", "type": "user", "time": {"created": 1}, "text": GroveInstruction.BOOT},
+        {"id": "msg_2", "type": "user", "time": {"created": 2}, "text": "fix the build"},
+        {"id": "msg_3", "type": "user", "time": {"created": 3}, "text": "now run the tests"},
+        {
+            "id": "msg_4",
+            "type": "user",
+            "time": {"created": 4},
+            "text": GroveInstruction.reminder("report your phase"),
+        },
+    ]
+    parser = opencode._OpenCodeParser(records)
+
+    assert parser.activity().current_task == "now run the tests"
+    assert parser.first_prompt() == "fix the build"
+    assert opencode._OpenCodeParser(records[:1]).activity().current_task is None
+
+
+def test_reasoning_is_its_own_kind_of_entry_never_a_reply() -> None:
+    """What a model worked out on the way is not what it said to the person.
+
+    Printed as replies on 2026-12-01, one session's 98 thoughts filled its
+    transcript and cut 135 tool calls into 73 single-step groups.
+    """
+    records: list[dict[str, Any]] = [
+        {"id": "msg_1", "type": "user", "time": {"created": 1}, "text": "fix it"},
+        {
+            "id": "msg_2",
+            "type": "assistant",
+            "time": {"created": 2},
+            "content": [
+                {"type": "reasoning", "text": "The gutter rule is stale."},
+                {"type": "text", "text": "Fixed."},
+            ],
+        },
+    ]
+    (turn,) = opencode._OpenCodeParser(records).turns()
+
+    assert [(entry.role, entry.text) for entry in turn.entries] == [
+        ("reasoning", "The gutter rule is stale."),
+        ("assistant", "Fixed."),
+    ]
+
+
+def test_a_tool_call_that_starts_running_moves_the_session_s_last_event() -> None:
+    """A page re-reads a transcript when the session's last event moves.
+
+    A call that goes from streaming to running rewrites its part and creates no
+    message, so on 2026-12-01 a long shell command showed with no command until
+    it finished. The store states the newest write, and that is the last event.
+    """
+    step: dict[str, Any] = {
+        "id": "msg_2",
+        "type": "assistant",
+        "time": {"created": 2_000},
+        "content": [
+            {"type": "tool", "id": "call_1", "name": "shell", "state": {"status": "running"}}
+        ],
+    }
+    records: list[dict[str, Any]] = [
+        {"id": "msg_1", "type": "user", "time": {"created": 1_000}, "text": "run it"},
+        step,
+    ]
+    before = opencode._OpenCodeParser(records).activity().last_event_at
+    after = (
+        opencode._OpenCodeParser([records[0], {**step, STORE_UPDATED_KEY: 9_000}])
+        .activity()
+        .last_event_at
     )
 
-    assert entry.tool is not None
-    assert entry.tool.name == "read"
-    assert entry.tool.status == "running"
-    assert entry.tool.result is None
-    assert entry.tool.duration_ms is None
-    assert adapter.parse_activity(CWD, RUNNING_SESSION).state is AgentActivityState.WORKING
+    assert before == datetime.fromtimestamp(2, tz=UTC)
+    assert after == datetime.fromtimestamp(9, tz=UTC)
+
+
+def test_a_parent_waiting_on_a_background_sub_agent_is_still_working() -> None:
+    """OpenCode closes the parent's run with ``idle`` while its sub-agent works.
+
+    Measured 2.4.3 with a child that ran for 25 seconds: the parent's tail was
+    ``idle: succeeded`` the whole time, and a ``synthetic`` result opened a new
+    run when the child finished. Reading that tail alone says the agent is
+    waiting on a person, which is wrong for as long as a child has not reported.
+    """
+    spawned = {
+        "id": "msg_2",
+        "type": "assistant",
+        "time": {"created": 2},
+        "content": [
+            {
+                "type": "tool",
+                "id": "call_1",
+                "name": "subagent",
+                "state": {
+                    "status": "completed",
+                    "input": {"prompt": "sleep"},
+                    "content": [{"type": "text", "text": "working in the background"}],
+                    "metadata": {"sessionID": "ses_child"},
+                },
+            }
+        ],
+    }
+    records: list[dict[str, Any]] = [
+        {"id": "msg_1", "type": "user", "time": {"created": 1}, "text": "delegate"},
+        spawned,
+        {"id": "msg_3", "type": "idle", "time": {"created": 3}, "outcome": "succeeded"},
+    ]
+    running = opencode._OpenCodeParser(records).activity()
+    assert (running.state, running.active_subagents) == (AgentActivityState.WORKING, 1)
+
+    reported = {
+        "id": "msg_4",
+        "type": "synthetic",
+        "time": {"created": 4},
+        "text": "result",
+        "metadata": {"source": "subagent", "childID": "ses_child"},
+    }
+    closed = {"id": "msg_5", "type": "idle", "time": {"created": 5}, "outcome": "succeeded"}
+    done = opencode._OpenCodeParser([*records, reported, closed]).activity()
+    assert (done.state, done.active_subagents) == (AgentActivityState.WAITING, 0)
+
+
+def test_a_settled_sub_agent_leaves_the_live_fleet_and_stays_readable(
+    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fleet is read on every activity tick, so it lists only children still changing."""
+    monkeypatch.setattr(OpencodeAdapter, "SUBAGENT_SETTLED_AFTER_SECONDS", 300)
+
+    assert adapter.fleet_activity(CWD, PARENT) == []
+    assert adapter.subagent_turns(CWD, PARENT, CHILD)
+
+
+def test_a_fork_is_not_a_sub_agent_of_its_source(adapter: OpencodeAdapter) -> None:
+    """A fork records ``fork_session_id`` and no parent, so it stays a session of its own."""
+    assert adapter.fleet_activity(CWD, INTERRUPTED) == []
+    assert FORK in adapter.discover_sessions(CWD)
+
+
+def test_session_controls_are_opencodes_own_catalog_for_the_directory(
+    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Commands, skills and MCP servers come from ``opencode api``, never a file scan.
+
+    Plugins and MCP servers add commands no config file names, and project
+    config changes all three lists, so the directory rides every read.
+    """
+    answers = {
+        "command.list": {"data": [{"name": "review", "description": "review changes"}, {}]},
+        "skill.list": {"data": [{"id": "gh-cli", "description": "GitHub CLI\n\n  patterns"}]},
+        "mcp.list": {"data": [{"name": "grove", "status": {"status": "connected"}}]},
+    }
+    observed: list[tuple[str, ...]] = []
+
+    def probe(argv: tuple[str, ...]) -> str | None:
+        observed.append(argv)
+        return json.dumps(answers[argv[2]])
+
+    monkeypatch.setattr(opencode, "_probe_opencode", probe)
+    controls = adapter.session_controls(CWD, TOOL)
+
+    assert [(c.name, c.detail, c.scope) for c in controls.commands] == [
+        ("review", "review changes", "dynamic")
+    ]
+    assert [(c.name, c.detail) for c in controls.skills] == [("gh-cli", "GitHub CLI patterns")]
+    assert [c.name for c in controls.mcp_servers] == ["grove"]
+    assert observed[0] == (
+        "opencode",
+        "api",
+        "command.list",
+        "--param",
+        f"location[directory]={CWD}",
+    )
+
+    # No server, or an answer that is not a catalog, is an empty surface.
+    monkeypatch.setattr(opencode, "_probe_opencode", lambda argv: None)
+    assert adapter.session_controls(CWD, TOOL) == SessionControls.empty()
 
 
 def test_empty_session_has_unknown_activity_and_no_messages(adapter: OpencodeAdapter) -> None:
-    assert adapter.read_messages(CWD, EMPTY_SESSION) == ()
-    assert adapter.read_turns(CWD, EMPTY_SESSION) == ()
-    assert adapter.parse_activity(CWD, EMPTY_SESSION).state is AgentActivityState.UNKNOWN
+    assert adapter.read_messages(CWD, EMPTY) == ()
+    assert adapter.read_turns(CWD, EMPTY) == ()
+    assert adapter.parse_activity(CWD, EMPTY).state is AgentActivityState.UNKNOWN
+    assert adapter.latest_todo(CWD, EMPTY) is None
     # Metadata resolves without a parse; the parse products are `None` at this
     # scope, which is "not parsed here" and NOT "no activity".
-    metadata = adapter.session_summary(CWD, EMPTY_SESSION)
-    assert metadata is not None
-    assert metadata.title is not None
-    assert metadata.activity is None
-
-    # A caller that RENDERS activity asks for it, and then an empty session
-    # reports UNKNOWN rather than a fabricated idle state.
-    summary = adapter.session_summary(CWD, EMPTY_SESSION, full=True)
-    assert summary is not None
-    assert summary.title is not None
-    assert summary.activity is not None
+    metadata = adapter.session_summary(CWD, EMPTY)
+    assert metadata is not None and metadata.activity is None
+    summary = adapter.session_summary(CWD, EMPTY, full=True)
+    assert summary is not None and summary.activity is not None
     assert summary.activity.state is AgentActivityState.UNKNOWN
+
+
+def test_grove_mints_the_session_id_and_one_flag_creates_or_continues_it(
+    adapter: OpencodeAdapter,
+) -> None:
+    """``--session`` continues a session or creates it under that id, so both launches match."""
+    minted = adapter.mint_session_id()
+
+    assert minted is not None and minted.startswith("ses_") and minted != adapter.mint_session_id()
+    assert adapter.launch_decoration(minted) == ["--session", minted]
+    assert adapter.launch_decoration(minted, resume=True) == ["--session", minted]
+    # OpenCode's fork route mints the copy's id itself, so a fork pins nothing.
+    assert adapter.mint_session_id(fork=True) is None
+
+
+def test_model_and_fork_ride_only_an_owned_launch(adapter: OpencodeAdapter) -> None:
+    """OpenCode 2's TUI prints its help and exits on ``--model``, and has no fork flag.
+
+    So a terminal launch carries neither, and an empty fork answer is what
+    makes the engine refuse a terminal fork instead of launching a broken one.
+    """
+    assert adapter.model_decoration("litellm/haiku") == []
+    assert adapter.fork_decoration(TOOL) == []
+    assert adapter.model_decoration("litellm/haiku", native=True) == ["--model", "litellm/haiku"]
+    assert adapter.fork_decoration(TOOL, native=True) == ["--fork", TOOL]
+    assert adapter.prompt_decoration("fix the build") == ["--prompt", "fix the build"]
 
 
 def test_available_models_reads_the_configured_binary_and_keeps_provider_ids(
@@ -176,7 +713,7 @@ def test_available_models_reads_the_configured_binary_and_keeps_provider_ids(
         observed.append(argv)
         return "anthropic/claude-sonnet-5\ncustom/my-private-id[1m]\n"
 
-    monkeypatch.setattr(opencode, "_probe_opencode_models", probe)
+    monkeypatch.setattr(opencode, "_probe_opencode", probe)
 
     assert adapter.available_models("/opt/custom-opencode --pure") == (
         "anthropic/claude-sonnet-5",
@@ -207,7 +744,7 @@ def test_a_terminal_profiles_launch_flag_never_reaches_the_subcommand(
         # so anything after `models` means this is not a catalog read.
         return "litellm/gpt-6-astra\n" if argv[-1] == "models" else None
 
-    monkeypatch.setattr(opencode, "_probe_opencode_models", probe)
+    monkeypatch.setattr(opencode, "_probe_opencode", probe)
     monkeypatch.setattr(opencode._OpenCodeClient, "for_reads", staticmethod(lambda: None))
 
     terminal = "ssm-cli run --project opencode --config hurricane -- opencode --auto"
@@ -264,7 +801,7 @@ def test_available_models_probes_through_a_credential_wrapper(
         # Only the real binary answers; the wrapper's own name does not.
         return "litellm/gpt-6-astra\n" if argv[-2:] == ("opencode", "models") else None
 
-    monkeypatch.setattr(opencode, "_probe_opencode_models", probe)
+    monkeypatch.setattr(opencode, "_probe_opencode", probe)
     monkeypatch.setattr(opencode._OpenCodeClient, "for_reads", staticmethod(lambda: None))
 
     wrapped = "ssm-cli run --project opencode --config hurricane -- opencode"
@@ -284,193 +821,30 @@ def test_available_models_probes_through_a_credential_wrapper(
     ]
 
 
-def test_available_models_uses_native_provider_catalog_only_when_cli_unavailable(
+def test_available_models_uses_the_named_server_only_when_the_cli_is_unavailable(
     adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The running server is a fallback, never a replacement for CLI discovery."""
-
     monkeypatch.setenv(opencode._OpenCodeClient.BASE_URL_ENV, "http://127.0.0.1:4100")
-    monkeypatch.setattr(opencode, "_probe_opencode_models", lambda argv: None)
+    monkeypatch.setattr(opencode, "_probe_opencode", lambda argv: None)
     monkeypatch.setattr(
-        opencode._OpenCodeClient,
-        "providers",
-        lambda self, cwd: {
-            "all": [
-                {"id": "edge", "models": {"custom-id": {}, "extra[1m]": {}}},
-            ]
-        },
+        opencode._OpenCodeClient, "models", lambda self: ("edge/custom-id", "edge/extra[1m]")
     )
 
     assert adapter.available_models("opencode") == ("edge/custom-id", "edge/extra[1m]")
 
 
-def test_live_messages_win_over_sqlite_and_carry_compaction(
+def test_a_named_server_is_read_first_and_the_database_answers_when_it_is_down(
     adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Live messages expose compaction before the server's SQLite projection catches up."""
-
+    """Both sources return the API's message shape, so one parser serves either."""
     monkeypatch.setenv(opencode._OpenCodeClient.BASE_URL_ENV, "http://127.0.0.1:4100")
-    monkeypatch.setattr(
-        opencode._OpenCodeClient,
-        "messages",
-        lambda self, cwd, session_id: [
-            {
-                "info": {
-                    "id": "msg-user",
-                    "sessionID": session_id,
-                    "role": "user",
-                    "time": {"created": 1_789_620_000_000},
-                },
-                "parts": [{"type": "text", "text": "Live prompt"}],
-            },
-            {
-                "info": {
-                    "id": "msg-compact",
-                    "sessionID": session_id,
-                    "role": "compaction",
-                    "time": {"created": 1_789_620_001_000},
-                    "reason": "auto",
-                    "summary": "Live summary",
-                },
-                "parts": [],
-            },
-        ],
-    )
+    live: list[dict[str, Any]] = [
+        {"id": "msg_1", "type": "user", "time": {"created": 1}, "text": "from the server"},
+        {"id": "msg_2", "type": "idle", "time": {"created": 2}, "outcome": "succeeded"},
+    ]
+    monkeypatch.setattr(opencode._OpenCodeClient, "messages", lambda self, session_id: live)
+    assert adapter.read_turns(CWD, TOOL)[0].user_text == "from the server"
 
-    messages = adapter.read_messages(CWD, TOOL_SESSION)
-
-    assert [message.role for message in messages] == ["user", "compaction"]
-    boundary = messages[-1].compaction
-    assert boundary is not None
-    assert boundary.trigger == "auto"
-    assert boundary.summary == "Live summary"
-    assert adapter.latest_task(CWD, TOOL_SESSION) == "Live prompt"
-
-
-def test_sqlite_compaction_part_becomes_contentless_boundary(
-    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The offline fallback carries OpenCode's real part shape through the shared spine."""
-
-    monkeypatch.setattr(opencode._OpenCodeClient, "messages", lambda self, cwd, session_id: None)
-    db = opencode._OpenCodeHome.database_path()
-    with sqlite3.connect(db) as conn:
-        message_id = "msg_compaction_capture"
-        conn.execute(
-            "INSERT INTO message (id, session_id, time_created, time_updated, data) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (
-                message_id,
-                TOOL_SESSION,
-                1_789_620_200_000,
-                1_789_620_200_000,
-                json.dumps({"role": "assistant", "time": {"created": 1_789_620_200_000}}),
-            ),
-        )
-        conn.execute(
-            "INSERT INTO part (id, message_id, session_id, time_created, time_updated, data) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                "prt_compaction_capture",
-                message_id,
-                TOOL_SESSION,
-                1_789_620_200_000,
-                1_789_620_200_000,
-                json.dumps(
-                    {
-                        "type": "compaction",
-                        "reason": "manual",
-                        "summary": "Captured compact summary",
-                    }
-                ),
-            ),
-        )
-
-    boundary = adapter.read_messages(CWD, TOOL_SESSION)[-1].compaction
-
-    assert boundary is not None
-    assert boundary.trigger == "manual"
-    assert boundary.summary == "Captured compact summary"
-
-
-def test_fleet_follows_parent_id_recursively_without_adopting_siblings(
-    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Only descendants of the requested root become fleet rows, even in one cwd."""
-
-    monkeypatch.setattr(opencode._OpenCodeClient, "messages", lambda self, cwd, session_id: None)
-    monkeypatch.setattr(opencode._OpenCodeClient, "descendants", lambda self, cwd, sid: None)
-    db = opencode._OpenCodeHome.database_path()
-    with sqlite3.connect(db) as conn:
-        parent = TOOL_SESSION
-        for child_id, parent_id, title in (
-            ("ses_child", parent, "Child"),
-            ("ses_grandchild", "ses_child", "Grandchild"),
-            ("ses_sibling", None, "Same cwd but unrelated"),
-        ):
-            conn.execute(
-                "INSERT INTO session (id, project_id, parent_id, slug, directory, title, "
-                "version, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    child_id,
-                    "project",
-                    parent_id,
-                    child_id,
-                    str(CWD),
-                    title,
-                    "1.18.31",
-                    1_789_620_300_000,
-                    1_789_620_300_000,
-                ),
-            )
-
-    fleet = adapter.fleet_activity(CWD, TOOL_SESSION)
-
-    assert [session.session_id for session, _ in fleet] == ["ses_child", "ses_grandchild"]
-    assert [session.parent_session_id for session, _ in fleet] == [TOOL_SESSION, "ses_child"]
-
-
-def test_subagent_turns_use_child_session_messages_and_reject_unrelated_ids(
-    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A child drill-in projects its own existing spine, never a second parser."""
-
-    monkeypatch.setenv(opencode._OpenCodeClient.BASE_URL_ENV, "http://127.0.0.1:4100")
-
-    child = "ses_child"
-    live: dict[str, list[dict[str, Any]]] = {
-        TOOL_SESSION: [],
-        child: [
-            {
-                "info": {
-                    "id": "msg-child-user",
-                    "sessionID": child,
-                    "role": "user",
-                    "time": {"created": 1_789_620_400_000},
-                },
-                "parts": [{"type": "text", "text": "Child task"}],
-            },
-            {
-                "info": {
-                    "id": "msg-child-assistant",
-                    "sessionID": child,
-                    "role": "assistant",
-                    "time": {"created": 1_789_620_401_000},
-                },
-                "parts": [{"type": "text", "text": "Child answer"}],
-            },
-        ],
-    }
-    monkeypatch.setattr(opencode._OpenCodeClient, "messages", lambda self, cwd, sid: live.get(sid))
-    monkeypatch.setattr(
-        opencode._OpenCodeClient,
-        "descendants",
-        lambda self, cwd, sid: {child} if sid == TOOL_SESSION else set(),
-    )
-
-    turns = adapter.subagent_turns(CWD, TOOL_SESSION, child)
-
-    assert len(turns) == 1
-    assert turns[0].user_text == "Child task"
-    assert [entry.text for entry in turns[0].entries] == ["Child answer"]
-    assert adapter.subagent_turns(CWD, TOOL_SESSION, "ses-unrelated") == ()
+    monkeypatch.setattr(opencode._OpenCodeClient, "messages", lambda self, session_id: None)
+    assert adapter.read_turns(CWD, TOOL)[0].user_text.startswith("Run the shell command")

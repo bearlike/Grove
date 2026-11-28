@@ -128,10 +128,11 @@ test.describe("launch composer expand", () => {
     const controls = page.getByTestId("launch-controls");
     await expect(controls).toBeVisible({ timeout: 60_000 });
 
-    const agent = controls.getByRole("combobox", { name: "Agent", exact: true });
+    const agent = controls.getByRole("button", { name: "Agent", exact: true });
     const effort = page.locator('[data-pill="effort"]');
     // A plain shell lists no levels, so the control is absent rather than dead.
     await clickUntil(agent, () => expect(agent).toHaveAttribute("aria-expanded", "true", { timeout: 2_000 }));
+    await page.locator('[data-pill-menu="agent"]').getByRole("combobox", { name: "Agent", exact: true }).click();
     // The tool row truncates its description, so pick the row by the kind it
     // names: a generic roster entry is the plain shell.
     await page.locator('[data-slot="model-selector-item"]').filter({ hasText: /^generic/ }).click();

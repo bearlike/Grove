@@ -80,8 +80,10 @@ describe("the effort pill", () => {
     expect(source).toMatch(/if \(efforts\.length === 0\) return null;/);
   });
 
-  it("sits beside the model pill in the composer toolbar", () => {
+  it("is a row of the model pill's menu, not a second pill in the toolbar", () => {
     expect(surface.indexOf("<ModelPill />")).toBeGreaterThan(-1);
-    expect(surface.indexOf("<EffortPill />")).toBeGreaterThan(surface.indexOf("<ModelPill />"));
+    expect(surface).not.toContain("<EffortPill");
+    expect(readFileSync("components/grove/launch/controls/model-pill.tsx", "utf8")).toContain("<EffortPill />");
+    expect(source).toContain('row="Effort"');
   });
 });

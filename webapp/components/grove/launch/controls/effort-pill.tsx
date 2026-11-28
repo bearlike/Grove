@@ -3,8 +3,9 @@
 import { useMemo, type ReactNode } from "react";
 
 import { EffortMark } from "@/components/grove/effort-icon";
+import { ModelMenuRule } from "@/components/grove/model-menu";
 import { LaunchPill, type LaunchPillOption } from "../control-pill";
-import { useLaunchControls, useLaunchProblem } from "../launch-state";
+import { useLaunchControls, useLaunchRepo, useLaunchProblem } from "../launch-state";
 import { effortLabel } from "@/lib/grove/adapters/launch";
 import { useAgents, useWorkspaceDefaults } from "@/lib/grove/hooks";
 
@@ -13,7 +14,7 @@ import { useAgents, useWorkspaceDefaults } from "@/lib/grove/hooks";
 const AGENT_DEFAULT_OPTION = "-default";
 
 /**
- * The reasoning effort the agent launches with.
+ * The reasoning effort the agent launches with: a row of the model menu.
  *
  * Absent for an agent that lists no levels rather than disabled: a control that
  * can never be enabled for this agent is noise, and the engine would refuse any
@@ -22,9 +23,10 @@ const AGENT_DEFAULT_OPTION = "-default";
  */
 export function EffortPill(): ReactNode {
   const { values, set } = useLaunchControls();
+  const repo = useLaunchRepo();
   const problem = useLaunchProblem("effort");
-  const agents = useAgents(values.repoRoot);
-  const defaults = useWorkspaceDefaults(values.repoRoot);
+  const agents = useAgents(repo);
+  const defaults = useWorkspaceDefaults(repo);
   // `defaults.agent` is the engine's resolved agent (#1093), never a guess.
   const agentName = values.agentName ?? defaults.data?.agent ?? null;
   const efforts = agents.data?.find((agent) => agent.name === agentName)?.efforts ?? [];
@@ -47,7 +49,10 @@ export function EffortPill(): ReactNode {
   if (efforts.length === 0) return null;
 
   return (
+    <>
+    <ModelMenuRule />
     <LaunchPill
+      row="Effort"
       kind="effort"
       ariaLabel="Reasoning effort"
       value={values.effort ?? AGENT_DEFAULT_OPTION}
@@ -58,5 +63,6 @@ export function EffortPill(): ReactNode {
       error={problem}
       onSelect={(id) => set({ effort: id === AGENT_DEFAULT_OPTION ? null : id })}
     />
+    </>
   );
 }

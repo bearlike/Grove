@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>@LABEL@</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@GROVE_BIN@</string>
+    <string>daemon</string>
+    <string>serve</string>
+    <string>--host</string>
+    <string>@DAEMON_HOST@</string>
+    <string>--port</string>
+    <string>@DAEMON_PORT@</string>
+  </array>
+  <!-- The daemon runs user-authored init scripts, and launchd hands an agent a
+       bare PATH. Rendered from the shell that ran `grove setup`, so re-run it
+       after a toolchain move. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@DAEMON_PATH@</string>
+  </dict>
+  <key>WorkingDirectory</key>
+  <string>@HOME@</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- Restart on a crash, stay down after a clean exit. -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+  <!-- launchd kills a job's whole process group when the job stops. The tmux
+       servers and native workers the daemon forks live in that group, and they
+       must outlive every daemon restart. This is systemd's KillMode=process. -->
+  <key>AbandonProcessGroup</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>@LOG_DIR@/daemon.log</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG_DIR@/daemon.log</string>
+</dict>
+</plist>

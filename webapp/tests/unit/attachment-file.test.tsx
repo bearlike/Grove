@@ -66,7 +66,15 @@ describe("AttachmentFile", () => {
     // without a role the name and the size are two unrelated strings to a
     // screen reader walking the message.
     expect(html).toContain('role="group"');
-    expect(html).toContain('data-slot="file-icon"');
+    // The file's own icon on a tile tinted by its kind.
+    expect(html).toContain('data-testid="attachment-tile"');
+    expect(html).toContain('data-kind="text"');
+    // Opening is offered only where the bytes can be read back, and then the
+    // whole card is the control.
+    const openable = renderToStaticMarkup(<AttachmentFile name="shot.png" onOpen={() => {}} />);
+    expect(openable).toContain('role="button"');
+    expect(openable).toContain('aria-label="Open shot.png"');
+    expect(openable).toContain('data-kind="image"');
     expect(html).toContain('data-slot="file-name"');
   });
 

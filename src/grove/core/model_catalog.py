@@ -5,6 +5,10 @@ single composer of that list. This is the display layer over it: the same ids,
 each joined to the name an operator declared and the context window a configured
 pricing source published. Two lookups over one already-resolved tuple.
 
+Names and figures are read through ``models.aliases``, so one model offered under
+two spellings (``opus`` by one agent, ``litellm/opus`` by another) shows the same
+row. The window is not: ``opus`` and ``opus[1m]`` are one model with two windows.
+
 It lives here rather than in ``agents/`` because it is not a fact about a
 provider — an adapter knows what it can launch, not what a human calls it — and
 not in ``usage/`` because a picker is not an audit. The dependency runs one way:
@@ -49,6 +53,9 @@ def model_options(
             id=model_id,
             name=cfg.models.display_name(model_id),
             context_window=windows.get(model_id),
+            score=cfg.models.declared(cfg.models.scores, model_id),
+            output_cost=cfg.models.declared(cfg.models.output_costs, model_id),
+            speed=cfg.models.declared(cfg.models.speeds, model_id),
         )
         for model_id in resolve_models(kind=spec.kind, command=spec.command, configured=spec.models)
     )

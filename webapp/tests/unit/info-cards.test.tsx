@@ -84,8 +84,8 @@ describe("CardCell", () => {
     expect(html).toContain("gap-1");
     expect(html).toContain("text-xs leading-4");
     expect(html).toContain("text-2xl");
-    expect(css).toMatch(/--text-2xl:\s*1\.25rem/);
-    expect(css).toMatch(/--text-2xl--line-height:\s*1\.625rem/);
+    expect(css).toMatch(/--text-2xl:\s*1\.375rem/);
+    expect(css).toMatch(/--text-2xl--line-height:\s*1\.8125rem/);
     expect(html).not.toMatch(/text-\[(?:[0-9]|1[01])px\]/);
   });
 

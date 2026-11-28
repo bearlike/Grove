@@ -547,8 +547,28 @@ class GroveTools:
         workspace_id: str,
         title: str | None = None,
         description: str | None = None,
+        worktree: str | None = None,
+        base: str | None = None,
+        session: str | None = None,
     ) -> WorkspaceStateView:
-        """Rename a workspace or set its description — metadata only, nothing moves.
+        """Edit what Grove records about a workspace. Every correction goes through here.
+
+        **If you moved your work to another worktree or branch, say so here.**
+        Grove recorded the checkout you were started in. After a ``git worktree
+        add`` and a move there, the changes, branch and commits it shows people
+        still describe the old checkout until you correct it:
+
+        - ``worktree``: any path inside the worktree your changes now live in.
+          It must be a worktree of the same repository. ``""`` clears the
+          correction. The branch shown then follows that worktree's HEAD.
+        - ``base``: the ref your work should be compared against (for example
+          ``origin/main``), when "since created" is measured from the wrong
+          commit.
+        - ``session``: the agent session to pin as this workspace's primary, as
+          a unique id-prefix (the same operation as
+          ``grove_remap_workspace_session``).
+
+        Renaming is the other half:
 
         The write half of ``grove_get_workspace``. Use it to give a workspace a
         name that says what the work turned out to be: a workspace created
@@ -559,8 +579,8 @@ class GroveTools:
 
         ``title=None`` (the default) leaves the title alone; a non-empty string
         renames. ``description=None`` leaves the description alone; ``""``
-        clears it. At least one must be given — an update naming neither is
-        refused rather than reported as a no-op success.
+        clears it. At least one argument must be given — an update naming
+        nothing is refused rather than reported as a no-op success.
 
         The worktree path, the tmux session and the branch are derived from the
         title once, at create, and are NEVER re-derived: renaming changes the
@@ -568,7 +588,12 @@ class GroveTools:
         an ORPHANED workspace, whose worktree is gone.
         """
         return await self._client.update_workspace(
-            workspace_id, title=title, description=description
+            workspace_id,
+            title=title,
+            description=description,
+            worktree=worktree,
+            base=base,
+            session=session,
         )
 
     async def attach_ticket(self, workspace_id: str, ref: str) -> WorkspaceStateView:

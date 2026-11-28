@@ -27,6 +27,8 @@ Then each condition adds what only it can know:
   stood for ``after_minutes`` while it kept working.
 * ``unnamed`` fires while the title still carries the generated prefix or the
   description is empty, at least ``_UNNAMED_SPACING`` apart.
+* ``worktree_moved`` fires while the session's latest file edit sits in another
+  worktree of the same repository than the one the workspace shows.
 
 At most ONE rule fires per check, in configuration order, so a brief and a
 reminder never stack into one wall of text. ``max_sends`` caps each rule per
@@ -36,9 +38,10 @@ can only ever under-send.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from grove.core.agents.model import AgentActivityState
@@ -51,7 +54,7 @@ from grove.core.workspace import LIVE_STATUSES, WorkspaceState, WorkspaceStatus,
 if TYPE_CHECKING:
     from grove.core.activity import WorkspaceActivity
 
-#: How long after a session's first record a ``session_start`` rule may still fire.
+#: How long after a workspace's session begins a ``session_start`` rule may still fire.
 _START_WINDOW = timedelta(minutes=15)
 #: The least time between two ``unnamed`` reminders to one session.
 _UNNAMED_SPACING = timedelta(minutes=5)
@@ -73,16 +76,36 @@ class TriggerEvidence:
     phase: PhaseReport | None
     #: The rules this workspace's own repo cascade resolves, enabled and automatic.
     rules: tuple[TriggerRule, ...] = ()
+    #: The worktree of this repo the session last edited in, when it is not the one
+    #: the workspace shows. ``None`` when they agree or it cannot be told.
+    moved_to: str | None = None
 
     @classmethod
-    def of(cls, row: WorkspaceActivity, rules: tuple[TriggerRule, ...]) -> TriggerEvidence:
+    def of(
+        cls,
+        row: WorkspaceActivity,
+        rules: tuple[TriggerRule, ...],
+        worktrees: Iterable[Path] = (),
+    ) -> TriggerEvidence:
         """Distil a freshly computed activity row into the facts the rules read.
 
         A workspace created with ``brief`` off gets no ``session_start`` rule:
         that per-workspace choice predates triggers and still means the same.
+
+        Args:
+            row: The workspace's activity, computed for this check.
+            rules: The enabled rules its repo cascade resolves.
+            worktrees: Every worktree of the workspace's repo. Empty means
+                unknown, and ``moved_to`` is then ``None``.
+
+        Returns:
+            The evidence one check decides on.
         """
         primary_row = row.sessions[0] if row.sessions else None
         primary = primary_row.activity if primary_row else None
+        family = tuple(worktrees)
+        shown = cls.worktree_holding(str(row.state.changes_root), family)
+        edited = cls.worktree_holding(primary_row.last_edit_path if primary_row else None, family)
         return cls(
             state=row.state,
             status=row.state.status,
@@ -93,12 +116,53 @@ class TriggerEvidence:
             compactions=primary_row.compactions if primary_row else None,
             phase=row.phase,
             rules=tuple(rule for rule in rules if row.state.brief or rule.when != "session_start"),
+            # Both ends go through one lookup, so a workspace Grove cannot place among
+            # the worktrees (a container path, a symlinked root) is never called moved.
+            moved_to=str(edited) if edited and shown and edited != shown else None,
         )
+
+    @staticmethod
+    def worktree_holding(path: str | None, worktrees: Iterable[Path]) -> Path | None:
+        """The innermost of *worktrees* that contains *path*.
+
+        Innermost because a linked worktree usually sits inside the main one
+        (``<repo>/.worktrees/<name>``), and a file there belongs to the linked one.
+
+        Args:
+            path: A file or directory path as recorded. ``None`` or a relative
+                path belongs to no worktree.
+            worktrees: The candidate worktree roots.
+
+        Returns:
+            The containing root, or ``None`` when no worktree contains the path.
+        """
+        if not path:
+            return None
+        holders = [root for root in worktrees if Path(path).is_relative_to(root)]
+        return max(holders, key=lambda root: len(root.parts), default=None)
 
     @property
     def working(self) -> bool:
         """The gate every automatic rule shares: live, and the agent is WORKING."""
         return self.status in LIVE_STATUSES and self.activity is AgentActivityState.WORKING
+
+    @property
+    def began_at(self) -> datetime | None:
+        """When this workspace's work in its session began.
+
+        The session's first record, unless the workspace was created after it.
+        A fork, a moved conversation and a resumed transcript all start a NEW
+        workspace inside a conversation that began long before, and the first
+        record alone would call that workspace hours or weeks into its task. It
+        then never got its brief, and worked from the facts of the workspace it
+        was copied from.
+
+        Returns:
+            The later of the two instants, or ``None`` with no session.
+        """
+        if self.session_started_at is None:
+            return None
+        return max(self.session_started_at, self.state.created_at)
 
     def missing_name(self) -> str | None:
         """What a person would need to tell this workspace apart, or ``None`` if nothing is."""
@@ -216,6 +280,8 @@ class TriggerWatcher(Watcher[TriggerPredicate]):
             "phase": phase.phase if phase else "",
             "age": f"{age}m",
             "missing": seen.missing_name() or "",
+            "worktree": seen.moved_to or "",
+            "shown": str(seen.state.changes_root),
         }
 
     @staticmethod
@@ -257,7 +323,7 @@ class TriggerWatcher(Watcher[TriggerPredicate]):
     ) -> bool:
         """Whether *rule*'s own condition holds. The shared gate has already passed."""
         if rule.when == "session_start":
-            started = seen.session_started_at
+            started = seen.began_at
             return started is not None and now - started <= _START_WINDOW
         if rule.when == "compaction":
             return (
@@ -279,6 +345,8 @@ class TriggerWatcher(Watcher[TriggerPredicate]):
             return seen.missing_name() is not None and (
                 last is None or now - last >= _UNNAMED_SPACING
             )
+        if rule.when == "worktree_moved":
+            return seen.moved_to is not None
         return False
 
 

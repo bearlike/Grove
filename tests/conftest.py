@@ -183,6 +183,22 @@ def _offline_codex_models(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _offline_opencode_cli(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may shell out to a real ``opencode`` for its models or catalogs.
+
+    ``opencode models`` and ``opencode api …`` both ask the server a developer
+    who uses OpenCode already runs, so an unpatched read answers with that
+    host's own providers and commands. Unavailable is the honest default; a
+    test that wants an answer re-patches ``_probe_opencode``.
+    """
+    monkeypatch.setattr("grove.core.agents.opencode._probe_opencode", lambda argv: None)
+    # The import WRITES to that server's database, so it is refused outright.
+    monkeypatch.setattr(
+        "grove.core.agents.opencode._import_opencode", lambda argv: "offline in tests"
+    )
+
+
+@pytest.fixture(autouse=True)
 def _offline_tool_versions(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """No test may shell out to a real ``claude``/``codex`` for its version.
 
@@ -200,6 +216,20 @@ def _offline_tool_versions(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     )
     yield
     AgentVersionProbe.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def _no_host_service_manager(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may load or unload a launchd agent or a systemd unit.
+
+    ``grove setup`` and ``grove service`` reach the manager through
+    ``UserServices.for_host``, and a label is the job's identity: a run under
+    pytest would stop the developer's own daemon, whatever directory it wrote
+    to. Autouse, because the test that needs this is the one invoking the CLI
+    for some other reason. A test that wants a manager builds one with its own
+    ``unit_dir`` and ``run``.
+    """
+    monkeypatch.setattr("grove.core.service.UserServices.for_host", staticmethod(lambda _s: None))
 
 
 @pytest.fixture(autouse=True)
@@ -392,8 +422,14 @@ def _isolated_opencode_database(
     Autouse and unconditional for that same reason: a test cannot opt into
     protection from an environment it does not know it has. A test that means
     the adapter points ``XDG_DATA_HOME`` at its own fixture itself.
+
+    OpenCode's CONFIG home gets the same treatment, pointed at a directory that
+    does not exist: onboarding copies skills into it, and a host that exports
+    ``XDG_CONFIG_HOME`` would otherwise take those writes. Absent also reads as
+    "OpenCode never ran here", which is the default a test should start from.
     """
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path_factory.mktemp("xdg-data")))
+    monkeypatch.setenv("OPENCODE_CONFIG_DIR", str(tmp_path_factory.mktemp("opencode") / "absent"))
 
 
 @pytest.fixture(autouse=True)

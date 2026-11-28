@@ -574,6 +574,11 @@ class MewboAdapter:
                 return None
         return self._client
 
+    def mint_session_id(self, *, fork: bool = False) -> str | None:
+        """``None``: the backend mints the id when its session is created."""
+        del fork
+        return None
+
     def launch_decoration(self, session_id: str, *, resume: bool = False) -> list[str]:
         # No CLI to decorate: the tmux agent window runs whatever command the
         # AgentSpec names (typically a shell); the session itself lives
@@ -583,15 +588,20 @@ class MewboAdapter:
         del session_id, resume
         return []
 
-    def fork_decoration(self, source_session_id: str) -> list[str]:
+    def fork_decoration(self, source_session_id: str, *, native: bool = False) -> list[str]:
         # The session lives server-side, so there is no launch flag to copy it.
-        del source_session_id
+        del source_session_id, native
         return []
 
-    def model_decoration(self, model: str) -> list[str]:
+    def model_decoration(self, model: str, *, native: bool = False) -> list[str]:
         # No launch-time CLI: the model is a server-side concern selected when
         # the remote session is created, so there is no flag to decorate here.
-        del model
+        del model, native
+        return []
+
+    def prompt_decoration(self, prompt: str) -> list[str]:
+        # The backend receives the first prompt over its API, not a launch flag.
+        del prompt
         return []
 
     def effort_decoration(self, effort: str) -> list[str]:

@@ -73,6 +73,8 @@ export const DEMO_TICKETS: TicketRef[] = [
   },
 ];
 
+const DEMO_WORKTREE = `${DEMO_REPO_ROOT}/.worktrees/health-endpoint-20260914`;
+
 export const DEMO_STATE: WorkspaceStateView = {
   id: DEMO_WORKSPACE_ID,
   project_subpath: "",
@@ -84,7 +86,7 @@ export const DEMO_STATE: WorkspaceStateView = {
   branch: "grove/health-endpoint-20260914",
   base_branch: "main",
   base_commit: "b7c4e19",
-  worktree_path: `${DEMO_REPO_ROOT}/.worktrees/health-endpoint-20260914`,
+  worktree_path: DEMO_WORKTREE,
   tmux_session: "grove-health-endpoint-20260914",
   agent_name: "Claude Code",
   status: "active",
@@ -98,6 +100,14 @@ export const DEMO_STATE: WorkspaceStateView = {
   branch_provenance: "grove",
   placement: "worktree",
   ticket_refs: DEMO_TICKETS,
+  // One of each kind a person asks for, so the Artifacts section opens full.
+  artifact_refs: [
+    { id: "demo-artifact-plan", kind: "file", target: `${DEMO_WORKTREE}/docs/plan.md`, title: "Implementation plan" },
+    { id: "demo-artifact-flow", kind: "file", target: `${DEMO_WORKTREE}/${DEMO_DIAGRAM_PATH}`, title: "Request flow diagram" },
+    { id: "demo-artifact-latency", kind: "file", target: `${DEMO_WORKTREE}/reports/healthz-latency.csv`, title: "Latency, before and after" },
+    { id: "demo-artifact-review", kind: "file", target: `${DEMO_WORKTREE}/reports/review-summary.pdf`, title: "Review summary" },
+    { id: "demo-artifact-notes", kind: "link", target: "https://forge.example.com/acme/healthd/wiki/Health-checks", title: "Health check design notes" },
+  ],
   runtime: "host",
   runtime_fallback_reason: null,
   provision_status: "skipped",
@@ -449,4 +459,43 @@ export function withoutDemoWorkspace(snapshot: DashboardSnapshotView): Dashboard
 
 export function demoDiagram(xml: string): DiagramDocumentView {
   return { diagram: DEMO_STATE.diagram!, revision: "onboarding-demo-revision", xml };
+}
+
+const BOARD_PHASES = ["scope", "plan", "build", "verify", "deliver", "handoff"] as const;
+/**
+ * Sample cards and the column each starts in. The LAST card moves first, so
+ * the order is the script: plan to build, build to verify, deliver to
+ * handoff… and the finished card is first, because it is the last to move.
+ */
+const BOARD_CARDS: readonly (readonly [title: string, start: number])[] = [
+  ["Trim the Docker image", 5],
+  ["Rate limiter for uploads", 2],
+  ["Health endpoint for the API", 3],
+  ["Flaky login test", 0],
+  ["Dark mode polish", 4],
+  ["Webhook retry docs", 2],
+  ["Upgrade the ORM", 1],
+];
+
+/**
+ * The board the tour shows: sample workspaces only, never the reader's fleet,
+ * with ONE card stepping to its next phase per tick so the stop demonstrates
+ * the board moving. A pure function of the tick, so the same tick always
+ * draws the same board.
+ */
+export function demoBoardSnapshot(snapshot: DashboardSnapshotView, tick: number): DashboardSnapshotView {
+  const workspaces = BOARD_CARDS.map(([title, start], index): WorkspaceActivityView => {
+    // Card `index` advances on the ticks where `(tick + index)` wraps the deck.
+    const advanced = Math.floor((tick + index) / BOARD_CARDS.length);
+    const phase = BOARD_PHASES[(start + advanced) % BOARD_PHASES.length]!;
+    return {
+      ...DEMO_ACTIVITY,
+      state: { ...DEMO_STATE, id: `${DEMO_WORKSPACE_ID}-board-${index}`, title: `Sample · ${title}` },
+      phase: { ...DEMO_PHASE, phase, index: BOARD_PHASES.indexOf(phase), note: null, tickets: [] },
+    };
+  });
+  return {
+    ...snapshot,
+    projects: [{ repo_root: DEMO_REPO_ROOT, repo_name: "sample-healthd", cwd: DEMO_REPO_ROOT, workspaces }],
+  };
 }

@@ -270,6 +270,36 @@ class GitHubProvider(NumberTicketProvider):
         reviews = self._paged(f"/repos/{owner}/{repo}/pulls/{ticket_id}/reviews")
         return [self._review_to_comment(r) for r in reviews if r.get("state") != "PENDING"]
 
+    def list_review_comments(self, ticket_id: str) -> dict[str, list[TicketComment]]:
+        """Every inline comment on the pull request, grouped by its review.
+
+        One listing for the whole pull request, because GitHub has no cheaper
+        way to ask for several reviews' comments at once.
+
+        Args:
+            ticket_id: The pull request number.
+
+        Returns:
+            Review id to its inline comments, oldest first, each body opening
+            with ``path:line``.
+        """
+        owner, repo = self._scoped("list review comments")
+        grouped: dict[str, list[TicketComment]] = {}
+        for raw in self._paged(f"/repos/{owner}/{repo}/pulls/{ticket_id}/comments"):
+            review = raw.get("pull_request_review_id")
+            if review is None:
+                continue
+            # A comment on a line the diff no longer has keeps only its original line.
+            line = raw.get("line") or raw.get("original_line")
+            where = (
+                f"{raw.get('path') or 'file'}:{line}" if line else str(raw.get("path") or "file")
+            )
+            comment = self._to_comment(raw)
+            grouped.setdefault(str(review), []).append(
+                comment.model_copy(update={"body": f"`{where}` {comment.body}"})
+            )
+        return grouped
+
     def _paged(self, path: str) -> list[dict[str, Any]]:
         """Every item of a list endpoint, oldest first; by default GitHub sends only 30."""
         items: list[dict[str, Any]] = []

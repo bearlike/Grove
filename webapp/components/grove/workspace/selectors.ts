@@ -259,7 +259,10 @@ export function panesShown(paneView: PaneView): readonly PaneKey[] {
  * effect, so the switcher and the content cannot disagree even for one frame.
  */
 export function visiblePane(view: PaneView, splitOffered: boolean): PaneView {
-  return view === "split" && !splitOffered ? "work" : view;
+  // The switch offers the transcript or its companion: `split` where the
+  // window has room, `work` where it does not. Never work alone on a wide one.
+  if (view === "transcript") return view;
+  return splitOffered ? "split" : "work";
 }
 
 const PANE_VIEWS: readonly PaneView[] = ["transcript", "work", "split"];
@@ -1379,8 +1382,9 @@ function formatTime(iso: string): string {
  * Scoped to a field NAME as well as a tool name: a shell-shaped call's other
  * arguments (`description`, `timeout`) are prose or numbers, not code, and
  * highlighting them as shell would rank them the same as the command itself.
- * `command` covers Claude's `Bash` and Codex's `exec_command`/
- * `local_shell_call`. `input` is Codex's `custom_tool_call` wire shape — its
+ * `command` covers Claude's `Bash`, Codex's `exec_command`/
+ * `local_shell_call` and OpenCode's `shell`. `code` is OpenCode's `execute`,
+ * its JavaScript code-mode tool. `input` is Codex's `custom_tool_call` wire shape — its
  * `input` field IS the raw tool body verbatim, unlike `function_call`'s JSON
  * `arguments` (`grove.core.agents.codex.py::_Line.tool_input`,
  * `tool_input = {"input": self.custom_tool_input()}`) — so for the one named
@@ -1390,9 +1394,9 @@ function formatTime(iso: string): string {
  * language for a call this function does not recognise is worse than
  * highlighting none.
  */
-const SHELL_TOOL_NAMES = new Set(["bash", "exec_command", "local_shell_call"]);
-const CODE_MODE_TOOL_NAMES = new Set(["exec"]);
-const COMMAND_FIELD_NAMES = new Set(["command", "input"]);
+const SHELL_TOOL_NAMES = new Set(["bash", "exec_command", "local_shell_call", "shell"]);
+const CODE_MODE_TOOL_NAMES = new Set(["exec", "execute"]);
+const COMMAND_FIELD_NAMES = new Set(["command", "input", "code"]);
 
 export function toolCommandLanguage(
   toolName: string,

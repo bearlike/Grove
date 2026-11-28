@@ -54,7 +54,7 @@ describe("PhaseMeter", () => {
     expect(compact).toContain("@min-[420px]/task:hidden");
     expect(expanded).toContain("hidden");
     expect(expanded).toContain("@min-[420px]/task:block");
-    expect(expanded).toContain("font-bold");
+    expect(expanded).toContain("font-medium");
   });
 
   it("preserves the phase while removing a blank report region", () => {

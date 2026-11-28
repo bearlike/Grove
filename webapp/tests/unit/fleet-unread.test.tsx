@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { sortedFleetRows } from "@/components/grove/fleet/filter";
 import { hasUnread } from "@/components/grove/fleet/unread";
-import { SessionMetadata } from "@/components/grove/fleet/workspace-metrics";
+import { SessionTimes } from "@/components/grove/fleet/workspace-metrics";
 import { lastTranscriptIso, replyCount } from "@/lib/grove/adapters";
 import { project, snapshot, workspace } from "@/tests/fixtures/fleet";
 
@@ -48,9 +48,7 @@ describe("the unread cue (#919)", () => {
 describe("the ledger's two times (#919)", () => {
   it("shows the age and the transcript's last update, each labelled", () => {
     const html = renderToStaticMarkup(
-      <SessionMetadata
-        workspace={workspace({ id: "w", createdAt: "2026-08-01T00:00:00Z", lastEventAt: "2026-08-09T00:00:00Z" })}
-      />,
+      <SessionTimes createdIso="2026-08-01T00:00:00Z" updatedIso="2026-08-09T00:00:00Z" />,
     );
     expect(html).toContain('data-testid="rail-age"');
     expect(html).toContain('data-testid="rail-updated"');
@@ -62,7 +60,7 @@ describe("the ledger's two times (#919)", () => {
   it("prints no update for a workspace whose agent has not reported, rather than its creation", () => {
     const bare = workspace({ id: "w", hasSession: false, createdAt: "2026-08-01T00:00:00Z", updatedAt: "2026-08-05T00:00:00Z" });
     expect(lastTranscriptIso(bare)).toBeNull();
-    const html = renderToStaticMarkup(<SessionMetadata workspace={bare} />);
+    const html = renderToStaticMarkup(<SessionTimes createdIso={bare.state.created_at} updatedIso={lastTranscriptIso(bare)} />);
     expect(html).toContain('data-testid="rail-age"');
     expect(html).not.toContain('data-testid="rail-updated"');
     expect(html).toContain("No transcript update yet");

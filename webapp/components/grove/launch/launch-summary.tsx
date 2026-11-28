@@ -87,7 +87,7 @@ export function noteFor(input: NoteInput): NoteText {
       undoProfile: profile,
     };
   }
-  return { tone: "note", message: input.line ?? "", source: "outcome", undoProfile: null };
+  return { tone: "note", message: "", source: "outcome", undoProfile: null };
 }
 
 /** The one compact consequence line below the shelf, with red > amber > neutral priority. */

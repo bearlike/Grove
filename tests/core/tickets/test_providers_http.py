@@ -698,3 +698,48 @@ def test_github_pull_request_state_counts_every_submitted_review_across_pages() 
 
     assert p.read_state("9", "pull_request").comment_count == 3 + 101
     assert p.list_reviews("9")[0].body == "Submitted a review (commented); see its inline comments."
+
+
+def test_github_inline_review_comments_are_grouped_by_review_and_name_their_line() -> None:
+    """A review's words sit on the diff, in a listing GitHub keeps apart from the reviews."""
+    inline = [
+        {
+            "id": 1,
+            "pull_request_review_id": 70,
+            "path": "src/parser.py",
+            "line": 12,
+            "body": "Off by one here.",
+            "user": {"login": "bob"},
+        },
+        # A comment on a line the diff no longer has keeps only its original line.
+        {
+            "id": 2,
+            "pull_request_review_id": 70,
+            "path": "src/parser.py",
+            "line": None,
+            "original_line": 40,
+            "body": "This moved.",
+            "user": {"login": "bob"},
+        },
+        {"id": 3, "pull_request_review_id": 71, "path": "README.md", "body": "Typo.", "user": None},
+    ]
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return httpx.Response(200, json=inline)
+
+    p = GitHubProvider(
+        GitHubTicketConfig(enabled=True, owner="o", repo="r", token_env="T"),
+        env={"T": "tok"},
+        transport=httpx.MockTransport(handler),
+    )
+
+    grouped = p.list_review_comments("9")
+
+    assert seen == ["/repos/o/r/pulls/9/comments"]
+    assert [(c.author, c.body) for c in grouped["70"]] == [
+        ("bob", "`src/parser.py:12` Off by one here."),
+        ("bob", "`src/parser.py:40` This moved."),
+    ]
+    assert [(c.author, c.body) for c in grouped["71"]] == [(None, "`README.md` Typo.")]

@@ -1,7 +1,7 @@
 import { facetCounts } from "@/components/grove/facets";
-import type { DashboardSnapshotView } from "@/lib/grove/api";
+import { nodeKey, type DashboardSnapshotView } from "@/lib/grove/api";
 
-import type { AgentState, FleetRow, WorkspaceActivity } from "./types";
+import type { AgentState, FleetRow, Runtime, WorkspaceActivity } from "./types";
 
 /**
  * The fleet's query/filter state. Criteria are additive; `groupBy` arranges
@@ -18,8 +18,12 @@ export interface FleetFilter {
   readonly attentionOnly: boolean;
   /** Agent states to hide. */
   readonly hiddenStates: readonly AgentState[];
-  /** `repo_root`s to hide. */
+  /** Projects to hide, by `FleetRow.projectKey`. */
   readonly hiddenProjects: readonly string[];
+  /** Nodes to hide, by the name the fleet lists them under. */
+  readonly hiddenNodes: readonly string[];
+  /** Runtimes to hide: where the agent runs on its node. */
+  readonly hiddenRuntimes: readonly Runtime[];
   /** How the surviving rows are arranged. */
   readonly groupBy: "none" | "project";
   /** Board only: fold an empty phase column to a rail so full ones get the width. */
@@ -37,6 +41,8 @@ export const NO_FILTER: FleetFilter = {
   attentionOnly: false,
   hiddenStates: [],
   hiddenProjects: [],
+  hiddenNodes: [],
+  hiddenRuntimes: [],
   groupBy: "none",
   foldEmpty: true,
   everyone: false,
@@ -62,17 +68,21 @@ export function currentTaskOf(workspace: WorkspaceActivity): string | null {
 // importing their one filter vocabulary from one place.
 export { lastActivityAt, lastActivityIso } from "@/lib/grove/adapters";
 // Imported as well as re-exported: the sort below is a local caller.
-import { lastActivityAt } from "@/lib/grove/adapters";
+import { lastActivityAt, nodeLabel } from "@/lib/grove/adapters";
 
 /** Every workspace in the fleet, flattened so it can be searched across projects. */
 export function fleetRows(snapshot: DashboardSnapshotView | undefined): FleetRow[] {
-  return (snapshot?.projects ?? []).flatMap((project) =>
-    project.workspaces.map((workspace) => ({
+  return (snapshot?.projects ?? []).flatMap((project) => {
+    const node = nodeLabel(snapshot, project.node);
+    const projectKey = nodeKey(project.node, project.repo_root);
+    return project.workspaces.map((workspace) => ({
       workspace,
       repoName: project.repo_name,
       repoRoot: project.repo_root,
-    })),
-  );
+      projectKey,
+      node,
+    }));
+  });
 }
 
 /**
@@ -165,6 +175,8 @@ export function matchesQuery(row: FleetRow, query: string): boolean {
     state.branch,
     state.agent_name,
     row.repoName,
+    row.node ?? "",
+    state.runtime,
     ...state.ticket_refs.map((ticket) => `${ticket.provider}#${ticket.id}`),
   ];
   return haystack.some((value) => value.toLowerCase().includes(needle));
@@ -181,7 +193,9 @@ export function admits(row: FleetRow, filter: FleetFilter, me?: string): boolean
   }
   if (filter.attentionOnly && !row.workspace.needs_attention) return false;
   if (filter.hiddenStates.includes(agentStateOf(row.workspace))) return false;
-  if (filter.hiddenProjects.includes(row.repoRoot)) return false;
+  if (filter.hiddenProjects.includes(row.projectKey)) return false;
+  if (row.node !== null && filter.hiddenNodes.includes(row.node)) return false;
+  if (filter.hiddenRuntimes.includes(row.workspace.state.runtime)) return false;
   return matchesQuery(row, filter.query);
 }
 
@@ -196,6 +210,8 @@ export function filterRows(
 export interface FleetGroup {
   readonly key: string;
   readonly repoName: string | null;
+  /** The node holding the group's checkout, when the fleet spans more than one. */
+  readonly node: string | null;
   readonly rows: FleetRow[];
 }
 
@@ -203,8 +219,8 @@ export interface FleetGroup {
  * Arrange already-filtered fleet rows without changing their recency order.
  *
  * Projects can arrive as several nested groups with one `repo_root`; grouping
- * by that root keeps them together while a project-name collision remains two
- * distinct groups.
+ * by that root (on its node) keeps them together while a project-name collision
+ * remains two distinct groups, as does one repository checked out on two nodes.
  *
  * Groups take the order of their FIRST row, i.e. the project whose newest
  * workspace moved most recently leads. They were alphabetical, and the rail
@@ -218,13 +234,20 @@ export function fleetGroups(
   groupBy: FleetFilter["groupBy"],
 ): FleetGroup[] {
   if (rows.length === 0) return [];
-  if (groupBy === "none") return [{ key: "all", repoName: null, rows: [...rows] }];
+  if (groupBy === "none") return [{ key: "all", repoName: null, node: null, rows: [...rows] }];
 
-  const groups = new Map<string, { key: string; repoName: string; rows: FleetRow[] }>();
+  const groups = new Map<string, FleetGroup>();
   for (const row of rows) {
-    const group = groups.get(row.repoRoot);
+    const group = groups.get(row.projectKey);
     if (group) group.rows.push(row);
-    else groups.set(row.repoRoot, { key: row.repoRoot, repoName: row.repoName, rows: [row] });
+    else {
+      groups.set(row.projectKey, {
+        key: row.projectKey,
+        repoName: row.repoName,
+        node: row.node,
+        rows: [row],
+      });
+    }
   }
 
   return [...groups.values()];
@@ -233,7 +256,11 @@ export function fleetGroups(
 /** How many criteria are doing work — the number the filter button badges. */
 export function activeFilterCount(filter: FleetFilter): number {
   return (
-    (filter.attentionOnly ? 1 : 0) + filter.hiddenStates.length + filter.hiddenProjects.length
+    (filter.attentionOnly ? 1 : 0) +
+    filter.hiddenStates.length +
+    filter.hiddenProjects.length +
+    filter.hiddenNodes.length +
+    filter.hiddenRuntimes.length
   );
 }
 
@@ -251,12 +278,22 @@ const STATE_ORDER: readonly AgentState[] = [
 export interface FleetFacets {
   readonly states: readonly { readonly state: AgentState; readonly count: number }[];
   readonly projects: readonly {
-    readonly repoRoot: string;
+    /** The project's `FleetRow.projectKey`, which is what a hide set holds. */
+    readonly key: string;
     readonly repoName: string;
+    /** The node holding it, when the fleet spans more than one. */
+    readonly node: string | null;
     readonly count: number;
   }[];
+  /** The nodes the fleet spans; empty when it is one machine. */
+  readonly nodes: readonly { readonly node: string; readonly count: number }[];
+  /** Where agents run on their node, in the engine's own order. */
+  readonly runtimes: readonly { readonly runtime: Runtime; readonly count: number }[];
   readonly attention: number;
 }
+
+/** The order the filter menu lists runtimes in: the engine's own. */
+const RUNTIME_ORDER: readonly Runtime[] = ["host", "container", "remote"];
 
 /**
  * What the filter menu offers, with live counts, derived from the UNFILTERED
@@ -283,9 +320,24 @@ export function fleetFacets(rows: readonly FleetRow[]): FleetFacets {
     // Nested project groups share a `repo_root` and differ only by `cwd`, so
     // keying on the root is what collapses one repo's several groups into one
     // menu row.
-    projects: facetCounts(rows, (row) => ({ id: row.repoRoot, label: row.repoName })).map(
-      ({ id, label, count }) => ({ repoRoot: id, repoName: label, count }),
+    projects: facetCounts(rows, (row) => ({ id: row.projectKey, label: row.repoName })).map(
+      ({ id, label, count }) => ({
+        key: id,
+        repoName: label,
+        node: rows.find((row) => row.projectKey === id)?.node ?? null,
+        count,
+      }),
     ),
+    nodes: facetCounts(
+      rows.filter((row) => row.node !== null),
+      (row) => ({ id: row.node as string, label: row.node as string }),
+    ).map(({ id, count }) => ({ node: id, count })),
+    runtimes: facetCounts(rows, (row) => ({
+      id: row.workspace.state.runtime,
+      label: row.workspace.state.runtime,
+    }))
+      .map(({ id, count }) => ({ runtime: id, count }))
+      .sort((a, b) => RUNTIME_ORDER.indexOf(a.runtime) - RUNTIME_ORDER.indexOf(b.runtime)),
     attention: rows.filter((row) => row.workspace.needs_attention).length,
   };
 }

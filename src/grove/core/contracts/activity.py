@@ -26,6 +26,8 @@ from grove.core.contracts.usage import DurationView, GenerationLatencyView, Toke
 from grove.core.contracts.views import CommitSummaryView, WorkspacePaneView, WorkspaceStateView
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from grove.core.activity import (
         DashboardDelta,
         DashboardSnapshot,
@@ -532,6 +534,12 @@ class WorkspaceActivityView(BaseModel):
     # additive field would break every existing client literal. Same trap
     # `CreateWorkspaceRequest.attachments` paid for; see contracts/CLAUDE.md.
     branch: str = Field(default_factory=str)
+    node: str | None = None
+    """The federation node that runs this workspace, as a hub lists it.
+
+    ``None`` is the daemon that answered. Only a hub fills it, on the rows it
+    relays from a node: where a workspace runs is the federation's fact, and a
+    node keeps no view of how it is listed."""
 
     @classmethod
     def from_activity(cls, w: WorkspaceActivity) -> WorkspaceActivityView:
@@ -572,6 +580,22 @@ class ProjectGroupView(BaseModel):
     dropped, because a repo whose config is broken is the one an operator most
     needs named — a silently missing project reads as a healthy fleet.
     """
+    node: str | None = None
+    """The federation node holding this checkout; ``None`` is the daemon that
+    answered. ``repo_root`` and ``cwd`` are paths on that node, so a
+    repo-scoped call about this group names the node with them."""
+
+    def on_node(self, node: str) -> ProjectGroupView:
+        """This group as a hub lists it for one of its nodes.
+
+        Args:
+            node: The node's listed name.
+
+        Returns:
+            A copy whose group and every row name ``node``.
+        """
+        rows = [row.model_copy(update={"node": node}) for row in self.workspaces]
+        return self.model_copy(update={"node": node, "workspaces": rows})
 
     @classmethod
     def from_group(cls, g: ProjectGroup) -> ProjectGroupView:
@@ -593,6 +617,11 @@ class DashboardSnapshotView(BaseModel):
     generated_at: datetime
     total_workspaces: int
     needs_attention: int
+    node: str | None = None
+    """This daemon's own listed name when it is a federation hub, else ``None``.
+
+    Present means the fleet spans hosts: groups and rows without a ``node`` of
+    their own run on this one, and a client shows where each thing runs."""
 
     @classmethod
     def from_snapshot(cls, s: DashboardSnapshot) -> DashboardSnapshotView:
@@ -601,6 +630,55 @@ class DashboardSnapshotView(BaseModel):
             generated_at=s.generated_at,
             total_workspaces=s.total_workspaces,
             needs_attention=s.needs_attention,
+        )
+
+    def with_row(self, row: WorkspaceActivityView) -> DashboardSnapshotView | None:
+        """This snapshot with ``row`` in place of the row it holds for that workspace.
+
+        Args:
+            row: One workspace's newer card.
+
+        Returns:
+            The updated snapshot, or ``None`` when it holds no such workspace:
+            a row cannot be placed in a group from the row alone, so the caller
+            rereads the fleet instead.
+        """
+        if not any(w.state.id == row.state.id for g in self.projects for w in g.workspaces):
+            return None
+        groups = [
+            group.model_copy(
+                update={
+                    "workspaces": [
+                        row if held.state.id == row.state.id else held for held in group.workspaces
+                    ]
+                }
+            )
+            for group in self.projects
+        ]
+        attention = sum(w.needs_attention for g in groups for w in g.workspaces)
+        return self.model_copy(update={"projects": groups, "needs_attention": attention})
+
+    def spanning(self, hub: str, nodes: Sequence[DashboardSnapshotView]) -> DashboardSnapshotView:
+        """This hub's own snapshot joined with its nodes' rows.
+
+        Args:
+            hub: The hub's listed name.
+            nodes: Each reachable node's snapshot, its groups already naming
+                their node.
+
+        Returns:
+            One snapshot: the hub's groups first, then each node's, with the
+            totals summed.
+        """
+        return self.model_copy(
+            update={
+                "node": hub,
+                "projects": [*self.projects, *(g for node in nodes for g in node.projects)],
+                "total_workspaces": self.total_workspaces
+                + sum(node.total_workspaces for node in nodes),
+                "needs_attention": self.needs_attention
+                + sum(node.needs_attention for node in nodes),
+            }
         )
 
 

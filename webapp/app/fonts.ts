@@ -33,4 +33,18 @@ export const JetBrainsMonoNerd = localFont({
   display: "swap",
 });
 
+/*
+ * Source Serif 4 (OFL, latin subset, variable weight): the READING voice. Agent
+ * replies and the wordmark are set in it, so prose reads as someone speaking
+ * while Geist stays the app's own chrome. Exposed as `--font-source-serif`.
+ */
+export const SourceSerif = localFont({
+  src: [
+    { path: "./fonts/SourceSerif4-Variable.woff2", weight: "200 900", style: "normal" },
+    { path: "./fonts/SourceSerif4-Variable-Italic.woff2", weight: "200 900", style: "italic" },
+  ],
+  variable: "--font-source-serif",
+  display: "swap",
+});
+
 export { GeistSans, GeistMono };

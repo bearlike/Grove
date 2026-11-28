@@ -3,8 +3,9 @@
 import { useMemo, type ReactNode } from "react";
 
 import { AgentMark } from "@/components/grove/agent-mark";
+import { ModelMenuRule } from "@/components/grove/model-menu";
 import { LaunchPill, type LaunchPillOption } from "../control-pill";
-import { useLaunchControls } from "../launch-state";
+import { useLaunchControls, useLaunchRepo } from "../launch-state";
 import { currentPreview } from "@/lib/grove/adapters/launch";
 import { useWorkspaceDefaults } from "@/lib/grove/hooks/launch";
 import { agentTools, profileConflict, runtimeKindOf } from "@/lib/grove/adapters/launch-flow";
@@ -13,7 +14,7 @@ import { useAgents } from "@/lib/grove/hooks/queries";
 /**
  * Each profile's name without the words every profile of its tool repeats.
  *
- * The Agent pill beside this one already names the tool, so a menu reading
+ * The Agent row above this one already names the tool, so a menu reading
  * "Claude Code (default)", "Claude Code (via Example Gateway)" says "Claude
  * Code" four times and truncates the part that differs. The shared lead is
  * read off the names themselves rather than off the tool's display word, which
@@ -45,10 +46,12 @@ export function profileLabels(names: readonly string[]): readonly string[] {
  * carries no description unless it cannot run on the chosen runtime: the
  * shortened name is the whole answer, and a second line only adds reading.
  */
-export function ProfilePill(): ReactNode {
+/** `row`: render as the Profile row of the agent menu rather than a pill. */
+export function ProfilePill({ row = false }: { readonly row?: boolean } = {}): ReactNode {
   const state = useLaunchControls();
+  const repo = useLaunchRepo();
   const { values, set } = state;
-  const agents = useAgents(values.repoRoot);
+  const agents = useAgents(repo);
   const offered = useMemo(() => agents.data ?? [], [agents.data]);
   const preview = currentPreview(state);
   const selected = offered.find((agent) => agent.name === (preview?.agent_name ?? values.agentName)) ?? null;
@@ -60,7 +63,7 @@ export function ProfilePill(): ReactNode {
   const labels = useMemo(() => profileLabels(profiles.map((profile) => profile.name)), [profiles]);
   // The runtime this create will use, so each entry can say up front whether
   // it runs there. Presentation only: the preview's problem is what refuses.
-  const defaults = useWorkspaceDefaults(values.repoRoot);
+  const defaults = useWorkspaceDefaults(repo);
   const runtime = values.runtime ?? defaults.data?.runtime ?? null;
   const runtimeKind = runtime === null ? null : runtimeKindOf(runtime);
   const options = useMemo<readonly LaunchPillOption[]>(
@@ -82,8 +85,9 @@ export function ProfilePill(): ReactNode {
   const current = preview?.agent_name ?? values.agentName;
   const currentLabel = labels[profiles.findIndex((profile) => profile.name === current)];
 
-  return (
+  const pill = (
     <LaunchPill
+      {...(row ? { row: "Profile" } : {})}
       kind="profile"
       ariaLabel="Profile"
       value={current}
@@ -92,4 +96,5 @@ export function ProfilePill(): ReactNode {
       onSelect={(agentName) => set({ agentName })}
     />
   );
+  return row ? <><ModelMenuRule />{pill}</> : pill;
 }

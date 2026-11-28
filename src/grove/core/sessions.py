@@ -23,7 +23,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING
 
 from loguru import logger
 
@@ -40,6 +40,7 @@ from grove.core.agents import (
     get_adapter,
     tool_call_from_messages,
 )
+from grove.core.agents.base import FleetActivityAdapter
 from grove.core.agents.claude_code import _ClaudeHome
 from grove.core.agents.codex import _CodexHome
 from grove.core.agents.hook import DEFAULT_SIDECAR_MAX_AGE_SECONDS, ClaudeHook
@@ -52,7 +53,7 @@ from grove.core.turn_count import CountFillResult, SessionFacts, TurnCountCache
 from grove.core.workspace import Runtime
 
 if TYPE_CHECKING:
-    from grove.core.agents import AgentActivity, AgentMessage, AgentSession
+    from grove.core.agents import AgentMessage
     from grove.core.agents.base import AgentAdapter
     from grove.core.registry import RepoRegistry
     from grove.core.workspace import WorkspaceState
@@ -60,25 +61,6 @@ if TYPE_CHECKING:
 # Aware epoch for "no mtime" rows so the newest-first sort never compares
 # aware and naive datetimes (that raises, and a sort must never raise here).
 _EPOCH = datetime.fromtimestamp(0, tz=UTC)
-
-
-@runtime_checkable
-class FleetActivityAdapter(Protocol):
-    """Optional child-session read capability exposed by adapters that record it.
-
-    It stays outside ``AgentAdapter`` because most providers have no structural
-    child transcript relation. An empty result means a supported parent has no
-    children; lack of this capability is what lets the fleet wire state
-    ``supported=False`` without a provider-name branch at the consumer.
-    """
-
-    def fleet_activity(
-        self, cwd: Path, session_id: str
-    ) -> list[tuple[AgentSession, AgentActivity]]: ...
-
-    def subagent_turns(
-        self, cwd: Path, session_id: str, thread_id: str, *, last: int | None = None
-    ) -> tuple[SessionTurn, ...]: ...
 
 
 @dataclass(slots=True, frozen=True)
@@ -673,11 +655,38 @@ class SessionExplorer:
             return exact[0]
         matches = [ls for ls in listings if ls.summary.session_id.startswith(ref)]
         if not matches:
+            owned = self._owned(ref)
+            if owned is not None:
+                return owned
             raise GroveError(f"no session matches {ref!r} in this project")
         if len(matches) > 1:
             ids = ", ".join(ls.summary.session_id for ls in matches[:8])
             raise GroveError(f"session ref {ref!r} is ambiguous: {ids}")
         return matches[0]
+
+    def _owned(self, ref: str) -> SessionListing | None:
+        """The session a workspace of this project has pinned under exactly ``ref``.
+
+        The project listing finds a session by the directory its transcript
+        sits under. Claude Code keeps writing a resumed session's transcript
+        in the folder of the worktree it STARTED in, so once that worktree is
+        gone no directory scan reaches a session a workspace is still running.
+        The workspace knows the id, and its own lookup reads by id.
+
+        Args:
+            ref: A full session id. A prefix is never matched here.
+
+        Returns:
+            That workspace's listing, or ``None`` when no workspace pins the
+            id or its transcript cannot be read.
+        """
+        for state in self._manager.list():
+            if state.agent_session_id != ref:
+                continue
+            for listing in self.for_workspace(state.id):
+                if listing.summary.session_id == ref:
+                    return listing
+        return None
 
     def transcripts(self, listing: SessionListing) -> tuple[Path, ...]:
         """Every transcript file for the session — main thread first, then

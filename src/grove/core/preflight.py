@@ -24,7 +24,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from grove.core.config import AgentKind, GroveConfig
+from grove.core.config import KIND_CONTENT_OWNERS, AgentKind, GroveConfig
 from grove.core.container_netfilter import NetfilterPayload
 from grove.core.container_tmux import TmuxPayload
 from grove.core.devcontainer import DevcontainerCli
@@ -469,9 +469,10 @@ class HostPreflight:
                 detail="disabled (telemetry.enabled = false)",
                 required_for="optional",
             )
-        owners = ", ".join(
-            f"{kind}={cfg.content_owner_for(kind)}" for kind in cfg.passthrough_kinds
-        )
+        # The runtimes Grove instruments at launch, then any other it records
+        # the content of itself (OpenCode, by default).
+        kinds = dict.fromkeys((*cfg.passthrough_kinds, *KIND_CONTENT_OWNERS, *cfg.content_owner))
+        owners = ", ".join(f"{kind}={cfg.content_owner_for(kind)}" for kind in kinds)
         return CheckResult(
             name="telemetry content",
             ok=True,

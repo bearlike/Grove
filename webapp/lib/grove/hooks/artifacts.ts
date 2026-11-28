@@ -35,6 +35,21 @@ export function useArtifactContent(
   });
 }
 
+/** A sent message attachment's bytes, read when its card is opened. */
+export function useAttachmentContent(
+  workspaceId: string,
+  attachmentId: string | null,
+): UseQueryResult<Blob> {
+  return useQuery({
+    queryKey: [...groveKeys.artifactContent(workspaceId, attachmentId ?? ""), "attachment"],
+    queryFn: () => groveClient.getAttachmentContent(workspaceId, attachmentId ?? ""),
+    enabled: attachmentId !== null,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
 /** Both verbs change the workspace record, so both re-read it the same way. */
 function useArtifactMutation<T>(
   run: (input: T) => Promise<WorkspaceStateView>,

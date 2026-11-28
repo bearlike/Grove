@@ -40,9 +40,13 @@ function srgbLuminance(value: number): number {
  * rail #000, page #0e0e0e, card and composer bar #212121. The dark ladder IS
  * these planes — `sunken` the rail, `base` the page, `raised` the card. */
 const reference = {
-  "surface-sunken": 0,
-  "surface-base": 14,
-  "surface-raised": 33,
+  "surface-sunken": 12,
+  "surface-base": 24,
+  // Below the page since 2026-11-21: the rail is the recessed frame in both themes.
+  "surface-rail": 19,
+  "surface-raised": 36,
+  "surface-selected": 63,
+  "border-source": 48,
 };
 
 describe("dark card backgrounds", () => {
@@ -52,13 +56,18 @@ describe("dark card backgrounds", () => {
     });
   }
 
-  it("the rail is the sunken rung, so it is the reference's black", () => {
-    expect(dark).toMatch(/--sidebar: var\(--surface-sunken\);/);
+  it("the rail is its own rung beside the page, never black", () => {
+    expect(dark).toMatch(/--sidebar: var\(--surface-rail\);/);
+    // The divider is opaque: an alpha hairline is what vanished on a poor panel.
+    expect(dark).toMatch(/--border: var\(--border-source\);/);
+    expect(contrast(token("border-source"), token("surface-base"))).toBeGreaterThanOrEqual(1.3);
   });
 
   for (const surface of [
     "surface-sunken",
     "surface-base",
+    "surface-rail",
+    "surface-selected",
     "surface-header-start",
     "surface-header-end",
     "surface-raised",
@@ -77,7 +86,10 @@ describe("dark card backgrounds", () => {
   // and the three stay separated so the lift never flattens reading order.
   // Pure white on the reference's #0e0e0e page is 18.4:1 — that is the ceiling
   // the primary tier can reach there, so its floor sits just under it.
-  const crisp = { foreground: 18, "content-secondary": 13, "muted-foreground": 9 };
+  // White on the #181818 page tops out at 17.8:1. Since 2026-11-21 the primary
+  // is a soft off-white (#efefef), like the Claude/Vercel references, so the
+  // floors sit lower — tertiary still clears the 7.6:1 that once read dull.
+  const crisp = { foreground: 15, "content-secondary": 10.5, "muted-foreground": 7.5 };
   for (const [text, floor] of Object.entries(crisp)) {
     it(`${text} reads crisp on the page, not merely legal`, () => {
       expect(contrast(token(text), token("surface-base"))).toBeGreaterThanOrEqual(floor);

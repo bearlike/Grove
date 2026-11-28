@@ -16,7 +16,8 @@ import json
 import math
 import os
 import re
-from collections.abc import Iterable, Mapping, Sequence
+import socket
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from importlib import resources
@@ -31,6 +32,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -1418,6 +1420,16 @@ class FederationNodeConfig(BaseModel):
     """How far apart two daemons' clocks may be before one refuses the other's
     signed bearer. A replay window, not a timeout: nothing waits on it."""
 
+    runs_workspaces: bool = False
+    """Let a hub run workspaces of its own. A create that names no node and no
+    selector then stays on the hub, as it would on a plain daemon. Off, a hub
+    with any node places every create on a node and holds metadata only."""
+
+    @property
+    def listed_name(self) -> str:
+        """How this daemon is listed in a federation: ``name``, else the host name."""
+        return self.name or socket.gethostname()
+
     def problem(self) -> str | None:
         """The first reason this block cannot run a federation, as ``path: why``."""
         if self.role is None:
@@ -2077,7 +2089,9 @@ class WebhookChannelConfig(BaseModel):
     """Seconds to wait on one POST before skipping it."""
 
 
-TriggerWhen = Literal["session_start", "compaction", "phase_stale", "unnamed", "manual"]
+TriggerWhen = Literal[
+    "session_start", "compaction", "phase_stale", "unnamed", "worktree_moved", "manual"
+]
 """The condition a trigger rule fires on. A closed set: each member is a check the
 daemon knows how to evaluate, so a new condition is code, while a new rule over an
 existing condition is only config."""
@@ -2106,12 +2120,15 @@ class TriggerRule(BaseModel):
     ``compaction``: the agent's context was just compacted. ``phase_stale``: the agent
     reported a phase and has not changed it for ``after_minutes`` while it kept working.
     ``unnamed``: the workspace still carries a generated title or has no description.
+    ``worktree_moved``: the agent's latest file edit is in another worktree of the same
+    repository than the one the workspace shows.
     ``manual``: never on its own; only ``grove trigger fire`` sends it."""
     enabled: bool = True
     """Deliver the rule at all."""
     text: str = Field(min_length=1, max_length=4000)
-    """The instruction itself. ``{title}``, ``{phase}``, ``{age}`` and ``{missing}`` are
-    filled in where the condition knows them; any other brace is left as written."""
+    """The instruction itself. ``{title}``, ``{phase}``, ``{age}``, ``{missing}``,
+    ``{worktree}`` and ``{shown}`` are filled in where the condition knows them; any
+    other brace is left as written."""
     after_minutes: float = Field(default=10.0, ge=1.0, le=1440.0)
     """For ``phase_stale``: how long a reported phase may stand unchanged while the agent
     keeps working. Ignored by every other condition."""
@@ -2713,6 +2730,17 @@ point of leaving it in place, and it only holds if Grove stays out of its way
 by DEFAULT rather than by successful detection.
 """
 
+KIND_CONTENT_OWNERS: Final[Mapping[AgentKind, ContentOwner]] = {"opencode": "grove"}
+"""Kinds whose owner is a fact about the tool, not about a deployment.
+
+OpenCode ships no baseline emitter: no hook that reads its transcript and no
+plugin that traces it. ``external`` there could only ever mean that nobody
+records the conversation, which is the silent failure this setting exists to
+prevent. So Grove owns it unless an operator who adds such an emitter names the
+kind ``external``. Claude Code and Codex stay out of this map, because whether
+they have an emitter differs from one deployment to the next.
+"""
+
 
 _OTEL_EXPORT_ENV: tuple[str, ...] = (
     "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -3021,11 +3049,12 @@ class TelemetryConfig(EnvSourceConfig):
 
         The one seam a content emitter gates on, so "am I allowed to emit this"
         is asked in exactly one vocabulary no matter which producer is asking.
-        Unnamed kinds resolve to :data:`DEFAULT_CONTENT_OWNER`; a map without a
-        default would push "and what if it says nothing" into every caller,
-        which is where the two owners would drift apart.
+        A kind the operator did not name resolves to its own entry in
+        :data:`KIND_CONTENT_OWNERS`, else to :data:`DEFAULT_CONTENT_OWNER`; a
+        map without a default would push "and what if it says nothing" into
+        every caller, which is where the two owners would drift apart.
         """
-        return self.content_owner.get(kind, DEFAULT_CONTENT_OWNER)
+        return self.content_owner.get(kind, KIND_CONTENT_OWNERS.get(kind, DEFAULT_CONTENT_OWNER))
 
     def owns_content(self, kind: AgentKind) -> bool:
         """Does GROVE emit this runtime's content — the reservation's own read.
@@ -3366,6 +3395,22 @@ class ModelsConfig(BaseModel):
     rule would silently name a model the operator never saw. An id with no entry keeps
     its own spelling rather than being guessed at.
     """
+    scores: dict[str, float] = Field(default_factory=dict)
+    """Model id to a 0-100 quality score a picker shows as a badge beside the name.
+    Exact match only, like ``display_names``; an id with no entry shows no badge. Grove
+    never fetches or derives one, so the operator decides which benchmark it means."""
+    output_costs: dict[str, float] = Field(default_factory=dict)
+    """Model id to its price in USD per million output tokens, shown as a picker badge.
+    Display only and exact match, like ``scores``; the usage audit prices from
+    ``usage.pricing``, never from here."""
+    speeds: dict[str, float] = Field(default_factory=dict)
+    """Model id to its typical output speed in tokens per second, shown as a picker badge."""
+    aliases: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    """A model id to every other spelling of the same model across agents and profiles,
+    such as ``"opus": ["litellm/opus"]``. The key is the id ``display_names``, ``scores``,
+    ``output_costs`` and ``speeds`` are keyed by, and a listed spelling reads that id's
+    entries unless it has its own. Exact match and display only: the id sent to a provider
+    never changes. A spelling is listed under one id only, and is never a key itself."""
     catalog_ttl_seconds: float = Field(default=300.0, ge=0)
     """How long a discovered model list is reused before the agent's own CLI is asked
     again; 0 asks every time."""
@@ -3377,6 +3422,48 @@ class ModelsConfig(BaseModel):
             raise ValueError("model display names must not contain blank ids or names")
         return value
 
+    @field_validator("scores", "output_costs", "speeds")
+    @classmethod
+    def _bounded_stats(cls, value: dict[str, float], info: ValidationInfo) -> dict[str, float]:
+        label = {"scores": "model scores", "output_costs": "model output costs"}.get(
+            info.field_name or "", "model speeds"
+        )
+        ceiling = 100.0 if info.field_name == "scores" else math.inf
+        if any(not model.strip() for model in value):
+            raise ValueError(f"{label} must not contain blank ids")
+        if any(not math.isfinite(stat) or not 0 <= stat <= ceiling for stat in value.values()):
+            bound = "from 0 to 100" if ceiling == 100 else "of at least 0"
+            raise ValueError(f"{label} must be finite numbers {bound}")
+        return value
+
+    @field_validator("aliases")
+    @classmethod
+    def _unambiguous_aliases(cls, value: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        listed = [alias for spellings in value.values() for alias in spellings]
+        if any(not model.strip() for model in (*value, *listed)):
+            raise ValueError("model aliases must not contain blank ids")
+        # One owner per spelling and one hop: a spelling listed twice has two answers,
+        # and a spelling that is also a key would make the answer depend on a chain.
+        if len(set(listed)) != len(listed) or not set(listed).isdisjoint(value):
+            raise ValueError("a model alias must be listed under one id only and never be a key")
+        return value
+
+    def declared[T](self, values: Mapping[str, T], model_id: str) -> T | None:
+        """What one of the per-model maps declares for ``model_id``.
+
+        Args:
+            values: One of ``display_names``, ``scores``, ``output_costs`` or ``speeds``.
+            model_id: The id as the agent offering it spells it.
+
+        Returns:
+            The id's own entry, else the entry of the id that lists it in ``aliases``.
+            ``None`` means nobody declared one under either spelling.
+        """
+        if model_id in values:
+            return values[model_id]
+        owner = next((o for o, spellings in self.aliases.items() if model_id in spellings), None)
+        return None if owner is None else values.get(owner)
+
     def display_name(self, model_id: str) -> str | None:
         """The declared name for ``model_id``, or ``None`` when none is declared.
 
@@ -3385,7 +3472,7 @@ class ModelsConfig(BaseModel):
         already share one pure labelling adapter, and a second spelling rule in
         the engine is how two surfaces come to print one model two ways.
         """
-        return self.display_names.get(model_id)
+        return self.declared(self.display_names, model_id)
 
 
 class MacroSpec(BaseModel):
@@ -3396,8 +3483,8 @@ class MacroSpec(BaseModel):
     ordering is the point: firing ``/model``, ``/compact`` and ``/model`` back to
     back lets the switch back land before the compaction runs. ``{model}``
     expands to the model the session was on when the command started, so a
-    command can switch away and come back. Runs on native Claude Code
-    sessions, the one runtime that reports when each step completes.
+    command can switch away and come back. Runs on native Claude Code and
+    OpenCode sessions, the runtimes that report when each step completes.
     """
 
     model_config = _FROZEN
@@ -3407,6 +3494,12 @@ class MacroSpec(BaseModel):
 
     steps: list[str] = Field(min_length=1, max_length=20)
     """Slash-command lines run in order: ``/model <id>``, ``/compact``, ``/model {model}``."""
+
+    kinds: tuple[AgentKind, ...] = ()
+    """The agent kinds this command is offered to and may run on. Empty offers
+    it to every kind that can run one. A step is in one tool's own vocabulary
+    (a model id above all), so a command written for Claude Code names a model
+    OpenCode does not have, and scoping it keeps it off sessions it would stop on."""
 
     @field_validator("steps")
     @classmethod
@@ -3900,6 +3993,51 @@ class AgentRoster:
         ),
         AgentSpec(name="shell", command="$SHELL", description="Plain shell"),
     )
+
+    @classmethod
+    def builtin_clis(cls) -> dict[str, str]:
+        """Each built-in agent CLI, mapped to the product it is.
+
+        Returns:
+            Binary name to description, in roster order. The plain shell is not
+            an agent CLI and is left out.
+        """
+        clis: dict[str, str] = {}
+        for spec in cls.BUILTINS:
+            if spec.kind != "generic":
+                clis.setdefault(spec.command.split()[0], spec.description or spec.name)
+        return clis
+
+    @classmethod
+    def builtin_kind(cls, binary: str) -> AgentKind:
+        """The adapter kind of the built-in agent a CLI binary runs.
+
+        Args:
+            binary: An agent CLI binary name, such as ``opencode``.
+
+        Returns:
+            That agent's kind, or ``generic`` for a binary no built-in runs.
+        """
+        return next(
+            (spec.kind for spec in cls.BUILTINS if spec.command.split()[0] == binary), "generic"
+        )
+
+    @classmethod
+    def names_launching(cls, binaries: Collection[str]) -> list[str]:
+        """The built-in agents that run one of *binaries*, plus the plain shell.
+
+        Args:
+            binaries: Agent CLI binary names, such as ``claude``.
+
+        Returns:
+            Agent names in roster order. A native entry and its terminal twin
+            share a binary, so both come back.
+        """
+        return [
+            spec.name
+            for spec in cls.BUILTINS
+            if spec.kind == "generic" or spec.command.split()[0] in binaries
+        ]
 
     @classmethod
     def seed_layer(cls) -> dict[str, Any]:
@@ -5113,10 +5251,7 @@ def save_workspace_defaults(
             if isinstance(previous, dict) and name in previous:
                 section[name] = previous[name]
         raw[DefaultsProvenance.SECTION] = section
-        try:
-            GroveConfig.model_validate(raw)
-        except ValidationError as exc:
-            raise ConfigError(f"Invalid configuration: {exc}") from exc
+        _validate_layer(raw)
         paths.write_atomic(
             target,
             json.dumps(raw, indent=2) + "\n",
@@ -5125,36 +5260,107 @@ def save_workspace_defaults(
     return target
 
 
+def _validate_layer(raw: dict[str, Any]) -> None:
+    """Refuse a raw config layer that could not load.
+
+    Validated over the built-in agent seed, the way :func:`load_config` merges
+    it. A layer alone is not a config: ``{"name": "claude"}`` is the documented
+    way to name a built-in and has no ``command`` until the seed fills it in.
+
+    Raises:
+        ConfigError: The layer names an unknown field or an invalid value.
+    """
+    try:
+        GroveConfig.model_validate(_deep_merge(AgentRoster.seed_layer(), raw))
+    except ValidationError as exc:
+        raise ConfigError(f"Invalid configuration: {exc}") from exc
+
+
+def _rewrite_user_config(target: Path | None, mutate: Callable[[dict[str, Any]], bool]) -> Path:
+    """Apply *mutate* to the raw user config and publish it if anything changed.
+
+    The raw layer, never a merged ``GroveConfig``: serializing the merge would
+    bake every cascade default into the user's file. The lock covers the whole
+    read-modify-write, because two commands editing it at once would otherwise
+    lose one edit.
+
+    Args:
+        target: The file to edit. ``None`` means the user config.
+        mutate: Edits the raw layer in place and returns whether it changed.
+
+    Returns:
+        The path of the config file.
+
+    Raises:
+        ConfigError: The edited layer would not load.
+    """
+    target = target or paths.user_config_path()
+    with paths.exclusive_lock(target):
+        raw = _read_json(target) if target.exists() else {}
+        if mutate(raw):
+            _validate_layer(raw)
+            paths.write_atomic(target, json.dumps(raw, indent=2) + "\n")
+    return target
+
+
 def add_known_project(repo_root: Path, *, target: Path | None = None) -> bool:
     """Append ``repo_root`` to the user config's ``projects`` list (idempotent).
 
-    Read-modify-write on the raw JSON layer (:func:`_read_json`, the same seam
-    :func:`load_config` reads) rather than round-tripping through a merged
-    ``GroveConfig`` — a full merge would bake every cascade default back into
-    the user file. Targets the *user* config by default: ``projects`` is a
-    user-level concern (part of the ``known_roots()`` union), so a repo becomes
-    visible cross-project without needing its own committed
+    ``projects`` is a user-level concern (part of the ``known_roots()`` union),
+    so a repo becomes visible cross-project without needing its own committed
     ``.grove/config.json``. Returns ``False`` (no write) when already listed.
     """
-    target = target or paths.user_config_path()
-    raw = _read_json(target) if target.exists() else {}
-    existing = raw.get("projects", [])
-    if not isinstance(existing, list):
-        raise ConfigError(f"{target}: 'projects' must be a list")
     resolved = str(repo_root.resolve())
-    already_known = {str(Path(p).expanduser().resolve()) for p in existing if isinstance(p, str)}
-    if resolved in already_known:
-        return False
-    raw["projects"] = [*existing, resolved]
-    try:
-        GroveConfig.model_validate(raw)
-    except ValidationError as exc:
-        raise ConfigError(f"Invalid configuration: {exc}") from exc
-    paths.ensure_dir(target.parent)
-    tmp = target.with_suffix(target.suffix + ".tmp")
-    tmp.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8", newline="\n")
-    os.replace(tmp, target)
-    return True
+    added = False
+
+    def mutate(raw: dict[str, Any]) -> bool:
+        nonlocal added
+        existing = raw.get("projects", [])
+        if not isinstance(existing, list):
+            raise ConfigError("'projects' must be a list")
+        known = {str(Path(p).expanduser().resolve()) for p in existing if isinstance(p, str)}
+        added = resolved not in known
+        if added:
+            raw["projects"] = [*existing, resolved]
+        return added
+
+    _rewrite_user_config(target, mutate)
+    return added
+
+
+def import_agents(binaries: Collection[str], *, target: Path | None = None) -> list[str]:
+    """Make the user's roster the built-in agents that run *binaries*.
+
+    Sets ``builtin_agents: false`` and names each matching built-in, so a
+    picker lists the agent CLIs this machine has and none it lacks. An entry the
+    user already declared is never removed or rewritten.
+
+    Args:
+        binaries: Agent CLI binary names found on this machine.
+        target: The file to edit. ``None`` means the user config.
+
+    Returns:
+        The agent names the roster now declares for *binaries*, in roster order.
+
+    Raises:
+        ConfigError: The user config would not load after the edit.
+    """
+    names = AgentRoster.names_launching(binaries)
+
+    def mutate(raw: dict[str, Any]) -> bool:
+        existing = raw.get("agents", [])
+        if not isinstance(existing, list):
+            raise ConfigError("'agents' must be a list")
+        declared = AgentRoster.names_in([raw])
+        missing = [{"name": name} for name in names if name not in declared]
+        if not missing and raw.get("builtin_agents") is False:
+            return False
+        raw["builtin_agents"] = False
+        raw["agents"] = [*existing, *missing]
+        return True
+
+    _rewrite_user_config(target, mutate)
+    return names
 
 
 def dump_schema_json() -> str:

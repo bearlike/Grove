@@ -31,7 +31,7 @@ from collections.abc import Callable
 
 from grove.core.activity import ActivityService, DashboardDelta, DashboardSnapshot
 from grove.core.admission import Admission, AdmissionLimits, BoundedInbox, InboxClosed
-from grove.core.contracts.activity import DashboardEvent
+from grove.core.contracts.activity import DashboardEvent, DashboardSnapshotView
 from grove.daemon._audience import _PollAudience
 
 # Per-connection queue depth. Generous — one event per workspace per tick is tiny;
@@ -78,6 +78,7 @@ class _SseHub:
         )
         self._drain_task: asyncio.Task[None] | None = None
         self._overflowed = False
+        self._merge: Callable[[DashboardSnapshotView], DashboardSnapshotView] | None = None
 
     # ─── lifecycle ─────────────────────────────────────────────────────────
 
@@ -101,6 +102,37 @@ class _SseHub:
         for queue in list(self._queues):
             self.unregister(queue)
         self._clear_ring()
+
+    # ─── the snapshot every client is handed ───────────────────────────────
+
+    def set_merge(self, merge: Callable[[DashboardSnapshotView], DashboardSnapshotView]) -> None:
+        """Pass every snapshot this hub hands out through ``merge`` first.
+
+        A federation hub joins its nodes' rows here. Set once at wiring, by the
+        daemon that holds both objects: the relay publishes into this hub, so
+        neither can be built from the other.
+
+        Args:
+            merge: Returns the snapshot a client should see for a local one.
+        """
+        self._merge = merge
+
+    def view(self, snapshot: DashboardSnapshot) -> DashboardSnapshotView:
+        """The fleet a client is shown for ``snapshot``.
+
+        The one seam ``GET /activity`` and every ``snapshot`` frame share, so
+        the read and the stream cannot name different fleets.
+        """
+        view = DashboardSnapshotView.from_snapshot(snapshot)
+        return view if self._merge is None else self._merge(view)
+
+    def snapshot_event(self) -> DashboardEvent:
+        """A fresh ``snapshot`` frame, stamped with the service's current cursor."""
+        snapshot, cursor = self._service.snapshot_with_cursor()
+        return self._frame(snapshot, cursor)
+
+    def _frame(self, snapshot: DashboardSnapshot, cursor: int) -> DashboardEvent:
+        return DashboardEvent(kind="snapshot", seq=cursor, snapshot=self.view(snapshot))
 
     # ─── per-connection registration ───────────────────────────────────────
 
@@ -157,8 +189,7 @@ class _SseHub:
                 if self._overflowed:
                     self._overflowed = False
                     self._clear_ring()
-                    snapshot, cursor = self._service.snapshot_with_cursor()
-                    self._publish(DashboardEvent.snapshot_event(snapshot, seq=cursor))
+                    self._publish(self.snapshot_event())
                 else:
                     self._publish(delivery.value)
             finally:
@@ -168,16 +199,20 @@ class _SseHub:
         """Publish a daemon-owned small event on the loop."""
         self._publish(event)
 
-    def resync(self, snapshot: DashboardSnapshot, cursor: int) -> None:
+    def resync(self, snapshot: DashboardSnapshot | None = None, cursor: int = 0) -> None:
         """Hand every client a fresh full snapshot, on the loop.
 
         For a change no row delta can carry — a project list that moved under a
-        fleet whose rows did not. Same repair as an overflow: the ring is
-        cleared so a reconnect is answered with a snapshot, never a replay
-        across the change.
+        fleet whose rows did not, or a node's rows joining or leaving a hub's.
+        Same repair as an overflow: the ring is cleared so a reconnect is
+        answered with a snapshot, never a replay across the change.
+
+        Args:
+            snapshot: The fleet to send, or ``None`` to read the service's now.
+            cursor: The sequence ``snapshot`` was read at; unused without one.
         """
         self._clear_ring()
-        self._publish(DashboardEvent.snapshot_event(snapshot, seq=cursor))
+        self._publish(self.snapshot_event() if snapshot is None else self._frame(snapshot, cursor))
 
     def _clear_ring(self) -> None:
         self._ring.clear()
@@ -207,8 +242,7 @@ class _SseHub:
             if queue.full():
                 while not queue.empty():
                     queue.get_nowait()
-                snapshot, cursor = self._service.snapshot_with_cursor()
-                queue.put_nowait(DashboardEvent.snapshot_event(snapshot, seq=cursor))
+                queue.put_nowait(self.snapshot_event())
             else:
                 _offer(queue, event)
 

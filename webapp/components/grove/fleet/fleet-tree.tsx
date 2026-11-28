@@ -3,23 +3,28 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ExternalLinkIcon, FileTextIcon, GitForkIcon, MoreHorizontalIcon, PencilIcon, PinIcon, PinOffIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  CircleIcon, ChevronDownIcon, ExternalLinkIcon, FileTextIcon, GitForkIcon, MoreHorizontalIcon, PencilIcon, PinIcon, PinOffIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
 import { useSidebarPins, useSetSidebarPin } from "@/lib/grove/hooks/sidebar-pins";
-import { pinsFirst } from "./sidebar-pins";
+import { splitPinned } from "./sidebar-pins";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { ConnectionState } from "@/components/elements/connection-state";
 import { ErrorState } from "@/components/elements/error-state";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
@@ -27,16 +32,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { CardShell } from "@/components/grove/card";
-import { LoopingText, MarqueePauseButton } from "@/components/grove/overflow-text";
-import { AgentMark } from "@/components/grove/agent-mark";
+import { LoopingText } from "@/components/grove/overflow-text";
 import { WorkingMark } from "@/components/grove/working-loader";
 import { KillDialog } from "@/components/grove/workspace/kill-dialog";
-import { useWorkspaceActions } from "@/lib/grove/hooks";
-import { replyCount } from "@/lib/grove/adapters";
+import { useAgents, useWorkspaceActions, useWorkspaceRepo } from "@/lib/grove/hooks";
+import { forkTargets } from "./fork-targets";
+import { lastTranscriptIso, replyCount } from "@/lib/grove/adapters";
+import { useNow } from "@/components/grove/relative-time";
 import { useHasUnread } from "./unread";
 import { FleetFilterMenu } from "./fleet-filter";
-import { ProjectHeading } from "./project-heading";
+import { NodeLabel, ProjectLabel } from "@/components/grove/entity";
 import {
   ProjectContextPicker,
   projectContextLabel,
@@ -45,7 +50,7 @@ import {
   scopeFleetRows,
   type ProjectContextController,
 } from "./project-context";
-import { SessionMetadata, UnreadDot } from "./workspace-metrics";
+import { UnreadDot } from "./workspace-metrics";
 import { SessionOverview } from "./session-overview";
 import { OVERVIEW_COLLISION_PADDING, overviewAlign, type OverviewAlign } from "./overview-placement";
 import {
@@ -59,15 +64,7 @@ import {
   fleetGroups,
   type FleetFilter,
 } from "./filter";
-import {
-  agentGlyph,
-  agentLabel,
-  attentionLabel,
-  PHASE_BLOCKED_ICON,
-  phaseGlyph,
-  phaseLabel,
-  railPillAccent,
-} from "./tokens";
+import { agentLabel, attentionLabel, railDotTone, railTone, type RailDotTone } from "./tokens";
 import type { FleetSearchController } from "./fleet-palette";
 import type { FleetRow } from "./types";
 import type { FleetStream } from "./use-fleet";
@@ -78,11 +75,14 @@ export function FleetTree({
   stream,
   project,
   search,
+  nav,
 }: {
   collapsed: boolean;
   stream: FleetStream;
   project: ProjectContextController;
   search: FleetSearchController;
+  /** The shell's destinations, listed under New workspace as rows of the same column. */
+  nav?: React.ReactNode;
 }): React.ReactNode {
   const pathname = usePathname();
   const pins = useSidebarPins();
@@ -93,8 +93,23 @@ export function FleetTree({
   const projects = stream.snapshot?.projects ?? [];
   const rows = search.scopedRows;
   const workers = search.visibleRows;
-  const groupBy = project.context.kind === "all" ? search.filter.groupBy : "none";
-  const groups = useMemo(() => fleetGroups(workers, groupBy), [workers, groupBy]);
+  // Grouped under its project heading even when one project is in scope, so
+  // the rail reads the same in either context.
+  const groupBy = search.filter.groupBy;
+  // One clock for the whole list; each row only learns whether it has gone quiet.
+  const now = useNow();
+  // Pinned sessions are their own leading group, whatever project they belong to.
+  const { pinned, rest } = useMemo(() => splitPinned(workers, pins.data ?? []), [workers, pins.data]);
+  const groups = useMemo(() => fleetGroups(rest, groupBy), [rest, groupBy]);
+  // shortcut: folded groups live in memory only, persist them if a fold must survive a reload.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const toggleFolded = (key: string): void => {
+    setFolded((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  };
   const currentRow = search.allRows.find((row) => pathname === `/w/${row.workspace.state.id}`);
   const outsideContext = currentRow && project.context.kind !== "all" &&
     !rows.some((row) => row.workspace.state.id === currentRow.workspace.state.id);
@@ -115,7 +130,13 @@ export function FleetTree({
         "relative flex flex-1 flex-col gap-3 transition-[padding] duration-200",
         collapsed
           ? "w-full overflow-hidden px-2 pt-1 [@media(pointer:coarse)]:px-0.5"
-          : "w-full overflow-y-auto p-3",
+          // Every rail line starts at this 1rem inset; rows bleed their own padding past it.
+          // The 6px scrollbar (globals.css) is always reserved and counted in the right inset, so
+          // a long list cannot make the right gutter wider than the left.
+          // Never sideways: rows bleed 0.625rem past the text line, which at a small root is a
+          // fraction wider than the 1rem-6px right inset, and `overflow-y: auto` alone made x scroll.
+          // shortcut: Firefox's thin gutter is ~8px, so its right inset is ~2px wide; revisit if that shows.
+          : "w-full overflow-x-hidden overflow-y-auto p-4 pr-[calc(1rem-6px)] [scrollbar-gutter:stable]",
       )}
     >
       <div hidden={collapsed}>
@@ -126,20 +147,25 @@ export function FleetTree({
           status={stream.error ? "error" : loading ? "loading" : "ready"}
         />
       </div>
-      <div className="flex items-center gap-1.5">
-        <NewWorkspaceButton collapsed={collapsed} href={projectLaunchHref(project.context)} />
-        {collapsed ? null : (
-          <>
-            <FleetFilterMenu
-              variant="sidebar"
-              filter={search.filter}
-              onFilterChange={search.setFilter}
-              facets={search.facets}
-            />
-            <MarqueePauseButton className="size-6 min-h-[24px] min-w-[24px] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11" />
-          </>
-        )}
+      <div className={cn("flex flex-col gap-0.5", !collapsed && "-mx-2.5")}>
+        <div className="flex items-center gap-1.5">
+          <NewWorkspaceButton collapsed={collapsed} href={projectLaunchHref(project.context)} />
+          {collapsed ? null : (
+            <>
+              <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+              <FleetFilterMenu
+                variant="sidebar"
+                filter={search.filter}
+                onFilterChange={search.setFilter}
+                facets={search.facets}
+              />
+            </>
+          )}
+        </div>
+        {nav}
       </div>
+      {/* The destinations end here; the sessions (pinned first) start below. */}
+      {collapsed ? null : <Separator data-testid="rail-nav-divider" />}
 
       {/* Keep the list intrinsic-height so its overflow cannot bypass the scroller's bottom padding. */}
       <div
@@ -185,7 +211,7 @@ export function FleetTree({
 
         {!loading && workers.length === 0 ? (
           <div
-            className="flex flex-col items-start gap-2 px-2.5 py-4"
+            className="flex flex-col items-start gap-2 py-4"
             data-testid="fleet-empty-rail"
           >
             <p className="text-sm text-content-tertiary">
@@ -212,35 +238,58 @@ export function FleetTree({
           </div>
         ) : null}
 
-        {groups.map((group, index) => (
-          <section key={group.key} aria-label={group.repoName ? `${group.repoName} workspaces` : "Recent workspaces"} className="flex flex-col gap-3" data-testid="fleet-rail-group">
-            {/* A heading needs more room ABOVE it than below, or it reads as
-                belonging to the group it follows. This stack had the opposite:
-                measured at the 80% density root, a separator with `my-1.5`
-                between two `gap-3` section gaps put 34.6px above the label and
-                14.4px below it, so every project name floated between groups
-                rather than titling the one under it. The rule is also
-                redundant now that `--border` is visible — a line plus 20px of
-                padding is two separators doing one job. */}
-            {group.repoName ? (
-              <div className={cn("px-2.5 pb-1.5", index > 0 ? "pt-2" : "pt-0.5")}>
-                <ProjectHeading name={group.repoName} count={group.rows.length} />
+        {[
+          ...(pinned.length > 0 ? [{ key: PINNED_GROUP, repoName: null, node: null, rows: pinned }] : []),
+          ...groups,
+        ].map((group) => {
+          const isPinned = group.key === PINNED_GROUP;
+          const open = !folded.has(group.key);
+          return (
+            <section
+              key={group.key}
+              aria-label={isPinned ? "Pinned workspaces" : group.repoName ? `${group.repoName} workspaces` : "Recent workspaces"}
+              className="-mx-2.5 flex flex-col gap-0.5 [section+&]:mt-1"
+              data-testid={isPinned ? "fleet-rail-pinned" : "fleet-rail-group"}
+            >
+              {isPinned ? (
+                <RailGroupHeading open={open} onToggle={() => toggleFolded(group.key)}>
+                  <span className="flex min-w-0 items-center gap-1">
+                    <PinIcon aria-hidden className="size-[1em] shrink-0" />
+                    Pinned
+                  </span>
+                </RailGroupHeading>
+              ) : group.repoName ? (
+                <RailGroupHeading
+                  open={open}
+                  onToggle={() => toggleFolded(group.key)}
+                  launch={{ href: workspaceLaunchHref(projects, group.rows[0].workspace.state.id) ?? "/", label: `New workspace in ${group.repoName}` }}
+                >
+                  <ProjectLabel name={group.repoName} />
+                  {group.node ? <NodeLabel name={group.node} className="shrink-0" /> : null}
+                </RailGroupHeading>
+              ) : null}
+              {/* Folded rows stay mounted so the group can animate both ways. */}
+              <div className="fold" data-open={open} inert={!open}>
+              {/* Headed groups indent their rows from the rail's start line. The indent alone
+                  carries the grouping: a hairline down that line read as clutter beside the row marks. */}
+              <div className={cn("flex flex-col gap-0.5", (isPinned || group.repoName) && "ml-2.5 pl-1")}>
+              {group.rows.map((row) => (
+                <WorkspaceRow
+                  key={row.workspace.state.id}
+                  row={row}
+                  active={pathname === `/w/${row.workspace.state.id}`}
+                  launchHref={workspaceLaunchHref(projects, row.workspace.state.id) ?? "/"}
+                  pinned={isPinned}
+                  dormant={now !== null && now - Date.parse(lastTranscriptIso(row.workspace) ?? row.workspace.state.created_at) > DORMANT_AFTER_MS}
+                  pinDisabled={pins.data === undefined || setPin.isPending}
+                  onPinChange={onPinChange}
+                />
+              ))}
               </div>
-            ) : null}
-            {pinsFirst(group.rows, pins.data ?? []).map((row) => (
-              <WorkspaceRow
-                key={row.workspace.state.id}
-                row={row}
-                active={pathname === `/w/${row.workspace.state.id}`}
-                launchHref={workspaceLaunchHref(projects, row.workspace.state.id) ?? "/"}
-                grouped={search.filter.groupBy === "project"}
-                pinned={pins.data?.includes(row.workspace.state.id) ?? false}
-                pinDisabled={pins.data === undefined || setPin.isPending}
-                onPinChange={onPinChange}
-              />
-            ))}
-          </section>
-        ))}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </div>
   );
@@ -257,13 +306,14 @@ function NewWorkspaceButton({
   const button = (
     <Button
       asChild
-      variant="outline"
+      variant="ghost"
       size="sm"
+      // The shell's nav rows' geometry, so New workspace heads their column.
       className={cn(
-        "bg-transparent dark:bg-transparent border-edge-control h-6 min-h-[24px] justify-start overflow-hidden font-medium transition-all duration-200 [@media(pointer:coarse)]:min-h-11",
+        "min-h-[28px] min-w-[28px] justify-start overflow-hidden font-normal transition-all duration-200 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]",
         collapsed
-          ? "w-6 min-w-[24px] justify-center gap-0 p-1 has-[>svg]:px-1 [@media(pointer:coarse)]:min-w-11"
-          : "min-w-0 flex-1 gap-2 px-2.5 has-[>svg]:px-2.5",
+          ? "h-8 w-8 gap-0 px-2 has-[>svg]:px-2"
+          : "h-8 min-w-0 flex-1 gap-2 px-2.5 has-[>svg]:px-2.5",
       )}
     >
       <Link href={href} aria-label="New workspace" data-testid="fleet-create-rail">
@@ -289,29 +339,72 @@ function NewWorkspaceButton({
 }
 
 /**
- * The rail's pill geometry: the fleet badge density with room for the blocked
- * flag, which sits just outside its glyph's box and the badge would clip.
+ * The trailing column every rail line shares: a group's "+" sits over its
+ * rows' marks and options buttons, so the right edge reads as one column.
  */
-const RAIL_PILL = "h-5 gap-1 overflow-visible px-1.5 py-0 [&>svg]:size-3";
+// right-0.5 puts the 16px glyph in a 28px target on the rail's 1rem right inset, mirroring the start line.
+const TRAILING = "absolute inset-y-0 right-0.5 my-auto";
+const TRAILING_TARGET = "min-h-[28px] min-w-[28px] text-content-tertiary hover:text-content-primary [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
 
-const ROW_RESTING = "border-surface-edge hover:border-edge-control";
-const ROW_SELECTED = "border-edge-control";
 // Fills live on `.rail-row` in globals.css as one interaction ladder (rest →
-// hover → selected), never keyed on what a row reports; the border steps with
-// it. The link stays transparent so it cannot paint over the card's fill.
+// hover → selected), never keyed on what a row reports. The link stays
+// transparent so it cannot paint over the row's fill.
 const ROW_STATES = cn(
   "bg-transparent",
   "active:bg-accent dark:active:bg-accent",
   "focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
 );
 
-/** One workspace navigation card. */
+/** A session with no transcript movement for this long recedes, once it is read and asks for nothing. */
+const DORMANT_AFTER_MS = 60 * 60 * 1000;
+
+/** A key no repository root can equal, so the pinned group folds on its own. */
+const PINNED_GROUP = "\u0000pinned";
+
+/** A group's title: the name folds the group, and a project's "+" starts a workspace in it. */
+function RailGroupHeading({
+  children,
+  open,
+  onToggle,
+  launch,
+}: {
+  children: React.ReactNode;
+  open: boolean;
+  onToggle(): void;
+  launch?: { href: string; label: string };
+}): React.ReactNode {
+  return (
+    <div className="relative flex min-h-8 min-w-0 items-center pr-10 pl-2.5 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-14" data-testid="fleet-project-heading">
+      <h2 className="flex min-w-0">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="flex min-w-0 items-center gap-1 text-sm font-medium text-content-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          data-testid="fleet-group-toggle"
+        >
+          {children}
+          <ChevronDownIcon aria-hidden className={cn("size-3.5 shrink-0 transition-transform", !open && "-rotate-90")} />
+        </button>
+      </h2>
+      {launch ? (
+        <TooltipIconButton asChild tooltip={launch.label} className={cn(TRAILING, TRAILING_TARGET)}>
+          <Link href={launch.href} data-testid="fleet-group-create">
+            <PlusIcon />
+          </Link>
+        </TooltipIconButton>
+      ) : null}
+    </div>
+  );
+}
+
+/** One workspace navigation row: the title, and one trailing mark for what it reports. */
 const WorkspaceRow = memo(function WorkspaceRow({
   row,
   active,
   launchHref,
-  grouped,
   pinned,
+  dormant,
   pinDisabled,
   onPinChange,
 }: {
@@ -319,8 +412,9 @@ const WorkspaceRow = memo(function WorkspaceRow({
   active: boolean;
   /** A new workspace in this row's project — where deleting the open one lands. */
   launchHref: string;
-  grouped: boolean;
   pinned: boolean;
+  /** No transcript movement for over an hour. */
+  dormant: boolean;
   pinDisabled: boolean;
   onPinChange(id: string, pinned: boolean): void;
 }): React.ReactNode {
@@ -341,18 +435,27 @@ const WorkspaceRow = memo(function WorkspaceRow({
     setAlign(overviewAlign(card.top + card.height / 2, window.innerHeight));
   };
   const { kill, fork } = useWorkspaceActions(state.id);
+  // Asked only while the menu is open, so a rail of rows costs no request.
+  const repo = useWorkspaceRepo(state);
+  const agents = useAgents(menuOpen ? repo : null);
+  const targets = forkTargets(agents.data, state.agent_name);
+  /** Fork onto `agentName`, or onto this workspace's own agent when none is named. */
+  const forkOnto = (agentName?: string): void =>
+    fork.mutate(agentName === undefined ? undefined : { agentName }, {
+      onSuccess: (created) => router.push(`/w/${created.id}`),
+    });
   const agentState = agentStateOf(row.workspace);
-  const AttentionIcon = agentGlyph(agentState);
-  const PhaseIcon = phase ? phaseGlyph(phase.phase) : null;
-  const attentionMarkLabel = row.workspace.needs_attention ? attentionLabel(agentState) : undefined;
-  const phaseMarkLabel = phase
-    ? phase.blocked
-      ? `${phaseLabel(phase.phase)} — blocked: ${phase.note?.trim() || "No reason reported"}`
-      : `${phaseLabel(phase.phase)} — step ${phase.index + 1} of ${phase.total}`
-    : undefined;
-  const phaseText = phase ? phaseLabel(phase.phase) : undefined;
-  const attentionText = row.workspace.needs_attention ? agentLabel(agentState) : undefined;
+  const working = agentState === "working";
   const unread = useHasUnread(state.id, replyCount(row.workspace)) && !active;
+  // Only a session stuck on a permission prompt keeps its mark after being
+  // read. "Waiting for you" is nearly always a finished turn, so like an error
+  // it is news once and clears with the unread responses.
+  const blocking = agentState === "blocked";
+  // One mark per row: the loader while working, else a dot in the claim's hue,
+  // the same hue the overview paints that claim in.
+  const dotTone: RailDotTone | null = !blocking && !unread ? null : railTone(agentState, phase);
+  // Read, idle for over an hour and not open: the title steps back a tier.
+  const quiet = dormant && !active && !working && dotTone === null;
 
   const openEditor = (field: WorkspaceEditField): void => {
     setEditField(field);
@@ -367,15 +470,14 @@ const WorkspaceRow = memo(function WorkspaceRow({
   return (
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        <CardShell
-          className={cn(
-            "rail-row group relative min-w-0 border has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
-            active ? ROW_SELECTED : ROW_RESTING,
-          )}
+        <div
+          className="rail-row group relative min-w-0 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
           data-testid="fleet-row"
+          data-marquee-host
           data-workspace-id={state.id}
           data-selected={active ? "true" : "false"}
           data-pinned={pinned ? "true" : "false"}
+          data-quiet={quiet ? "true" : "false"}
           onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -389,80 +491,33 @@ const WorkspaceRow = memo(function WorkspaceRow({
                 onFocus={placeOverview}
                 href={`/w/${state.id}`}
                 aria-current={active ? "page" : undefined}
-                aria-label={`${state.title}.${pinned ? " Pinned session." : ""}${unread ? " New responses." : ""} ${row.repoName}. ${state.agent_name}.`}
-                className={cn("flex min-w-0 items-start gap-3 p-3 focus-visible:outline-none", ROW_STATES)}
+                aria-label={`${state.title}.${pinned ? " Pinned session." : ""}${unread ? " New responses." : ""} ${attentionLabel(agentState) ?? agentLabel(agentState)}. ${row.repoName}. ${state.agent_name}.`}
+                className={cn(
+                  // The options button only takes its room while it shows.
+                  "flex min-h-8 min-w-0 items-center gap-2 py-1 pr-2.5 pl-2.5 focus-visible:outline-none group-focus-within:pr-10 group-hover:pr-10 group-has-[button[data-state=open]]:pr-10 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-14",
+                  ROW_STATES,
+                )}
               >
-                {/* The agent's mark on its own sunken tile, spanning the title
-                    and context lines: identity is read before the name, and a
-                    tile is what lets a row be found by its leading column
-                    alone. The tile is neutral on purpose — the agent brand is
-                    the only identity the wire carries, and a hue picked per
-                    row would be a colour meaning nothing (design system §4.1). */}
-                <span aria-hidden className="rail-agent-tile flex size-10 shrink-0 items-center justify-center" data-testid="rail-agent-tile">
-                  <AgentMark agentName={state.agent_name} className="size-5" />
+                {/* Every row leads with one mark, so titles indent under their
+                    group heading: the loader while working, a filled dot for
+                    what the session reports, a bare ring when it reports nothing. */}
+                <span
+                  aria-hidden
+                  className="flex size-4 shrink-0 items-center justify-center"
+                  data-testid="fleet-row-mark"
+                  data-mark={working ? "working" : (dotTone ?? "none")}
+                >
+                  {working ? (
+                    <WorkingMark />
+                  ) : dotTone ? (
+                    <UnreadDot className={railDotTone(dotTone)} />
+                  ) : (
+                    <CircleIcon className="size-2.5 text-content-tertiary opacity-60" />
+                  )}
                 </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm text-content-secondary">
-                  {/* `pr-9` reserves the options button's corner: 28px at
-                      `right-1.5` is the card's last 34px, and the link's own
-                      `p-3` already covers ~10 of those. Measured, not computed
-                      from the class names. */}
-                  {/* The title line holds the name and nothing else, so the
-                      whole width left of the options corner is the name's —
-                      a long title loops through it rather than truncating. */}
-                  <header className="flex min-h-[28px] min-w-0 items-center gap-2 pr-9 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-11">
-                    <LoopingText className="min-w-0 flex-1 text-base font-medium text-content-primary">
-                      {state.title}
-                    </LoopingText>
-                    {pinned ? <PinIcon aria-hidden className="size-3.5 shrink-0" /> : null}
-                    {!grouped ? <span className="sr-only">Project: {row.repoName}</span> : null}
-                  </header>
-                  <SessionMetadata
-                    workspace={row.workspace}
-                    context={
-                      <div className="flex min-w-0 items-center gap-2" data-testid="rail-context">
-                        {attentionMarkLabel && attentionText ? (
-                          <Badge
-                            variant="outline"
-                            className={cn(RAIL_PILL, railPillAccent("attention"))}
-                            data-testid="fleet-row-attention-mark"
-                            aria-label={attentionMarkLabel}
-                          >
-                            <AttentionIcon aria-hidden className="shrink-0" />
-                            <span>{attentionText}</span>
-                          </Badge>
-                        ) : null}
-                        {PhaseIcon && phaseMarkLabel && phaseText ? (
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              RAIL_PILL,
-                              railPillAccent(
-                                phase?.blocked ? "blocked" : phase?.phase === "handoff" ? "done" : "progress",
-                              ),
-                            )}
-                            data-testid="fleet-row-phase-mark"
-                            aria-label={phaseMarkLabel}
-                          >
-                            <span aria-hidden className="relative inline-flex size-3 shrink-0 items-center justify-center">
-                              <PhaseIcon className="size-3" />
-                              {phase?.blocked ? (
-                                <PHASE_BLOCKED_ICON className="absolute -right-1 -bottom-1 size-2 text-warning" />
-                              ) : null}
-                            </span>
-                            <span>{phaseText}</span>
-                          </Badge>
-                        ) : null}
-                        {/* LAST in the context row: the claims say what the
-                            workspace IS, the mark says something is happening
-                            RIGHT NOW, so it follows them. Rendered only while
-                            working — an absent claim takes no space (§7). */}
-                        {agentState === "working" ? (
-                          <WorkingMark className="shrink-0" />
-                        ) : null}
-                      </div>
-                    }
-                  />
-                </div>
+                <LoopingText className="min-w-0 flex-1 text-sm text-content-primary">
+                  {state.title}
+                </LoopingText>
               </Link>
             </TooltipTrigger>
             <TooltipContent
@@ -472,49 +527,25 @@ const WorkspaceRow = memo(function WorkspaceRow({
               collisionPadding={OVERVIEW_COLLISION_PADDING}
               className="session-overview-tooltip"
             >
-              <SessionOverview workspace={row.workspace} unread={unread} />
+              <SessionOverview workspace={row.workspace} project={row.repoName} unread={unread} />
             </TooltipContent>
           </Tooltip>
-          {/* The left edge carries at most one claim, and selection wins:
-              where you ARE outranks what a row reports. A handed-off row takes
-              the success edge so finished work reads down the column without
-              opening a tooltip; every other state keeps its word in the pills. */}
-          {active ? (
-            <span
-              aria-hidden
-              data-testid="fleet-row-marker"
-              className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-primary"
-            />
-          ) : phase?.phase === "handoff" && !phase.blocked ? (
-            <span
-              aria-hidden
-              data-testid="fleet-row-done-edge"
-              className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-success"
-            />
-          ) : null}
-          {/* The unread cue: new model responses since this browser last had
-              the workspace open (#919). A mark in the corner, never a rank —
-              `sortedFleetRows` reads nothing from the unread store. */}
-          {unread ? (
-            <span aria-hidden className="pointer-events-none absolute top-1.5 left-1.5 flex" data-testid="fleet-row-unread">
-              <UnreadDot />
-            </span>
-          ) : null}
-          {/* Visible at rest, in the quiet tier: an empty title corner that
-              only fills on hover read as a card missing a piece, and touch
-              already had to show it. */}
           <DropdownMenuTrigger asChild>
             <TooltipIconButton
               tooltip="Workspace options"
               aria-label="Workspace options"
-              className="absolute top-2.5 right-1.5 min-h-[28px] min-w-[28px] text-content-tertiary hover:text-content-primary [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+              className={cn(
+                TRAILING,
+                TRAILING_TARGET,
+                "[@media(pointer:fine)]:opacity-0 [@media(pointer:fine)]:group-hover:opacity-100 [@media(pointer:fine)]:group-focus-within:opacity-100 [@media(pointer:fine)]:data-[state=open]:opacity-100",
+              )}
               onClick={stopMenuButtonNavigation}
               onPointerDown={stopMenuButtonNavigation}
             >
               <MoreHorizontalIcon />
             </TooltipIconButton>
           </DropdownMenuTrigger>
-        </CardShell>
+        </div>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
             <a href={`/w/${state.id}`} target="_blank" rel="noopener noreferrer">
@@ -535,16 +566,38 @@ const WorkspaceRow = memo(function WorkspaceRow({
             <FileTextIcon aria-hidden />
             Edit description…
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={fork.isPending}
-            onSelect={() =>
-              fork.mutate(undefined, { onSuccess: (created) => router.push(`/w/${created.id}`) })
-            }
-            data-testid="fleet-row-fork"
-          >
-            <GitForkIcon aria-hidden />
-            Fork conversation
-          </DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger data-testid="fleet-row-fork">
+              <GitForkIcon aria-hidden />
+              Fork conversation
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuLabel>Same agent</DropdownMenuLabel>
+              <DropdownMenuItem
+                disabled={fork.isPending}
+                onSelect={() => forkOnto()}
+                data-testid="fleet-row-fork-same"
+              >
+                {state.agent_name}
+              </DropdownMenuItem>
+              {targets.length > 0 ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Another agent</DropdownMenuLabel>
+                  {targets.map((agent) => (
+                    <DropdownMenuItem
+                      key={agent.name}
+                      disabled={fork.isPending}
+                      onSelect={() => forkOnto(agent.name)}
+                      data-testid={`fleet-row-fork-to-${agent.name}`}
+                    >
+                      {agent.name}
+                    </DropdownMenuItem>
+                  ))}
+                </>
+              ) : null}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
@@ -589,15 +642,16 @@ const WorkspaceRow = memo(function WorkspaceRow({
   previous.row.workspace === next.row.workspace &&
   previous.row.repoName === next.row.repoName &&
   previous.row.repoRoot === next.row.repoRoot &&
+  previous.row.node === next.row.node &&
   previous.active === next.active &&
   previous.launchHref === next.launchHref &&
-  previous.grouped === next.grouped &&
   previous.pinned === next.pinned &&
+  previous.dormant === next.dormant &&
   previous.pinDisabled === next.pinDisabled &&
   previous.onPinChange === next.onPinChange,
 );
 
-/** Loading rows follow the same card anatomy without shadcn's randomized sidebar skeleton. */
+/** Loading rows are title bars at the row's own height, without shadcn's randomized sidebar skeleton. */
 function FleetSkeleton(): React.ReactNode {
   return (
     <div
@@ -605,17 +659,10 @@ function FleetSkeleton(): React.ReactNode {
       role="status"
       aria-label="Loading workspaces"
     >
-      {Array.from({ length: 5 }, (_, index) => (
-        <CardShell key={index} className="min-w-0">
-          <div className="flex min-w-0 items-start gap-3 p-3">
-            <Skeleton className="size-10 shrink-0" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <Skeleton className="h-5 w-2/3" />
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-4 w-full" />
-            </div>
-          </div>
-        </CardShell>
+      {["w-2/3", "w-1/2", "w-3/4", "w-2/5", "w-3/5"].map((width) => (
+        <div key={width} className="flex min-h-8 items-center">
+          <Skeleton className={cn("h-4", width)} />
+        </div>
       ))}
     </div>
   );

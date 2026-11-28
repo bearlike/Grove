@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { FIXTURE_ACTIVITY } from "./_fixtures";
 import { dp } from "./density";
 import type { DashboardSnapshotView } from "@/lib/grove/api";
+import { agentSummary } from "@/tests/fixtures/agents";
 
 /**
  * The session row is measured in a browser because its two essential promises
@@ -637,7 +638,6 @@ test.describe("the row keeps its states, menu and destination", () => {
 
     const link = row.locator("a").first();
     await expect(link).toHaveAttribute("aria-current", "page");
-    await expect(row.getByTestId("fleet-row-marker")).toBeAttached();
 
     // Selection belongs to the CardShell wrapper: its border participates in
     // the row boundary while the link stays a content and navigation region.
@@ -789,10 +789,50 @@ test.describe("the row keeps its states, menu and destination", () => {
     await expect(row).toBeVisible();
 
     await row.click({ button: "right" });
-    await page.getByTestId("fleet-row-fork").click();
+    await page.getByTestId("fleet-row-fork").hover();
+    await page.getByTestId("fleet-row-fork-same").click();
 
     await expect.poll(() => forked.length).toBe(1);
     expect(forked[0]).toContain(ROWS[0].id);
+    await expect(page).toHaveURL(new RegExp(`/w/${ROWS[1].id}$`));
+  });
+
+  test("forks a conversation onto another agent the daemon says can take it", async ({ page }) => {
+    await useFleet(page, ROWS);
+    const sent: unknown[] = [];
+    const created = snapshotFor([ROWS[1]]).projects[0]!.workspaces[0]!.state;
+    await page.route(
+      (url) => url.pathname.endsWith("/agents"),
+      (route) =>
+        route.fulfill({
+          json: [
+            agentSummary("claude", "claude_code"),
+            agentSummary("codex", "codex"),
+            agentSummary("opencode", "opencode", { seedable: true }),
+          ],
+        }),
+    );
+    await page.route(
+      (url) => url.pathname.endsWith("/fork"),
+      async (route) => {
+        sent.push(route.request().postDataJSON());
+        await route.fulfill({ json: created });
+      },
+    );
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const row = page.locator(`[data-workspace-id="${ROWS[0].id}"]`);
+    await expect(row).toBeVisible();
+
+    await row.click({ button: "right" });
+    await page.getByTestId("fleet-row-fork").hover();
+    await expect(page.getByTestId("fleet-row-fork-same")).toBeVisible();
+    // Only the seedable agent is offered; the other kinds cannot take a moved conversation.
+    await expect(page.locator('[data-testid^="fleet-row-fork-to-"]')).toHaveText(["opencode"]);
+    await page.getByTestId("fleet-row-fork-to-opencode").click();
+
+    await expect.poll(() => sent).toEqual([{ agent_name: "opencode" }]);
     await expect(page).toHaveURL(new RegExp(`/w/${ROWS[1].id}$`));
   });
 
@@ -807,19 +847,16 @@ test.describe("the row keeps its states, menu and destination", () => {
     await page.getByTestId("shell-sidebar-toggle").click();
     await page.waitForTimeout(300);
 
-    // The icon rail is a distinct compact state, not an expanded rail with an
-    // invisible list. Its exact expanded width stays owned by RAIL_WIDTH; the
-    // shared 23.8rem rail is 7.93× the 3rem icon rail at either root density.
+    // Collapsed, the rail slides fully away; the fixed toggle stays in the header band.
     const collapsedWidth = (await aside.boundingBox())!.width;
-    expect(collapsedWidth).toBeLessThan(expandedWidth);
-    expect(expandedWidth / collapsedWidth).toBeGreaterThan(7.5);
+    expect(expandedWidth).toBeGreaterThan(200);
+    expect(collapsedWidth).toBe(0);
     const hidden = await page.evaluate(() => {
       const list = document.querySelector<HTMLElement>('aside [data-testid="fleet-row"]');
       const group = list?.closest<HTMLElement>("[inert]");
-      return { inert: group !== null, opacity: group ? getComputedStyle(group).opacity : null };
+      return { inert: group !== null };
     });
     expect(hidden.inert).toBe(true);
-    expect(hidden.opacity).toBe("0");
 
     await page.getByTestId("shell-sidebar-toggle").click();
     await page.waitForTimeout(300);

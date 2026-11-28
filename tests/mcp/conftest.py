@@ -210,11 +210,25 @@ class FakeGroveClient(GroveClient):
         *,
         title: str | None = None,
         description: str | None = None,
+        worktree: str | None = None,
+        base: str | None = None,
+        session: str | None = None,
     ) -> WorkspaceStateView:
         # Records what crossed rather than what the tool was called with, so a
-        # tool that stopped forwarding a field would be visible here.
+        # tool that stopped forwarding a field would be visible here. The
+        # corrections are recorded only when named, so the rename cases above
+        # them keep their exact shape.
+        corrections = {"worktree": worktree, "base": base, "session": session}
         self.calls.append(
-            ("update_workspace", {"ws_id": ws_id, "title": title, "description": description})
+            (
+                "update_workspace",
+                {
+                    "ws_id": ws_id,
+                    "title": title,
+                    "description": description,
+                    **{k: v for k, v in corrections.items() if v is not None},
+                },
+            )
         )
         return make_state(ws_id, title=title or "ws")
 

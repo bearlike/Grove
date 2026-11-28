@@ -22,7 +22,9 @@
 #   ./reinstall.sh --no-verify     skip the verification pass
 #   ./reinstall.sh -h | --help
 #
-# Service names, ports and the daemon URL are read from this host, never assumed.
+# Services are found under systemd on Linux and launchd on macOS, the two that
+# `grove setup` installs. Ports and the daemon URL are read from this host,
+# never assumed.
 
 set -euo pipefail
 
@@ -70,25 +72,62 @@ REPO_ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null)" \
 cd "$REPO_ROOT"
 command -v uv >/dev/null 2>&1 || die "uv is not on PATH (https://docs.astral.sh/uv/)"
 
-HAVE_SYSTEMD=0
-systemctl --user show-environment >/dev/null 2>&1 && HAVE_SYSTEMD=1
+# A unit is `grove-<name>.service` under systemd and the LaunchAgent
+# `com.grove.<name>` under launchd. Everything below goes through these few
+# functions, so neither manager is named anywhere else.
+SERVICE_MANAGER=none
+if [ "$(uname -s)" = Darwin ]; then
+  SERVICE_MANAGER=launchd
+elif systemctl --user show-environment >/dev/null 2>&1; then
+  SERVICE_MANAGER=systemd
+fi
+LAUNCHD_DOMAIN="gui/$(id -u)"
+LAUNCHD_DIR="$HOME/Library/LaunchAgents"
 
 unit_named() {  # $1 = daemon|webapp|mcp → the installed grove unit, or nothing
-  [ "$HAVE_SYSTEMD" = 1 ] || return 0
-  # list-unit-files exits non-zero when nothing matches, which is an answer here.
-  systemctl --user list-unit-files "grove-$1.service" --no-legend 2>/dev/null \
-    | awk 'NR==1 {print $1}' || true
+  case "$SERVICE_MANAGER" in
+    # list-unit-files exits non-zero when nothing matches, which is an answer here.
+    systemd) systemctl --user list-unit-files "grove-$1.service" --no-legend 2>/dev/null \
+               | awk 'NR==1 {print $1}' || true ;;
+    launchd) if [ -f "$LAUNCHD_DIR/com.grove.$1.plist" ]; then echo "com.grove.$1"; fi ;;
+  esac
 }
 DAEMON_UNIT="$(unit_named daemon)"
 WEBAPP_UNIT="$(unit_named webapp)"
 MCP_UNIT="$(unit_named mcp)"   # only a networked grove-mcp has one; stdio needs none
 
+unit_command() {  # $1 = unit → the command line it runs, on one line
+  case "$SERVICE_MANAGER" in
+    systemd) systemctl --user cat "$1" 2>/dev/null | sed -n 's/^ExecStart=//p' ;;
+    launchd) /usr/libexec/PlistBuddy -c 'Print :ProgramArguments' "$LAUNCHD_DIR/$1.plist" 2>/dev/null \
+               | sed '1d;$d' | tr -s '[:space:]' ' ' ;;
+  esac
+}
+
+unit_logs() {  # $1 = unit → the command that shows its log
+  case "$SERVICE_MANAGER" in
+    systemd) echo "journalctl --user -u $1" ;;
+    launchd) echo "tail $(/usr/libexec/PlistBuddy -c 'Print :StandardErrorPath' "$LAUNCHD_DIR/$1.plist" 2>/dev/null || true)" ;;
+  esac
+}
+
+UNRESTARTED=""   # surfaces this run could not restart, named again at the end
+
 restart() {  # $1 = unit (may be empty), $2 = label
   if [ -z "$1" ]; then
-    warn "no $2 service installed; restart it however it runs on this host"
+    # Never a quiet line: the new code is on disk, and a surface started by hand
+    # keeps serving the old build (a dashboard, from a bundle this run replaced).
+    warn "no $2 service found, so the $2 was NOT restarted; restart it yourself, or let 'grove service install' manage it"
+    UNRESTARTED="$UNRESTARTED $2"
     return 0
   fi
-  systemctl --user restart "$1"
+  case "$SERVICE_MANAGER" in
+    systemd) systemctl --user restart "$1" ;;
+    # -k stops the running instance before starting the new one. An agent that
+    # is installed but not loaded has nothing to kick, so load it instead.
+    launchd) launchctl kickstart -k "$LAUNCHD_DOMAIN/$1" 2>/dev/null \
+               || launchctl bootstrap "$LAUNCHD_DOMAIN" "$LAUNCHD_DIR/$1.plist" ;;
+  esac
   ok "$2 restarted ($1)"
 }
 
@@ -151,18 +190,18 @@ wait_for_http() {  # $1 = url, $2 = seconds, $3 = optional expected status
   echo "$code"
 }
 
-unit_port() {  # $1 = unit → the --port its ExecStart names, if any
-  systemctl --user cat "$1" 2>/dev/null | sed -n 's/.*--port[= ]\([0-9]\{1,\}\).*/\1/p' | head -1
+unit_port() {  # $1 = unit → the --port its command names, if any
+  unit_command "$1" | sed -n 's/.*--port[= ]\([0-9]\{1,\}\).*/\1/p' | head -1
 }
 
 unit_serves_grove_web() {
-  systemctl --user cat "$WEBAPP_UNIT" 2>/dev/null | grep -q '^ExecStart=.* web --host'
+  unit_command "$WEBAPP_UNIT" | grep -q ' web --host'
 }
 
 # A unit written for the old `npm run start` layout serves webapp/.next on the
 # host's Node. Move it to `grove web`, keeping its host and port, and put the old
 # unit back untouched if the new one does not answer: the dashboard is never left
-# down by a migration.
+# down by a migration. systemd only: no launchd agent ever shipped in that layout.
 migrate_webapp_unit() {
   local file backup port host code
   file="$(systemctl --user show "$WEBAPP_UNIT" -p FragmentPath --value)"
@@ -197,7 +236,7 @@ if [ "$DO_WEBAPP" = 1 ]; then
   "$GROVE_SHIM" web --check >/dev/null || die "the new bundle does not resolve; see 'grove web --check'"
   ok "bundle ready in src/grove/_webapp"
 
-  if [ -n "$WEBAPP_UNIT" ] && ! unit_serves_grove_web; then
+  if [ "$SERVICE_MANAGER" = systemd ] && [ -n "$WEBAPP_UNIT" ] && ! unit_serves_grove_web; then
     migrate_webapp_unit
   else
     restart "$WEBAPP_UNIT" "dashboard"
@@ -230,7 +269,7 @@ if [ "$DO_VERIFY" = 1 ]; then
     if [ "$code" = 200 ]; then
       ok "daemon healthy at $daemon"
     else
-      die "daemon /healthz did not answer 200 within 180s (last HTTP $code at $daemon); see 'journalctl --user -u $DAEMON_UNIT'"
+      die "daemon /healthz did not answer 200 within 180s (last HTTP $code at $daemon); see '$(unit_logs "$DAEMON_UNIT")'"
     fi
   fi
 
@@ -240,7 +279,7 @@ if [ "$DO_VERIFY" = 1 ]; then
     code="$(wait_for_http "$web/login" 20)"
     case "$code" in
       200|302|307) ok "dashboard serving at $web" ;;
-      *)           warn "dashboard answered ${code} at $web; see 'journalctl --user -u $WEBAPP_UNIT'" ;;
+      *)           warn "dashboard answered ${code} at $web; see '$(unit_logs "$WEBAPP_UNIT")'" ;;
     esac
   fi
 
@@ -249,10 +288,15 @@ if [ "$DO_VERIFY" = 1 ]; then
     port="$(unit_port "$MCP_UNIT" || true)"
     code=000
     if [ -n "$port" ]; then code="$(wait_for_http "http://127.0.0.1:$port/mcp" 10)"; fi
-    if [ "$code" != 000 ]; then ok "mcp listening on :$port"; else warn "mcp is not answering; see 'systemctl --user status $MCP_UNIT'"; fi
+    if [ "$code" != 000 ]; then ok "mcp listening on :$port"; else warn "mcp is not answering; see '$(unit_logs "$MCP_UNIT")'"; fi
   fi
 fi
 
 trap - ERR
+if [ -n "$UNRESTARTED" ]; then
+  printf '\n%s%s! installed, but still running the previous build:%s%s%s\n  restart each by hand, then relaunch any open %sgrove%s TUI.\n' \
+    "$BOLD" "$YELLOW" "$OFF" "$BOLD" "$UNRESTARTED$OFF" "$BOLD" "$OFF"
+  exit 0
+fi
 printf '\n%s%s✓ done%s  relaunch any open %sgrove%s TUI to pick up the new code.\n' \
   "$BOLD" "$GREEN" "$OFF" "$BOLD" "$OFF"

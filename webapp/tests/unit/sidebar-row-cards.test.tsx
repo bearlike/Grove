@@ -2,178 +2,147 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const tree = readFileSync("components/grove/fleet/fleet-tree.tsx", "utf8");
+const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
+const heading = tree.slice(tree.indexOf("function RailGroupHeading("), tree.indexOf("const WorkspaceRow"));
+const list = tree.slice(tree.indexOf("function FleetTree("), tree.indexOf("function NewWorkspaceButton("));
 
 /**
  * The rail row has client-only navigation and menu state, so this focused suite
  * pins its static structural contracts without pretending SSR can exercise them.
  */
-describe("compact sidebar workspace cards", () => {
-  it("renders a raised object card with a leading agent tile and a separate link", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
+describe("flat sidebar workspace rows", () => {
+  it("is one mark and a title inside the link: no card, tile, pills or times", () => {
+    const link = row.slice(row.indexOf("<Link"), row.indexOf("</Link>"));
 
-    expect(row).toContain("<CardShell");
-    // The tile is the row's identity column; its look is `.rail-agent-tile` at
-    // the theme boundary, so no radius or colour utility enters this file.
-    expect(row).toContain('className="rail-agent-tile flex size-10 shrink-0');
-    expect(row).not.toContain("surface-header");
-    expect(row).toContain("<Link");
-    expect(row).toContain("href={`/w/${state.id}`}");
+    expect(link).toContain("href={`/w/${state.id}`}");
+    expect(link).toContain("<LoopingText");
+    for (const gone of ["<CardShell", "<AgentMark", "<Badge", "<SessionMetadata", "rail-agent-tile", "rail-context", "fleet-row-phase-mark", "fleet-row-attention-mark"]) {
+      expect(row, gone).not.toContain(gone);
+    }
+    expect(link).not.toContain("<PinIcon");
+  });
+
+  it("leads every row with ONE mark: the loader while working, a toned dot, else a bare ring", () => {
+    const link = row.slice(row.indexOf("<Link"), row.indexOf("</Link>"));
+    // Inside the link and before the title, so titles indent under the heading.
+    expect(link.indexOf('data-testid="fleet-row-mark"')).toBeLessThan(link.indexOf("<LoopingText"));
+    expect(link).toContain("<WorkingMark />");
+    expect(link).toContain("<UnreadDot className={railDotTone(dotTone)} />");
+    // Nothing to report is still a mark: the same circle, perimeter only.
+    expect(link).toContain('<CircleIcon className="size-2.5 text-content-tertiary opacity-60" />');
+    expect(row).toContain('const working = agentState === "working";');
+    // A read row keeps its dot only while it is stuck on a permission prompt.
+    // "Waiting for you", an error or a finished turn clears once read.
+    expect(row).toContain('const blocking = agentState === "blocked";');
+    // The hue comes from the one table the overview also reads.
+    expect(row).toContain("!blocking && !unread ? null : railTone(agentState, phase);");
+    expect(row).not.toContain("needs_attention");
+    expect(row).not.toContain("fleet-row-marker");
+    expect(row).not.toContain("inset-y-0 left-0 w-1");
+  });
+
+  it("keeps the state out of colour alone by naming it in the link's label", () => {
+    expect(row).toContain("${attentionLabel(agentState) ?? agentLabel(agentState)}.");
+    expect(row).toContain('${pinned ? " Pinned session." : ""}');
+    expect(row).toContain("${row.repoName}.");
+  });
+
+  it("keeps options a sibling of the link, revealed on hover or focus for a fine pointer only", () => {
+    expect(row.indexOf("</Link>")).toBeLessThan(row.indexOf("<DropdownMenuTrigger"));
     expect(row).toContain("<TooltipIconButton");
     expect(row).toContain("Workspace options");
-    expect(row).toContain("min-h-[28px]");
-    expect(row).toContain("[@media(pointer:coarse)]:min-h-11");
-    expect(row).not.toContain("justify-between");
+    expect(row).toContain("[@media(pointer:fine)]:opacity-0 [@media(pointer:fine)]:group-hover:opacity-100 [@media(pointer:fine)]:group-focus-within:opacity-100");
+    // Touch has no hover, so the button is never hidden there.
+    expect(row).not.toMatch(/"opacity-0/);
+    expect(tree).toContain("min-h-[28px] min-w-[28px]");
+    expect(tree).toContain("[@media(pointer:coarse)]:min-h-11");
   });
 
-  it("keeps the title line for the name only and reserves the sibling options target", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
-    const header = row.slice(row.indexOf("<header"), row.indexOf("</header>") + "</header>".length);
-
-    expect(header).not.toContain("<AgentMark");
-    expect(header).toContain("<LoopingText");
-    expect(header).not.toContain("fleet-row-attention-mark");
-    expect(header).not.toContain("fleet-row-phase-mark");
-    // The working mark left the title line (#876): the name gets the whole
-    // width, so a long title loops through it instead of losing its tail.
-    expect(header).not.toContain("<WorkingMark");
-    expect(header).toContain("pr-9");
-    expect(header).toContain('min-h-[28px]');
-    // Options are visible at rest, not revealed on hover.
-    expect(row).toContain('className="absolute top-2.5 right-1.5');
-    expect(row).not.toContain("group-hover:visible");
-    expect(row).not.toMatch(/className="invisible /);
-  });
-
-  it("puts the working mark LAST in the context row, after both claims", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
-    const context = row.slice(row.indexOf('data-testid="rail-context"'), row.indexOf("<TooltipContent"));
-    const mark = context.indexOf("<WorkingMark");
-    expect(mark).toBeGreaterThan(context.indexOf('data-testid="fleet-row-phase-mark"'));
-    expect(context).toContain('agentState === "working" ? (');
-  });
-
-  it("puts attention and phase words in body context, with no branch line", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
-
-    const attention = row.indexOf('data-testid="fleet-row-attention-mark"');
-    const phase = row.indexOf('data-testid="fleet-row-phase-mark"');
-    expect(row).toContain('data-testid="rail-context"');
-    expect(row).not.toContain('data-testid="rail-branch"');
-    expect(attention).toBeGreaterThan(-1);
-    expect(phase).toBeGreaterThan(attention);
-    expect(row).toContain("<span>{phaseText}</span>");
-    expect(row).toContain('const phaseText = phase ? phaseLabel(phase.phase) : undefined');
-    expect(row).toContain("const attentionText = row.workspace.needs_attention ? agentLabel(agentState) : undefined");
-    expect(row).not.toContain("attentionMarkLabel.split");
-    expect(row).not.toContain("STATUS_MARK_AREA");
-  });
-
-  it("puts the context and the times on ONE line, with no change ledger", () => {
-    const metrics = readFileSync("components/grove/fleet/workspace-metrics.tsx", "utf8");
-    const body = metrics.slice(metrics.indexOf("export function SessionMetadata("), metrics.indexOf("export function SessionTimes("));
-
-    expect(body).toContain("context?: React.ReactNode");
-    const context = body.indexOf("{context}");
-    const times = body.indexOf("<SessionTimes");
-    expect(context).toBeGreaterThan(-1);
-    expect(times).toBeGreaterThan(context);
-    expect(body).not.toContain("<Separator");
-    expect(body).not.toContain("rail-ledger");
-    expect(body).not.toContain("flex-col");
-  });
-
-  it("uses a row tooltip for keyboard focus while values retain individual descriptions", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
-    const metrics = readFileSync("components/grove/fleet/workspace-metrics.tsx", "utf8");
-
-    expect(row).toContain("<TooltipTrigger asChild>");
-    // Right, beside the card: the rail is at the screen's left edge, so a
-    // `left` request always collided and Radix flipped it anyway.
-    expect(row).toMatch(/<TooltipContent\s+side="right"/);
+  it("uses a row tooltip for the overview, opened beside the row", () => {
     expect(row.match(/<TooltipTrigger asChild>/g)).toHaveLength(1);
-    expect(row).toContain("<SessionOverview workspace={row.workspace} unread={unread} />");
-    expect(metrics).not.toContain("<TooltipTrigger");
-    expect(metrics).toContain("aria-label={label}");
+    expect(row).toMatch(/<TooltipContent\s+side="right"/);
+    expect(row).toContain("<SessionOverview workspace={row.workspace} project={row.repoName} unread={unread} />");
   });
 
-  it("keeps the actual card border on the card and never dims active text", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
-
-    expect(row).toContain('"rail-row group relative min-w-0 border has-[:focus-visible]:outline-2');
-    expect(row).toContain("active ? ROW_SELECTED : ROW_RESTING,");
-    expect(row).toContain("focus-visible:outline-none");
-    expect(row).not.toContain("opacity-80");
-    expect(row).not.toContain("opacity-95");
-    expect(row).toContain('className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm text-content-secondary"');
-    expect(row).not.toContain('active ? "p-');
-  });
-
-  it("steps the fill by interaction state: rest darkest, hover between, selected full", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
+  it("steps the fill by interaction state: rest bare, hover between, selected full", () => {
     const css = readFileSync("app/globals.css", "utf8");
     const ladder = css.slice(css.indexOf(".rail-row {"), css.indexOf("/* The shelf TUCKS UNDER"));
 
     expect(row).toContain('data-selected={active ? "true" : "false"}');
-    // Selected is the base rule: the full card fill.
-    expect(ladder).toMatch(/^\.rail-row \{\s*background-color: var\(--card\);\s*\}/);
-    // Resting steps down half-way to the rail it lies on.
+    expect(ladder).toMatch(/^\.rail-row \{\s*border-radius: var\(--radius-md\);\s*background-color: var\(--surface-selected\);\s*\}/);
+    expect(ladder).toMatch(/\.rail-row\[data-selected="false"\] \{\s*background-color: transparent;/);
     expect(ladder).toMatch(
-      /\.rail-row\[data-selected="false"\] \{\s*background-color: color-mix\(in oklab, var\(--card\) 50%, var\(--surface-sunken\)\);/,
-    );
-    // Hover AND keyboard focus take the midpoint, a preview of selection.
-    expect(ladder).toMatch(
-      /\.rail-row\[data-selected="false"\]:hover,\s*\.rail-row\[data-selected="false"\]:focus-within \{\s*background-color: color-mix\(in oklab, var\(--card\) 75%, var\(--surface-sunken\)\);/,
+      /\.rail-row\[data-selected="false"\]:hover,\s*\.rail-row\[data-selected="false"\]:focus-within \{\s*background-color: color-mix\(in oklab, var\(--surface-selected\) 45%, var\(--surface-rail\)\);/,
     );
     // The ladder keys on interaction only — never on what a row reports.
     expect(ladder).not.toMatch(/data-(attention|phase|status|state)=/);
+    // The link must not paint its own fill over the row's ladder.
+    expect(tree.slice(tree.indexOf("const ROW_STATES"), tree.indexOf("function RailGroupHeading("))).not.toContain("hover:bg-");
   });
 
-  it("steps the border with the fill, and never lets the link paint over it", () => {
-    const states = tree.slice(tree.indexOf("const ROW_RESTING"), tree.indexOf("function WorkspaceRow("));
-
-    // The link must not paint its own fill over the card's ladder.
-    expect(states).not.toContain("hover:bg-");
-    expect(states).toContain('const ROW_RESTING = "border-surface-edge hover:border-edge-control"');
-    expect(states).toContain('const ROW_SELECTED = "border-edge-control"');
+  it("draws every row title in one tone, idle or not, while still marking idle rows", () => {
+    expect(row).toContain("const quiet = dormant && !active && !working && dotTone === null;");
+    expect(row).toContain('<LoopingText className="min-w-0 flex-1 text-sm text-content-primary">');
+    expect(tree).toContain("const DORMANT_AFTER_MS = 60 * 60 * 1000;");
+    // One clock for the list, not one interval per row.
+    expect(row).not.toContain("useNow(");
+    expect(tree).toContain("lastTranscriptIso(row.workspace) ?? row.workspace.state.created_at");
   });
 
-  it("keeps the skeleton in the card's tile-and-three-lines shape", () => {
+  it("starts the title's marquee from the whole row, not only from the text", () => {
+    expect(row).toContain("data-marquee-host");
+  });
+
+  it("keeps the skeleton in the row's one-line shape", () => {
     const skeleton = tree.slice(tree.indexOf("function FleetSkeleton("));
 
-    expect(skeleton).toContain("<CardShell");
-    expect(skeleton).toContain("size-10 shrink-0");
-    expect(skeleton).toContain("h-5 w-2/3");
-    expect(skeleton).toContain("h-4 w-3/4");
+    expect(skeleton).not.toContain("<CardShell");
+    expect(skeleton).toContain('<Skeleton className={cn("h-4", width)} />');
+  });
+});
+
+describe("one hue per claim, on the dot and in the overview alike", () => {
+  it("is red only for a stuck or failed agent, and otherwise the phase's hue", async () => {
+    const { phaseTone, railDotTone, railTextTone, railTone } = await import("@/components/grove/fleet/tokens");
+    const build = { phase: "build", blocked: false } as const;
+
+    expect(railTone("blocked", build)).toBe("attention");
+    expect(railTone("error", null)).toBe("attention");
+    // "Waiting for you" is nearly always a finished turn: never red.
+    expect(railTone("waiting", build)).toBe("progress");
+    expect(railTone("waiting", { phase: "handoff", blocked: false })).toBe("done");
+    expect(railTone("idle", { phase: "verify", blocked: true })).toBe("blocked");
+    expect(railTone("idle", null)).toBe("progress");
+    expect(phaseTone(build)).toBe(railTone("idle", build));
+    // The dot's fill and the overview's text are the same token for every tone.
+    for (const tone of ["attention", "blocked", "done", "progress"] as const) {
+      expect(railDotTone(tone)).toBe(`fill-${railTextTone(tone).slice(5)} ${railTextTone(tone)}`);
+    }
   });
 
-  it("wears the state claims as soft pills from the one token table", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
-    const tokens = readFileSync("components/grove/fleet/tokens.ts", "utf8");
+  it("paints the overview from that table, never from a colour chosen at the call site", () => {
+    const overview = readFileSync("components/grove/fleet/session-overview.tsx", "utf8");
+    expect(overview).toContain("railTextTone(phaseTone({ phase, blocked }))");
+    expect(overview).toContain('railTone(agent, phase) === "attention" && railTextTone("attention")');
+    expect(overview).not.toMatch(/"text-(?:destructive|warning|success|info)"/);
+  });
+});
 
-    // Both marks are the canonical badge, toned by `railPillAccent`, never a
-    // colour chosen at the call site (design system §6).
-    const attention = row.slice(row.lastIndexOf("<Badge", row.indexOf('data-testid="fleet-row-attention-mark"')));
-    expect(attention.slice(0, 200)).toContain('railPillAccent("attention")');
-    expect(row).toContain('phase?.blocked ? "blocked" : phase?.phase === "handoff" ? "done" : "progress"');
-    for (const id of ["fleet-row-attention-mark", "fleet-row-phase-mark"]) {
-      const at = row.indexOf(`data-testid="${id}"`);
-      expect(at).toBeGreaterThan(-1);
-      const pill = row.slice(row.lastIndexOf("<Badge", at), at);
-      expect(pill).not.toMatch(/text-destructive|text-warning|text-success/);
-    }
-    expect(tokens).toContain("const RAIL_PILL_ACCENT = {");
+describe("the rail's project group heading", () => {
+  it("folds its group from the name and launches a workspace in that project from the plus", () => {
+    expect(heading).toContain("aria-expanded={open}");
+    expect(heading).toContain("<Link href={launch.href}");
+    expect(list).toContain("<ProjectLabel name={group.repoName} />");
+    expect(list).toContain('launch={{ href: workspaceLaunchHref(projects, group.rows[0].workspace.state.id) ?? "/", label: `New workspace in ${group.repoName}` }}');
+    expect(list).toContain("data-open={open} inert={!open}");
   });
 
-  it("gives a handed-off row its edge, and lets selection outrank it", () => {
-    const row = tree.slice(tree.indexOf("function WorkspaceRow("), tree.indexOf("function FleetSkeleton("));
-    const selected = row.indexOf('data-testid="fleet-row-marker"');
-    const done = row.indexOf('data-testid="fleet-row-done-edge"');
-    expect(selected).toBeGreaterThan(-1);
-    expect(done).toBeGreaterThan(selected);
-    expect(row).toContain(') : phase?.phase === "handoff" && !phase.blocked ? (');
-    // Both edges are one width, wide enough to read as the card's side.
-    for (const at of [selected, done]) {
-      expect(row.slice(at, at + 160)).toContain("absolute inset-y-0 left-0 w-1 ");
-    }
+  it("is medium weight in the rows' colour, as the references draw section headings", () => {
+    expect(heading).toContain("font-medium text-content-primary");
+  });
+
+  it("carries no count and no second action", () => {
+    expect(heading).not.toContain("workspaceCountLabel");
+    expect(heading.match(/<TooltipIconButton/g)).toHaveLength(1);
   });
 });

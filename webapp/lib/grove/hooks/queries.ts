@@ -10,8 +10,8 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 
-import { GroveProtocolError, isWorkspaceGone } from "@/lib/grove/api";
-import type { DiagramDocumentView, DiagramWriter } from "@/lib/grove/api";
+import { GroveProtocolError, isWorkspaceGone, repoKey, repoRef } from "@/lib/grove/api";
+import type { DiagramDocumentView, DiagramWriter, RepoRef } from "@/lib/grove/api";
 import type { components } from "@/lib/grove/api/types.gen";
 import type {
   AgentSummaryView,
@@ -39,7 +39,14 @@ import type {
   WorkspaceQueueView,
   WorkspaceStateView,
 } from "@/lib/grove/api";
-import { commitsFingerprint, mergeTurns, queueFingerprint, turnCursor } from "@/lib/grove/adapters";
+import {
+  commitsFingerprint,
+  findWorkspaceActivity,
+  mergeTurns,
+  nodeLabel,
+  queueFingerprint,
+  turnCursor,
+} from "@/lib/grove/adapters";
 import { groveClient, POLL_MS } from "./client";
 import { groveKeys } from "./keys";
 import { backstopInterval, useActivityStream } from "./stream";
@@ -384,12 +391,43 @@ export function useMailboxContacts(): UseQueryResult<MailboxDirectory> {
 
 type SharePolicyView = components["schemas"]["SharePolicyView"];
 
+/**
+ * The address of the checkout a workspace was cut from, for its repo-scoped reads.
+ *
+ * A workspace record carries the path and nothing about its node: where it runs
+ * is the fleet's fact, on its row in the stream. So this waits for that row
+ * rather than asking this daemon about a path that may be another machine's,
+ * which answers 404. A workspace created a moment ago has no row yet, and
+ * guessing "here" for it was exactly that 404 on every create onto a node.
+ *
+ * Returns `null` while there is no workspace or its row has not arrived.
+ */
+export function useWorkspaceRepo(
+  workspace: { readonly id: string; readonly repo_root: string } | null | undefined,
+): RepoRef | null {
+  const { snapshot } = useActivityStream();
+  const row = workspace ? findWorkspaceActivity(snapshot, workspace.id) : null;
+  const root = row ? workspace?.repo_root : null;
+  const node = row?.node;
+  return useMemo(() => repoRef(root, node), [root, node]);
+}
+
+/**
+ * The name of the node a workspace runs on, or `null` when the fleet is one
+ * machine. Read off the fleet the app already holds, so it costs no request.
+ */
+export function useWorkspaceNode(workspaceId: string | null | undefined): string | null {
+  const { snapshot } = useActivityStream();
+  if (!workspaceId) return null;
+  return nodeLabel(snapshot, findWorkspaceActivity(snapshot, workspaceId)?.node);
+}
+
 /** The public-share policy that every new link in a repository will inherit. */
-export function useSharePolicy(repoRoot: string | null): UseQueryResult<SharePolicyView> {
+export function useSharePolicy(repo: RepoRef | null): UseQueryResult<SharePolicyView> {
   return useQuery({
-    queryKey: groveKeys.sharePolicy(repoRoot ?? ""),
-    queryFn: () => groveClient.getSharePolicy(repoRoot!),
-    enabled: repoRoot !== null,
+    queryKey: groveKeys.sharePolicy(repoKey(repo)),
+    queryFn: () => groveClient.getSharePolicy(repo!),
+    enabled: repo !== null,
   });
 }
 
@@ -713,9 +751,9 @@ export function useCatalogTurns(
 }
 
 /** The agents a repo may launch, each with the daemon-resolved model catalog. */
-export function useAgents(repo: string | null): UseQueryResult<AgentSummaryView[]> {
+export function useAgents(repo: RepoRef | null): UseQueryResult<AgentSummaryView[]> {
   return useQuery({
-    queryKey: groveKeys.agents(repo ?? ""),
+    queryKey: groveKeys.agents(repoKey(repo)),
     queryFn: () => groveClient.listAgents(repo!),
     enabled: repo !== null,
   });
@@ -731,22 +769,22 @@ export function useAgents(repo: string | null): UseQueryResult<AgentSummaryView[
  * stream reports, so polling it would be a timer nothing ever answers.
  */
 export function useModels(
-  repo: string | null,
+  repo: RepoRef | null,
   agent: string | null,
 ): UseQueryResult<ModelOptionView[]> {
   return useQuery({
-    queryKey: groveKeys.models(repo ?? "", agent ?? ""),
+    queryKey: groveKeys.models(repoKey(repo), agent ?? ""),
     queryFn: () => groveClient.listModels(repo!, agent),
     enabled: repo !== null,
   });
 }
 
 export function useBranches(
-  repo: string | null,
+  repo: RepoRef | null,
   scope: "local" | "remote",
 ): UseQueryResult<BranchInfo[]> {
   return useQuery({
-    queryKey: groveKeys.branches(repo ?? "", scope),
+    queryKey: groveKeys.branches(repoKey(repo), scope),
     queryFn: () => groveClient.listBranches(repo!, scope),
     enabled: repo !== null,
   });
@@ -780,9 +818,9 @@ export function useWhoami(): UseQueryResult<WhoamiView> {
  * such tracker" and "this tracker has no token", which are different sentences
  * to put in front of a user.
  */
-export function useTicketProviders(repo: string | null): UseQueryResult<TicketProviderView[]> {
+export function useTicketProviders(repo: RepoRef | null): UseQueryResult<TicketProviderView[]> {
   return useQuery({
-    queryKey: groveKeys.ticketProviders(repo ?? ""),
+    queryKey: groveKeys.ticketProviders(repoKey(repo)),
     queryFn: () => groveClient.listTicketProviders(repo!),
     enabled: repo !== null,
     staleTime: TICKET_STALE_MS,
@@ -822,14 +860,14 @@ export type TicketResolutions = {
  * caller still knows the ref exists.
  */
 export function useTickets(
-  repo: string | null,
+  repo: RepoRef | null,
   refs: readonly TicketRef[],
   configuredProviders: readonly TicketRef["provider"][],
 ): TicketResolutions {
   const resolvable = new Set(configuredProviders);
   return useQueries({
     queries: refs.map((ref) => ({
-      queryKey: groveKeys.ticket(repo ?? "", ref.provider, ref.id),
+      queryKey: groveKeys.ticket(repoKey(repo), ref.provider, ref.id),
       queryFn: () => groveClient.getTicket(repo!, ref.provider, ref.id),
       enabled: repo !== null && resolvable.has(ref.provider),
       staleTime: TICKET_STALE_MS,

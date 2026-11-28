@@ -3,17 +3,11 @@ import { expect, it } from "vitest";
 
 import { LaunchAttachmentChips } from "@/components/grove/launch/composer-files";
 
-it("describes missing restored bytes as a re-add reminder, not an upload failure", () => {
+// A restored draft whose file bytes were lost shows nothing: the person knows
+// what they attached and re-attaches it themselves.
+it("renders nothing when no staged file has bytes", () => {
   const html = renderToStaticMarkup(
-    <LaunchAttachmentChips
-      files={[]}
-      pendingReAdd={["brief.txt"]}
-      onRemove={() => undefined}
-      onReplace={() => undefined}
-    />,
+    <LaunchAttachmentChips files={[]} onRemove={() => undefined} onReplace={() => undefined} />,
   );
-  expect(html).toContain("Re-add file");
-  expect(html).toContain("brief.txt");
-  expect(html).not.toContain("Upload failed");
-  expect(html).toContain('role="status"');
+  expect(html).toBe("");
 });

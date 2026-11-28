@@ -56,7 +56,7 @@ describe("a workspace with no separate base branch", () => {
         <InfoTab
           peek={FIXTURE_PEEK}
           activity={null}
-          repoRoot={FIXTURE_PEEK.state.repo_root}
+          repo={{ node: null, root: FIXTURE_PEEK.state.repo_root }}
           identity={FIXTURE_PEEK.state}
         />
       </QueryClientProvider>,

@@ -61,7 +61,7 @@ test("Activity and footer use current primary context rather than child or lifet
     primary.activity.context = { used, size: 200_000, used_fraction: 1 };
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto(`/w/${id}`);
-    await page.getByTestId("pane-work").click();
+    await page.getByTestId("pane-toggle").click();
     await page.getByTestId("work-panel-tab-info").click();
     const activity = page.getByTestId("info-tab");
     const footer = page.getByTestId("status-footer");
@@ -89,7 +89,7 @@ test("Activity and footer use current primary context rather than child or lifet
 
   primary.activity.context = null;
   await page.goto(`/w/${id}`);
-  await page.getByTestId("pane-work").click();
+  await page.getByTestId("pane-toggle").click();
   await page.getByTestId("work-panel-tab-info").click();
   await expect(page.getByTestId("context-meter")).toHaveCount(0);
   await expect(page.getByTestId("footer-context-window")).toHaveCount(0);

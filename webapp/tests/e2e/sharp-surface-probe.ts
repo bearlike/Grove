@@ -16,7 +16,7 @@ export async function openSharpSurface(
   await page.emulateMedia({ colorScheme: theme });
   await page.goto(`/w/${SHARP_SURFACE_WORKSPACE_ID}`);
   await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
-  await page.getByTestId("pane-split").click();
+  await page.getByTestId("pane-toggle").click();
   const panel = page.getByTestId("work-panel");
   const handle = page.locator('[data-slot="resizable-handle"]');
   await expect(panel).toBeVisible();

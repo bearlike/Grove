@@ -26,7 +26,6 @@ import {
 import { ContextDisplay } from "@/components/elements/context-display";
 import { ExpandedComposer } from "@/components/grove/composer";
 import { DictationWaveform, useHeightTween, useLevelHistory } from "@/components/grove/dictation-waveform";
-import { useWorkspaceOnboardingDemands } from "@/components/grove/onboarding";
 import {
   COMPOSER_COMMANDS,
   grovePaletteCommands,
@@ -43,14 +42,12 @@ import {
 import { DictationContext } from "@/lib/grove/runtime/speech";
 import { cn } from "@/lib/utils";
 import { ComposerAttachmentRows } from "./composer-attachment";
-import { ComposerEffort } from "./composer-effort";
 import { ComposerModel } from "./composer-model";
 import { ControlTip } from "./composer-tip";
 import { canInterruptNative } from "./selectors";
 import { flushComposerDraft, useComposerDraft } from "./use-composer-draft";
 
 /** The tour's one ask of the composer. A module constant so the hook's deps stay stable. */
-const TOUR_KINDS = ["workspace-prompt"] as const;
 
 /** `iconMap` keys for the trigger popover; each adapter item names one. */
 const TRIGGER_ICONS = { command: SquareSlashIcon, agent: AtSignIcon } as const;
@@ -201,7 +198,6 @@ function WorkspaceComposer({
                     </ComposerPrimitive.AddAttachment>
                   </ControlTip>
                   <ComposerModel workspaceId={workspaceId} />
-                  <ComposerEffort workspaceId={workspaceId} />
                   {expandControl}
                 </ComposerActions>
                 <ComposerActions>
@@ -471,18 +467,6 @@ function useDraftRestore(draftKey: string, expanded: boolean): readonly string[]
     },
     onAcknowledged: () => setPendingReAdd([]),
   });
-
-  // The onboarding tour writes its diagram query through the same `setText`.
-  // Only the inline mount takes it, so the dialog's copy cannot write it twice.
-  useWorkspaceOnboardingDemands(
-    TOUR_KINDS,
-    useCallback(
-      (demand) => {
-        if (!expanded) composer.setText(demand.text);
-      },
-      [composer, expanded],
-    ),
-  );
 
   useEffect(() => {
     setPendingReAdd((current) => {

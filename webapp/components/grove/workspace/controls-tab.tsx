@@ -11,16 +11,17 @@ import {
 } from "lucide-react";
 
 import {
-  CardGrid,
-  CardRegion,
+  PanelSections,
+  PanelGroup,
   CardScroll,
-  SectionCard,
+  PanelSection,
 } from "@/components/grove/card";
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { TerminalBlock } from "@/components/elements/terminal-block";
 import { runtimeLabel } from "@/components/grove/fleet/tokens";
 import { workspaceRuntimeLabel } from "@/lib/grove/adapters/launch-flow";
 import { HelpLabel } from "./help-hint";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   EmptyState,
@@ -38,8 +39,6 @@ import { LifecycleActions } from "./lifecycle-actions";
 import { SendKeysCard } from "./send-keys";
 import { ShareCard } from "./share-card";
 
-const CONTROL_GRID =
-  "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-3";
 const CONTROL_FOCUS =
   "min-h-[24px] border focus-visible:border-ring focus-visible:ring-ring/50";
 
@@ -65,13 +64,8 @@ export function ControlsTab({
 
   const workspaceCards = (
     <>
-      <SessionCard state={state} onKilled={onKilled} />
-      <SendKeysCard
-        workspaceId={workspaceId}
-        status={state.status}
-        canInterrupt={canInterrupt}
-        native={state.native}
-      />
+      <SessionCard state={state} onKilled={onKilled} canInterrupt={canInterrupt} />
+      <SendKeysCard workspaceId={workspaceId} status={state.status} native={state.native} />
       <ShareCard workspaceId={workspaceId} />
       <ArtifactControlsCard state={state} />
     </>
@@ -79,31 +73,30 @@ export function ControlsTab({
 
   if (isLoading && !data) {
     return (
-      <CardGrid className="@xl:grid-cols-2" data-testid="controls-tab">
+      <PanelSections data-testid="controls-tab">
         {workspaceCards}
         <Skeleton className="h-32" />
-        <Skeleton className="h-48" />
-      </CardGrid>
+      </PanelSections>
     );
   }
 
   if (!data || !hasVisibleControl(data)) {
     return (
-      <CardGrid className="@xl:grid-cols-2" data-testid="controls-tab">
+      <PanelSections data-testid="controls-tab">
         {workspaceCards}
-        <div className="flex flex-1 items-center justify-center">
+        <div className="flex flex-1 items-center justify-center p-3">
           <EmptyState>
             <EmptyStateGreeting>
               This agent exposes no session controls.
             </EmptyStateGreeting>
           </EmptyState>
         </div>
-      </CardGrid>
+      </PanelSections>
     );
   }
 
   return (
-    <CardGrid className="@xl:grid-cols-2" data-testid="controls-tab">
+    <PanelSections data-testid="controls-tab">
       {workspaceCards}
       <ControlList
         icon={<SquareSlashIcon />}
@@ -115,97 +108,81 @@ export function ControlsTab({
       <ControlList
         icon={<SparklesIcon />}
         label="Skills"
+        defaultOpen={false}
         items={data.skills}
         pending={invoke.isPending}
         onRun={(name) => invoke.mutate(name)}
       />
       {data.mcp_servers.length > 0 && (
-        <SectionCard
+        <PanelSection
           icon={<ServerIcon />}
           title="MCP servers"
-          description={`${data.mcp_servers.length} configured for this session`}
-          className="@xl:col-span-2"
+          summary={`${data.mcp_servers.length} configured`}
         >
-          <ul className="flex flex-wrap gap-x-3 gap-y-1">
+          <ul className="flex flex-wrap gap-1.5">
             {data.mcp_servers.map((server) => (
-              <li
-                key={server.name}
-                className="font-mono text-xs text-content-tertiary"
-              >
-                {server.name}
+              <li key={server.name}>
+                <Badge variant="outline" className="font-mono">
+                  {server.name}
+                </Badge>
               </li>
             ))}
           </ul>
-        </SectionCard>
+        </PanelSection>
       )}
       {invoke.error && (
-        <p role="status" className="text-xs text-destructive @xl:col-span-2">
+        <p role="status" className="px-1 text-xs text-destructive">
           {invoke.error.message}
         </p>
       )}
-    </CardGrid>
+    </PanelSections>
   );
 }
 
-/** Attach, lifecycle, and runtime are one workspace session, not three cards. */
+/** The session's verbs first, then how to reach it, then what it runs on. */
 function SessionCard({
   state,
   onKilled,
+  canInterrupt,
 }: {
   state: WorkspaceStateView;
   onKilled: () => void;
+  canInterrupt: boolean;
 }) {
   return (
-    <SectionCard
+    <PanelSection
       icon={<TerminalIcon />}
       title="Session"
-      className="@xl:col-span-2"
+      summary={workspaceRuntimeLabel(state, runtimeLabel)}
       data-testid="session-card"
     >
-      {/*
-        THE COMMAND TAKES THE FULL MEASURE AND THE OTHER TWO SHARE THE ROW BELOW.
-        Three equal columns gave a 32-character workspace id a 222px well and
-        broke `grove attach <id>` over four lines, while `Lifecycle` (two
-        buttons) and `Runtime` (one truncating line) each held the same 222px
-        with nothing to put in it. Sizing by information rather than by count
-        is the whole fix: the id is the one value here that must be read
-        character for character, so it gets the width, and the pair that fits
-        in half a row gets half a row.
-      */}
-      <div className="grid gap-2">
-        <SessionRegion
-          label="Attach"
-          tooltip={
-            state.native
-              ? "Use this command on the host. A native session attaches read-only: the pane is the protocol event stream, and steering goes through Grove."
-              : "Use this command on the host. Containerized workspaces enter their own tmux session."
-          }
-        >
-          <AttachCommand workspaceId={state.id} />
-        </SessionRegion>
-        <div className="grid gap-2 @lg:grid-cols-2">
-          <SessionRegion
-            label="Lifecycle"
-            tooltip={state.native
-              ? "Recover the agent without deleting workspace files, or permanently remove the workspace. Native sessions cannot be paused."
-              : "Pause, resume, respawn, or permanently remove this workspace."}
-          >
-            <LifecycleActions state={state} onKilled={onKilled} />
-          </SessionRegion>
-          <SessionRegion
-            label="Runtime"
-            tooltip="The environment, agent, and branch currently assigned to this workspace."
-          >
-            <span
-              className="block min-w-0 truncate text-xs"
-              title={`${workspaceRuntimeLabel(state, runtimeLabel)} · ${state.agent_name} · ${state.branch}`}
-            >
-              {workspaceRuntimeLabel(state, runtimeLabel)} · {state.agent_name} · {state.branch}
-            </span>
-          </SessionRegion>
-        </div>
-      </div>
-    </SectionCard>
+      <SessionRegion
+        label="Lifecycle"
+        tooltip={state.native
+          ? "Cancel the running turn, recover the agent without deleting workspace files, or permanently remove the workspace. Native sessions cannot be paused."
+          : "Cancel the running turn, pause, resume, respawn, or permanently remove this workspace."}
+      >
+        <LifecycleActions state={state} onKilled={onKilled} canInterrupt={canInterrupt} />
+      </SessionRegion>
+      <SessionRegion
+        label="Attach"
+        tooltip={
+          state.native
+            ? "Use this command on the host. A native session attaches read-only: the pane is the protocol event stream, and steering goes through Grove."
+            : "Use this command on the host. Containerized workspaces enter their own tmux session."
+        }
+      >
+        <AttachCommand workspaceId={state.id} />
+      </SessionRegion>
+      <SessionRegion
+        label="Runtime"
+        tooltip="The environment, agent, and branch currently assigned to this workspace."
+      >
+        <span className="min-w-0 text-xs break-words text-content-secondary">
+          {workspaceRuntimeLabel(state, runtimeLabel)} · {state.agent_name} · <span className="font-mono">{state.branch}</span>
+        </span>
+      </SessionRegion>
+    </PanelSection>
   );
 }
 
@@ -260,40 +237,42 @@ function SessionRegion({
   children: ReactNode;
 }) {
   return (
-    <CardRegion>
+    <PanelGroup>
       <HelpLabel label={label} tooltip={tooltip} />
       {children}
-    </CardRegion>
+    </PanelGroup>
   );
 }
 
 function ControlList({
   icon,
   label,
+  defaultOpen,
   items,
   pending,
   onRun,
 }: {
   icon: ReactNode;
   label: string;
+  defaultOpen?: boolean;
   items: readonly SessionControlView[];
   pending: boolean;
   onRun: (name: string) => void;
 }) {
   if (items.length === 0) return null;
   return (
-    <SectionCard
+    <PanelSection
       icon={icon}
       title={label}
-      description={`${items.length} available`}
-      flush
+      summary={`${items.length} available`}
+      defaultOpen={defaultOpen}
     >
-      <CardScroll className="p-1.5">
-        <ul className={CONTROL_GRID}>
+      <CardScroll>
+        <ul className="flex flex-col">
           {items.map((item) => (
             <li
               key={`${item.scope}:${item.name}`}
-              className="flex items-center gap-1 px-1.5 py-1 hover:bg-muted/50"
+              className="flex min-w-0 items-center gap-3 py-2"
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate font-mono text-xs text-content-primary">
@@ -323,7 +302,7 @@ function ControlList({
           ))}
         </ul>
       </CardScroll>
-    </SectionCard>
+    </PanelSection>
   );
 }
 

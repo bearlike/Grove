@@ -6,6 +6,8 @@ import { ListOrderedIcon } from "lucide-react";
 import { CardDisclosure, CardShell } from "@/components/grove/card";
 import { RelativeTime } from "@/components/grove/relative-time";
 import type { WorkspaceQueueView } from "@/lib/grove/api";
+import { cn } from "@/lib/utils";
+import { SHELF_OPEN, ShelfPill } from "./shelf-pill";
 
 /**
  * The harness's own steer queue — messages typed while the agent was busy,
@@ -42,7 +44,11 @@ import type { WorkspaceQueueView } from "@/lib/grove/api";
 export function QueuePanel({
   queue,
   defaultOpen = false,
+  open: openProp,
+  onOpenChange,
 }: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   queue: WorkspaceQueueView;
   /** Initial disclosure state. The same name and default Radix's own
    * `Collapsible` uses, so a caller that wants the list open on mount can say
@@ -52,7 +58,10 @@ export function QueuePanel({
   // Seeded once and never keyed on the queue: a NEW arrival must not reopen a
   // card the user shut, which is the same "a deliberate choice outranks a
   // default" rule the workspace tab selection follows.
-  const [open, setOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  // The shelf passes both so only one of its cards is open at a time.
+  const open = openProp ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
 
   // Two separate guards, not one `messages.length === 0` check. The wire
   // contract is explicit that these are different claims — "nothing waiting"
@@ -66,11 +75,25 @@ export function QueuePanel({
 
   const count = queue.messages.length;
 
+  // Closed, the queue is a bubble on the status shelf counting what is waiting.
+  if (!open) {
+    return (
+      <ShelfPill
+        icon={<ListOrderedIcon aria-hidden />}
+        label="Queued"
+        summary={`${count} ${count === 1 ? "message" : "messages"} waiting`}
+        active={count}
+        total={count}
+        onOpen={() => setOpen(true)}
+        data-testid="queue-pill"
+      />
+    );
+  }
+
   return (
     <CardShell
-      className="surface-raised"
+      className={cn("surface-raised", SHELF_OPEN)}
       data-testid="queue-card"
-      data-collapsed={!open}
     >
       <CardDisclosure
         open={open}

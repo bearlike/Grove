@@ -128,3 +128,29 @@ def test_create_with_description_persists_through_view(daemon: TestClient, tmp_r
     resp = daemon.post("/workspaces", json=payload)
     assert resp.status_code == 200, resp.text
     assert resp.json()["description"] == "see ticket"
+
+
+def test_patch_corrects_the_worktree_and_base_and_refuses_a_foreign_path(
+    daemon: TestClient, created_ws: str, tmp_repo: Path, tmp_path: Path
+) -> None:
+    import subprocess  # noqa: PLC0415
+
+    moved = tmp_path / "moved"
+    subprocess.run(
+        ["git", "-C", str(tmp_repo), "worktree", "add", "-q", "-b", "agent/x", str(moved)],
+        check=True,
+    )
+
+    resp = daemon.patch(
+        f"/workspaces/{created_ws}", json={"worktree": str(moved), "base": "agent/x"}
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["work_path"] == str(moved.resolve())
+    assert resp.json()["base_branch"] == "agent/x"
+    assert (
+        daemon.patch(f"/workspaces/{created_ws}", json={"worktree": ""}).json()["work_path"] is None
+    )
+    refused = daemon.patch(f"/workspaces/{created_ws}", json={"worktree": str(tmp_path)})
+    assert refused.status_code >= 400
+    assert "git worktree" in refused.text

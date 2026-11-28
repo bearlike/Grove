@@ -93,7 +93,7 @@ describe("the reply composer is the vendored anatomy", () => {
     expect(text).toContain("s.thread.capabilities.dictation");
   });
 
-  it("puts attach, model and effort on the left and context, mic and send on the right", () => {
+  it("puts attach and model (which holds effort) on the left and context, mic and send on the right", () => {
     const text = code(SURFACE);
     const left = text.indexOf("<ComposerActions");
     const right = text.indexOf("<ComposerActions", left + 1);
@@ -108,7 +108,8 @@ describe("the reply composer is the vendored anatomy", () => {
         last = at;
       }
     };
-    order(["<ComposerAttachButton", "<ComposerModel", "<ComposerEffort", "{expandControl}"], left, right);
+    order(["<ComposerAttachButton", "<ComposerModel", "{expandControl}"], left, right);
+    expect(text).not.toContain("<ComposerEffort");
     const end = text.indexOf("</ComposerToolbar>", right);
     order(["<WorkspaceContext", "<NativeInterrupt", "<Dictation", "<SendOrCancel"], right, end);
   });

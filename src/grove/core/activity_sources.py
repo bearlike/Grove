@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from pathlib import Path
+from typing import Final
 
 from loguru import logger
 
@@ -34,6 +35,19 @@ class ActivitySources:
     source events never scan a profile, cwd, or whole fleet to find an owner.
     """
 
+    UNREPORTED_SUFFIX: Final = "-wal"
+    """Ends the name of a SQLite write-ahead log, a file the OS reports late.
+
+    SQLite keeps the log open and does not sync it on every commit, and macOS
+    announces a write to such a file only at its next sync. Measured on
+    2026-12-01 against OpenCode's database: 45 seconds of steady writes and no
+    event, so a tool call that had started reached Grove 27 and 37 seconds
+    later. ``stat`` sees each write at once, so these files are polled.
+    """
+
+    POLL_SECONDS: Final = 0.5
+    """How often an unreported file is statted. One ``stat`` per file per tick."""
+
     def __init__(self, runtime: ActivityRuntime, store: JsonWorkspaceStore) -> None:
         self._runtime = runtime
         self._store = store
@@ -50,8 +64,12 @@ class ActivitySources:
         self._started = False
         self._closing = False
         self._sources_lock = asyncio.Lock()
+        # Batches that arrive while the routing tables are being rebuilt.
+        self._deferred: list[tuple[Callable[[FileEventBatch], None], FileEventBatch]] | None = None
         self._spool = BoundedInbox[Path](AdmissionLimits())
         self._spool_task: asyncio.Task[None] | None = None
+        self._poll_task: asyncio.Task[None] | None = None
+        self._poll_stamps: dict[Path, tuple[int, int]] = {}
 
     async def start(self) -> None:
         """Build and start the source group, undoing partial startup on failure."""
@@ -70,6 +88,35 @@ class ActivitySources:
         self._started = True
         self._spool.bind()
         self._spool_task = asyncio.create_task(self._drain_spool(), name="grove-hook-spool")
+        self._poll_task = asyncio.create_task(self._poll(), name="grove-unreported-files")
+
+    async def _poll(self) -> None:
+        """Stat the unreported transcript files on a fixed beat until closed."""
+        while True:
+            await asyncio.sleep(self.POLL_SECONDS)
+            self._poll_unreported()
+
+    def _poll_unreported(self) -> None:
+        """Invalidate the owners of each unreported file that changed since the last look.
+
+        A file seen for the first time is not a change: the row was just built
+        from it.
+        """
+        # The routing tables are being rebuilt in a thread; the next beat reads them.
+        if self._deferred is not None:
+            return
+        for path, keys in tuple(self._transcript_files.items()):
+            if not path.name.endswith(self.UNREPORTED_SUFFIX):
+                continue
+            try:
+                status = path.stat()
+            except OSError:
+                continue
+            stamp = (status.st_mtime_ns, status.st_size)
+            if self._poll_stamps.get(path, stamp) != stamp:
+                for key in tuple(keys):
+                    self._invalidate(key, RefreshDomain.TRANSCRIPT)
+            self._poll_stamps[path] = stamp
 
     async def _drain_spool(self) -> None:
         while True:
@@ -89,6 +136,8 @@ class ActivitySources:
                 self._spool.complete(delivery)
 
     def _control_events(self, batch: FileEventBatch) -> None:
+        if self._defer(self._control_events, batch):
+            return
         sidecars = paths.agent_sidecar_dir().resolve()
         state_path = self._store.path.resolve()
         for event in batch.events:
@@ -120,6 +169,8 @@ class ActivitySources:
                     self._runtime.hook(relative.parts[0])
 
     def _transcript_events(self, batch: FileEventBatch) -> None:
+        if self._defer(self._transcript_events, batch):
+            return
         keys: set[WorkspaceKey] = set()
         for event in batch.events:
             keys.update(self._transcript_files.get(event.path, ()))
@@ -133,6 +184,8 @@ class ActivitySources:
             self._invalidate(key, RefreshDomain.TRANSCRIPT)
 
     def _git_events(self, batch: FileEventBatch) -> None:
+        if self._defer(self._git_events, batch):
+            return
         keys: set[WorkspaceKey] = set()
         for event in batch.events:
             keys.update(self._git_paths.get(event.path, ()))
@@ -142,6 +195,8 @@ class ActivitySources:
             self._invalidate(key, RefreshDomain.WORKTREE)
 
     def _worktree_events(self, batch: FileEventBatch) -> None:
+        if self._defer(self._worktree_events, batch):
+            return
         keys: set[WorkspaceKey] = set()
         for event in batch.events:
             # Worktree roots and Git-listed parent directories are non-recursive
@@ -152,6 +207,13 @@ class ActivitySources:
                 self._source_changed()
         for key in keys:
             self._invalidate(key, RefreshDomain.WORKTREE)
+
+    def _defer(self, handler: Callable[[FileEventBatch], None], batch: FileEventBatch) -> bool:
+        """Hold a batch while the tables it routes through are half-built."""
+        if self._deferred is None:
+            return False
+        self._deferred.append((handler, batch))
+        return True
 
     def _invalidate(self, key: WorkspaceKey, domains: RefreshDomain) -> None:
         self._runtime.invalidate(WorkspaceInvalidated(*key, reason="filesystem", domains=domains))
@@ -246,7 +308,7 @@ class ActivitySources:
             )
 
     async def _restart_sources(self, states: Iterable[WorkspaceState]) -> None:
-        """Replace the one source group after its explicit watch set changes.
+        """Bring the source group in line with a changed watch set, re-arming only what moved.
 
         A WATCHER THAT CANNOT ARM IS A DEGRADED OBSERVER, NEVER A FATAL ERROR.
         Its roots are paths other processes own — `pause` removes a worktree,
@@ -257,22 +319,47 @@ class ActivitySources:
         state for everything regardless of which watcher armed.
         """
         async with self._sources_lock:
-            await self._close_sources()
-            state_list = tuple(states)
-            sources = await asyncio.to_thread(self._build_sources, state_list)
-            started: list[FileEventSource] = []
+            # The build rewrites the routing tables from a thread, so batches
+            # from watchers that stay armed wait and are replayed against the
+            # finished tables, never routed through half-built ones.
+            self._deferred = []
             try:
-                for source in sources:
+                built = await asyncio.to_thread(self._build_sources, tuple(states))
+            finally:
+                deferred, self._deferred = self._deferred, None
+            previous, self._sources = self._sources, []
+            # A WATCHER WHOSE ARMED PATHS DID NOT CHANGE IS KEPT, NOT REBUILT.
+            # Arming blocks the event loop and holds the GIL (see
+            # `FileEventSource._plan_arming` for the measured cost), and most
+            # watch-set changes touch one source or none: a new directory in a
+            # worktree changes what is admitted and nothing that is armed.
+            reusable = {source.arming: source for source in previous if not source.stopped}
+            current: list[FileEventSource] = []
+            armed: list[FileEventSource] = []
+            try:
+                for source in built:
+                    kept = reusable.pop(source.arming, None)
+                    if kept is not None:
+                        kept.retarget(source)
+                        current.append(kept)
+                        continue
                     await source.start()
-                    started.append(source)
+                    armed.append(source)
+                    current.append(source)
+                for source in previous:
+                    if source not in current:
+                        with suppress(Exception):
+                            await source.aclose()
+                for handler, batch in deferred:
+                    handler(batch)
                 # `return_exceptions=True` keeps a group partially armed rather
                 # than discarding every healthy watcher because one root is
                 # gone. The failure is logged, not swallowed silently.
                 results = await asyncio.gather(
-                    *(source.wait_ready(timeout=5.0) for source in started),
+                    *(source.wait_ready(timeout=5.0) for source in armed),
                     return_exceptions=True,
                 )
-                for source, result in zip(started, results, strict=True):
+                for source, result in zip(armed, results, strict=True):
                     if isinstance(result, BaseException):
                         logger.warning(
                             "activity source not ready for {}: {}",
@@ -281,12 +368,11 @@ class ActivitySources:
                         )
                 await self._runtime.reconcile()
             except BaseException:
-                for source in reversed(started):
+                for source in reversed([*previous, *armed]):
                     with suppress(Exception):
                         await source.aclose()
-                self._sources.clear()
                 raise
-            self._sources = started
+            self._sources = current
 
     def _build_sources(self, states: tuple[WorkspaceState, ...]) -> list[FileEventSource]:
         self._control_files.clear()
@@ -363,7 +449,7 @@ class ActivitySources:
     def _add_git_roots(self, state: WorkspaceState, key: WorkspaceKey, roots: set[Path]) -> None:
         """Watch git's own HEAD/index/ref edges, not source-file coincidences."""
         try:
-            repo = GitRepo(Path(state.worktree_path))
+            repo = GitRepo(state.changes_root)
             common = repo.common_dir()
             local = repo.git_dir()
         except Exception as exc:
@@ -379,7 +465,7 @@ class ActivitySources:
             self._git_paths.setdefault(resolved, set()).add(key)
 
     def _add_worktree_roots(self, state: WorkspaceState, key: WorkspaceKey) -> None:
-        root = Path(state.worktree_path)
+        root = state.changes_root
         if not root.is_dir():
             return
         # Root catches direct untracked files and a new direct child. Every other
@@ -473,6 +559,7 @@ class ActivitySources:
                     state.id,
                     state.repo_root,
                     state.worktree_path,
+                    state.work_path,
                     state.agent_kind,
                     state.agent_session_id,
                     state.transcript_context,
@@ -502,6 +589,10 @@ class ActivitySources:
         async with self._sources_lock:
             await self._close_sources()
         self._spool.close()
+        if self._poll_task is not None:
+            self._poll_task.cancel()
+            await asyncio.gather(self._poll_task, return_exceptions=True)
+            self._poll_task = None
         if self._spool_task is not None:
             self._spool_task.cancel()
             await asyncio.gather(self._spool_task, return_exceptions=True)

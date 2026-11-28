@@ -29,4 +29,15 @@ export interface FleetRow {
   readonly workspace: WorkspaceActivity;
   readonly repoName: string;
   readonly repoRoot: string;
+  /**
+   * The project's identity across the fleet: its root qualified by the node
+   * that holds it. Grouping and hiding key on this, never on `repoRoot`, since
+   * two nodes may hold a checkout at the same path.
+   */
+  readonly projectKey: string;
+  /**
+   * The name of the node this workspace runs on, or `null` when the fleet is
+   * one machine and naming it would say nothing.
+   */
+  readonly node: string | null;
 }

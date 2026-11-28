@@ -98,9 +98,10 @@ AgentQuestionKind = Literal[
 # tool, whose payload is the SAME ``questions[]`` shape (verified on-host
 # against real rollouts, and against the schema in the codex-cli 0.147.0 binary
 # — see agents/CLAUDE.md). That is why the batch branch below keys off this set
-# rather than one literal name.
+# rather than one literal name. OpenCode 2 asks through ``question``, again the
+# same ``questions[]`` batch, spelling the multi-select flag ``multiple``.
 QUESTION_TOOL_NAMES: frozenset[str] = frozenset(
-    {"AskUserQuestion", "ExitPlanMode", "request_user_input"}
+    {"AskUserQuestion", "ExitPlanMode", "request_user_input", "question"}
 )
 
 
@@ -248,7 +249,8 @@ class AgentQuestion:
             # / free-text ask (an MCP-bridged elicitation), not a select with an
             # empty list — and ``multiSelect`` is moot when there is nothing to
             # select. With choices, ``multiSelect`` picks single vs multi.
-            multiselect = bool(options) and bool(q.get("multiSelect"))
+            # OpenCode names the same flag ``multiple``; only the spelling differs.
+            multiselect = bool(options) and bool(q.get("multiSelect") or q.get("multiple"))
             if not options:
                 kind: AgentQuestionKind = "free_text"
             elif multiselect:
@@ -380,8 +382,10 @@ class AnswerSelection:
 # operation). A name that turns out to carry an unexpected shape just falls
 # through to () and the generic tool digest, never raises. Add a name only when
 # a real provider emits it (no speculative aliases — YAGNI).
+# ``edit`` / ``write`` are OpenCode 2's own tools (``path`` plus ``oldString`` /
+# ``newString`` or ``content``), read by the same field table as Claude's.
 FILE_EDIT_TOOL_NAMES: frozenset[str] = frozenset(
-    {"Edit", "MultiEdit", "Write", "str_replace", "apply_patch"}
+    {"Edit", "MultiEdit", "Write", "str_replace", "apply_patch", "edit", "write"}
 )
 
 
@@ -520,10 +524,12 @@ class FileEdit:
 # truth: the normalizer below recognizes exactly these. Claude Code drives a
 # checklist through ``TodoWrite`` (``input.todos[]`` — ``content``/``status``,
 # optionally ``activeForm``); Codex through ``update_plan`` (``plan[]`` —
-# ``step``/``status``, verified on-host against real rollouts, codex 0.114). A
+# ``step``/``status``, verified on-host against real rollouts, codex 0.114);
+# OpenCode through ``todowrite`` (``todos[]`` — ``content``/``status``, measured
+# 2.4.3, where the tool exists only with ``experimental.todo`` set). A
 # name whose payload turns out unexpected falls through to () and the generic
 # tool digest, never raises. Add a name only when a real provider emits it (YAGNI).
-TODO_TOOL_NAMES: frozenset[str] = frozenset({"TodoWrite", "update_plan"})
+TODO_TOOL_NAMES: frozenset[str] = frozenset({"TodoWrite", "update_plan", "todowrite"})
 
 # The lifecycle a todo item moves through, normalized across providers (Claude
 # and Codex agree on this triple). Drives a check / spinner / dot in the render.
@@ -885,8 +891,9 @@ class NativeOperation:
 
     A turn is not one undifferentiated "working": the harness announces when it
     stops generating to summarize its context (Claude's ``status: compacting``,
-    OpenCode's ``compaction`` part) and when a request failed and is waiting to
-    retry (Claude's ``api_retry``, OpenCode's ``session.status: retry``). No
+    OpenCode's ``session.compaction.started``) and when a request failed and is
+    waiting to retry (Claude's ``api_retry``, OpenCode's
+    ``session.retry.scheduled``). No
     transcript records either while it happens — a compaction's boundary is
     written only when it ends (measured: 79 s after it began) and a retry never
     at all — so the owner is the only witness, and without this a client can
@@ -1150,6 +1157,19 @@ class AgentMessage:
     distinction was measured.
     """
 
+    first_token_at: datetime | None = None
+    """When the model's first token arrived, where the harness MEASURED it.
+
+    ``None`` for every harness whose transcript stamps a message once, when it
+    was written (Claude Code, Codex). OpenCode records it per reply."""
+
+    completed_at: datetime | None = None
+    """When the model finished producing this message, where the harness measured it.
+
+    The end of the model call, before any tool it asked for ran. With
+    ``timestamp`` as the start it is a generation's real width. ``None`` where
+    only one instant was recorded, and the width is then honestly zero."""
+
     def text(self) -> str:
         """The human-readable text of this message — its ``text`` blocks joined
         (``thinking`` and tool blocks excluded). The user/notification projection
@@ -1159,6 +1179,32 @@ class AgentMessage:
     def tool_names(self) -> tuple[str, ...]:
         """Names of the ``tool_use`` blocks this message carries, in order."""
         return tuple(b.tool_name for b in self.content if b.type == "tool_use" and b.tool_name)
+
+
+@dataclass(slots=True, frozen=True)
+class SessionSeed:
+    """A conversation to start a new session from, read from another agent.
+
+    A migration never converts one tool's file into another's. The source
+    adapter reads its transcript into the spine it already produces, and the
+    target adapter writes a session of its own from that spine.
+
+    Attributes:
+        session_id: The id the new session is created under.
+        cwd: The directory the new session runs in.
+        messages: The source conversation, oldest first.
+        source_kind: The adapter kind the conversation was read from.
+        title: What to call the new session, or ``None`` to leave it unnamed.
+        model: The model the new session continues on, in the target's own
+            notation, or ``None`` for the target's configured default.
+    """
+
+    session_id: str
+    cwd: Path
+    messages: tuple[AgentMessage, ...]
+    source_kind: str
+    title: str | None = None
+    model: str | None = None
 
 
 # Whether a tool call has come back, and how. ``running`` is a FIRST-CLASS state
@@ -1473,6 +1519,7 @@ class DigestEntry:
     role: Literal[
         "user",
         "assistant",
+        "reasoning",
         "tool",
         "summary",
         "status",
@@ -1494,6 +1541,66 @@ class DigestEntry:
     ``ToolCall.duration_ms`` starts from, so a call's span is ``at`` to
     ``at + duration_ms``. Stamped by the turn builders, never by the digest;
     ``None`` where the provider recorded no time."""
+
+    @classmethod
+    def from_assistant(
+        cls, message: AgentMessage, outcomes: Mapping[str, ToolOutcome]
+    ) -> list[DigestEntry]:
+        """Project one assistant message's blocks to turn entries.
+
+        Prose becomes an ``assistant`` line and readable reasoning a
+        ``reasoning`` one: what the model worked out on the way is not what it
+        said to the person. Printed as replies, an OpenCode session's thoughts
+        filled the transcript and cut its tool calls into single-step groups,
+        where OpenCode's own app folds each one under "Thought". A tool call
+        becomes the structured card its tool earns (``question`` / ``file_edit``
+        / ``todo``), else one plain ``tool`` entry, and every one of them
+        carries the call's :class:`ToolCall`. This is the projection for any
+        provider whose tool payloads need no provider-specific fold.
+
+        Args:
+            message: The assistant message to project.
+            outcomes: The spine's ``tool_use_id`` → outcome map, so a question
+                renders answered and a call knows whether it has come back.
+
+        Returns:
+            The entries in block order, unstamped: the turn builder sets ``at``.
+        """
+        entries: list[DigestEntry] = []
+        for block in message.content:
+            if block.type in ("text", "thinking"):
+                if block.text and block.text.strip():
+                    entries.append(
+                        cls("assistant" if block.type == "text" else "reasoning", block.text)
+                    )
+            elif block.type == "tool_use" and block.tool_name:
+                name = block.tool_name
+                cid = block.tool_use_id
+                call = ToolCall.from_block(block, outcomes, called_at=message.timestamp)
+                questions = AgentQuestion.from_tool_call(name, block.tool_input, cid or "")
+                if questions:
+                    resolved = (
+                        (q.resolved(outcomes[cid].text) for q in questions)
+                        if cid is not None and cid in outcomes
+                        else questions
+                    )
+                    entries.extend(
+                        cls("question", q.prompt, question=q, tool=call) for q in resolved
+                    )
+                elif FileEdit.recognizes(name) and (
+                    edits := FileEdit.from_tool_call(name, block.tool_input)
+                ):
+                    entries.extend(
+                        cls("file_edit", f"{name} {e.path}".strip(), file_edit=e, tool=call)
+                        for e in edits
+                    )
+                elif TodoList.recognizes(name) and (
+                    todos := TodoList.from_tool_call(name, block.tool_input)
+                ):
+                    entries.extend(cls("todo", lst.summary, todo=lst, tool=call) for lst in todos)
+                else:
+                    entries.append(cls("tool", name, tool=call))
+        return entries
 
 
 @dataclass(slots=True, frozen=True)

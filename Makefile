@@ -246,9 +246,14 @@ webapp-bundle: webapp-install  ## Build the standalone dashboard into src/grove/
 
 # ─── systemd (Linux user-scope) ─────────────────────────────────────────────
 #
+# `grove setup` (or `grove service install`) is the way to run Grove as a
+# service on macOS and Linux alike. These targets remain for a checkout that
+# wants custom ports or the networked MCP unit.
+#
 # Installs ~/.config/systemd/user/grove-daemon.service (always),
 # grove-webapp.service (only when WITH_WEBAPP=1), and grove-mcp.service
-# (only when WITH_MCP=1). Templates live in packaging/systemd/*.service.in;
+# (only when WITH_MCP=1). Templates live in src/grove/core/data/services, where
+# the wheel ships them and `grove setup` renders the same files on any host;
 # @PLACEHOLDER@ tokens are substituted by sed at install time.
 #
 # Quick reference:
@@ -263,7 +268,7 @@ webapp-bundle: webapp-install  ## Build the standalone dashboard into src/grove/
 # See packaging/systemd/README.md for the full reference.
 
 SYSTEMD_USER_DIR ?= $(HOME)/.config/systemd/user
-SYSTEMD_TEMPLATE_DIR := $(CURDIR)/packaging/systemd
+SYSTEMD_TEMPLATE_DIR := $(CURDIR)/src/grove/core/data/services
 
 # GROVE_BIN / MCP_BIN / NPM_BIN / NODE_BIN_DIR are defined with the webapp
 # block above, which consumes them in immediately-expanded assignments.
@@ -395,3 +400,4 @@ systemd-status:  ## Show status of installed grove user units
 	  systemctl --user --no-pager status $$u 2>&1 | head -10 || true; \
 	  echo; \
 	done
+

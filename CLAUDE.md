@@ -45,7 +45,7 @@ When you own a tracker issue end-to-end, drive it to a merged PR on this loop. B
 | `src/grove/tui/` | Textual terminal UI | [tui/CLAUDE.md](src/grove/tui/CLAUDE.md) + the **TUI** visual contract [docs/design-system.md](docs/design-system.md) |
 | `webapp/` | assistant-ui-native web dashboard (fleet, workspace transcript + work panel, usage, host-wide session catalog); owns no bespoke components | [webapp/CLAUDE.md](webapp/CLAUDE.md) + the **web** visual contract [webapp/design-system.md](webapp/design-system.md) |
 | `docs/` | published mkdocs site | [docs/CLAUDE.md](docs/CLAUDE.md) |
-| `packaging/` | systemd-user service units + clean-install smoke | [packaging/CLAUDE.md](packaging/CLAUDE.md) |
+| `packaging/` | the PyPI release, the `make systemd` units + clean-install smoke | [packaging/CLAUDE.md](packaging/CLAUDE.md) |
 | `tests/` | pytest suite + CI/lint gotchas | [tests/CLAUDE.md](tests/CLAUDE.md) |
 
 ## The distributed CLAUDE.md tree
@@ -115,7 +115,7 @@ Grove is one event loop (daemon), one UI thread (TUI), and a lot of slow blockin
 
 ## Running, testing, linting
 
-- Install (editable, all surfaces): `uv tool install --reinstall --force --editable '.[all]'` from the repo root, then `systemctl --user restart grove-daemon`. Every surface is a base dependency now, so `[all]` is an empty alias kept for old specs; see [packaging](packaging/CLAUDE.md) for the PyPI release.
+- Install (editable, all surfaces): `uv tool install --reinstall --force --editable '.[all]'` from the repo root, then restart the daemon (`systemctl --user restart grove-daemon`, or `launchctl kickstart -k gui/$(id -u)/com.grove.daemon` on macOS). `./tools/reinstall.sh` does all of it on either. Every surface is a base dependency now, so `[all]` is an empty alias kept for old specs; see [packaging](packaging/CLAUDE.md) for the PyPI release.
 - Tests: `uv run pytest`. Lint: `make lint` is the full gate — `ruff check`, `ruff format --check`, `mypy src/grove`, `lint-imports` in sequence. Always run the full target before pushing, never just `ruff check`.
 - **Long suites run in CI, not locally.** Run the fast gates (lint, typecheck, the unit suite) before pushing; the Playwright e2e suite and any multi-minute run belong to CI — push the branch, open a WIP pull request, and let CI report. A local e2e run on a shared host costs many minutes, competes with the live fleet, and proves nothing CI will not.
 - CI is Linux-only; cross-platform defenses are unverified by CI. See [tests/CLAUDE.md](tests/CLAUDE.md) for the Windows/macOS gotchas to reason about by hand.

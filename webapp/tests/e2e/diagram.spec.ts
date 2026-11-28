@@ -60,10 +60,10 @@ test.describe("diagram tab", () => {
     await page.getByTestId("work-panel-tab-diagram").click();
     await expect.poll(() => fits).toBeGreaterThan(hidden);
     const beforeSplit = fits;
-    await page.getByTestId("pane-split").click();
+    await page.getByTestId("pane-toggle").click();
     await expect.poll(() => fits).toBeGreaterThan(beforeSplit);
     const beforeWork = fits;
-    await page.getByTestId("pane-work").click();
+    await page.getByTestId("pane-toggle").click();
     await expect.poll(() => fits).toBeGreaterThan(beforeWork);
     await page.unrouteAll({ behavior: "wait" });
   });
@@ -159,10 +159,7 @@ test.describe("diagram tab", () => {
     );
     const before = (await page.getByTestId("diagram-frame").boundingBox())!;
     await page.getByTestId("diagram-expand").click();
-    await expect(page.getByTestId("pane-work")).toHaveAttribute(
-      "data-state",
-      "active",
-    );
+    await expect(page.getByTestId("pane-toggle")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("work-panel-tab-diagram")).toHaveAttribute(
       "data-state",
       "active",

@@ -30,7 +30,8 @@ const DOCUMENTED_ROLES = [
   "0     list rows, table cells",
   "2.3   keycaps, badges, inner cells, code blocks",
   "3.45  buttons, inputs, selects, tab triggers, chips",
-  "5.75  cards, composer, popovers, dialogs, the page panel",
+  "5.75  cards, composer, popovers, dialogs",
+  "8     shell panels only, through `--shell-radius`",
   "full  circles only — status dots, avatars, brand marks, spinners",
 ] as const;
 

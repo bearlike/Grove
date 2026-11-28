@@ -1547,6 +1547,7 @@ export const FIXTURE_AGENTS: AgentSummaryView[] = [
     models: [],
     launch_modes: ["terminal"],
     runtimes: ["host", "container"],
+    seedable: false,
   },
   {
     name: "Claude Code (default)",
@@ -1557,6 +1558,7 @@ export const FIXTURE_AGENTS: AgentSummaryView[] = [
     efforts: ["low", "medium", "high", "xhigh", "max"],
     launch_modes: ["native", "terminal"],
     runtimes: ["host", "container", "remote"],
+    seedable: false,
   },
   {
     name: "claude-terminal",
@@ -1567,6 +1569,7 @@ export const FIXTURE_AGENTS: AgentSummaryView[] = [
     efforts: ["low", "medium", "high", "xhigh", "max"],
     launch_modes: ["native", "terminal"],
     runtimes: ["host", "container", "remote"],
+    seedable: false,
   },
 ];
 

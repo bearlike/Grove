@@ -46,6 +46,7 @@ import sys
 import urllib.request
 import uuid
 from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -680,6 +681,29 @@ class ClaudeHook:
         queue behind it, and no failure here may break a read.
         """
         spool = paths.agent_hook_spool_dir(sidecar_dir) if spool_dir is None else spool_dir
+        try:
+            # Every read drains, so an empty spool must cost no lock.
+            if entries is None and not any(spool.iterdir()):
+                return 0
+        except OSError:
+            return 0
+        # ONE FOLDER AT A TIME. Each fold is a read-modify-write of a sidecar,
+        # and the claim only makes a PAYLOAD exclusive: two drainers each took
+        # one of two drops for the same session and folded them at once, so a
+        # cost update written from a stale read carried "compacting" back over
+        # the drop that had just cleared it. The owner never restates an end,
+        # so the step then stood until the next compaction.
+        with cls.folding(sidecar_dir):
+            return cls._drain(spool, sidecar_dir=sidecar_dir, entries=entries)
+
+    @staticmethod
+    def folding(sidecar_dir: Path) -> AbstractContextManager[None]:
+        """Hold the one lock every sidecar read-modify-write takes, across processes."""
+        return paths.exclusive_lock(sidecar_dir / "fold")
+
+    @classmethod
+    def _drain(cls, spool: Path, *, sidecar_dir: Path, entries: Sequence[Path] | None) -> int:
+        """Claim and fold the spool in mtime order; the caller holds `folding`."""
         try:
             # A CLAIM IS NOT A DELIVERY, so an orphaned claim is re-discovered.
             # A drainer that died between the rename below and its fold left the
@@ -1486,19 +1510,23 @@ def run_hook_from_stdin(argv: Sequence[str] | None = None) -> int:
         # The statusLine arm: fold the window and never push — the next hook
         # event or poll tick carries it. Drawing the row is the producer's job
         # (`grove.hook_producer`), which is the process Claude Code runs.
-        ClaudeHook.record_statusline(
+        with ClaudeHook.folding(paths.agent_sidecar_dir()):
+            ClaudeHook.record_statusline(
+                payload,
+                sidecar_dir=paths.agent_sidecar_dir(),
+                tmux_pane=tmux_pane_identity(),
+                now=datetime.now(tz=UTC),
+            )
+        return 0
+    # The same lock the drain holds: this process writes a sidecar the daemon
+    # may be folding a spooled drop into at this instant.
+    with ClaudeHook.folding(paths.agent_sidecar_dir()):
+        ClaudeHook.record_event(
             payload,
             sidecar_dir=paths.agent_sidecar_dir(),
             tmux_pane=tmux_pane_identity(),
             now=datetime.now(tz=UTC),
         )
-        return 0
-    ClaudeHook.record_event(
-        payload,
-        sidecar_dir=paths.agent_sidecar_dir(),
-        tmux_pane=tmux_pane_identity(),
-        now=datetime.now(tz=UTC),
-    )
     # After the sidecar, never before: the file is the offline truth and the
     # push only asks the daemon to look at it sooner.
     if daemon_url:

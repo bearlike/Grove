@@ -141,6 +141,10 @@ Two rules generalize. **Ask what a request needs that only its own side effect c
 
 Two rules. **Use `default_factory` for an optional collection on any wire model** — it is also the right Python idiom, so the fix costs nothing. And **`required` is not the field that decides optionality in the generated client**; reading the schema's `required` array and concluding the TS will be optional is exactly the wrong inference, which is what made this look like a codegen bug rather than a declaration one. Pinned in `tests/core/test_create_attachments.py` as a SCHEMA assertion, because the schema is the boundary this suite can hold and `openapi-typescript` is not runnable from it.
 
+## Where a workspace runs is the hub's column, not the node's
+
+`node` on `WorkspaceActivityView`, `ProjectGroupView` and `DashboardSnapshotView` is filled only by a federation hub, on the rows it relays (`on_node`, `spanning`, `with_row` are the three operations, on the views because they are view state). It is deliberately NOT on `WorkspaceStateView`: a node keeps no view of how it is listed, and a forwarded `GET /workspaces/{id}` would arrive without it and overwrite a stamped one in any client that grafts states onto rows. `None` means the daemon that answered, so a plain daemon's wire is unchanged.
+
 ## Two traps
 
 - **A `from_*` classmethod that constructs a View from a live engine dataclass needs a module-scope import of that dataclass, not a `TYPE_CHECKING` one.** `activity.py` gets away with `TYPE_CHECKING` because it needs the engine dataclass only as a *type*. New contract fields default so old clients decode without a schema bump — a field a wire consumer might not send yet must never be required.

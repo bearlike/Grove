@@ -89,7 +89,6 @@ from grove.core.agents.model import (
     ContentBlock,
     ContextWindow,
     DigestEntry,
-    FileEdit,
     FinalResult,
     MessageRole,
     OrderedDigest,
@@ -101,7 +100,6 @@ from grove.core.agents.model import (
     SessionTurn,
     TodoList,
     TokenUsage,
-    ToolCall,
     ToolOutcome,
     final_result_from_messages,
     latest_todo_from_messages,
@@ -1732,41 +1730,7 @@ class _RolloutParser:
         needed no Codex-specific branch: an open ``function_call`` with no
         ``function_call_output`` for its ``call_id`` is exactly an unresolved
         entry in ``outcomes``."""
-        entries: list[DigestEntry] = []
-        for block in message.content:
-            if block.type in ("text", "thinking"):
-                if block.text and block.text.strip():
-                    entries.append(DigestEntry("assistant", block.text))
-            elif block.type == "tool_use" and block.tool_name:
-                name = block.tool_name
-                cid = block.tool_use_id
-                call = ToolCall.from_block(block, outcomes, called_at=message.timestamp)
-                questions = AgentQuestion.from_tool_call(name, block.tool_input, cid or "")
-                if questions:
-                    resolved = (
-                        (q.resolved(outcomes[cid].text) for q in questions)
-                        if cid is not None and cid in outcomes
-                        else questions
-                    )
-                    entries.extend(
-                        DigestEntry("question", q.prompt, question=q, tool=call) for q in resolved
-                    )
-                elif FileEdit.recognizes(name) and (
-                    edits := FileEdit.from_tool_call(name, block.tool_input)
-                ):
-                    entries.extend(
-                        DigestEntry("file_edit", f"{name} {e.path}".strip(), file_edit=e, tool=call)
-                        for e in edits
-                    )
-                elif TodoList.recognizes(name) and (
-                    todos := TodoList.from_tool_call(name, block.tool_input)
-                ):
-                    entries.extend(
-                        DigestEntry("todo", lst.summary, todo=lst, tool=call) for lst in todos
-                    )
-                else:
-                    entries.append(DigestEntry("tool", name, tool=call))
-        return entries
+        return DigestEntry.from_assistant(message, outcomes)
 
     def first_human_text(self) -> str | None:
         return self._first_human_text()
@@ -1949,6 +1913,11 @@ class CodexAdapter:
     efforts: tuple[str, ...] = ("minimal", "low", "medium", "high", "xhigh")
     native_controls: frozenset[str] = frozenset()
 
+    def mint_session_id(self, *, fork: bool = False) -> str | None:
+        """``None``: Codex mints the thread id itself and takes none at launch."""
+        del fork
+        return None
+
     def launch_decoration(self, session_id: str, *, resume: bool = False) -> list[str]:
         """Empty for a fresh run — Codex mints its own thread id, with no flag to
         set it, so ``_mint_agent_session_id`` returns ``None`` and Grove tracks it
@@ -1967,7 +1936,7 @@ class CodexAdapter:
         del session_id
         return []
 
-    def fork_decoration(self, source_session_id: str) -> list[str]:
+    def fork_decoration(self, source_session_id: str, *, native: bool = False) -> list[str]:
         """``fork <uuid>``, the subcommand that copies a session into a new thread.
 
         It rides after the configured command for the same reason ``resume``
@@ -1977,19 +1946,27 @@ class CodexAdapter:
 
         Args:
             source_session_id: The thread whose conversation is copied.
+            native: Unused; the owned launch reads the same two tokens.
 
         Returns:
             The subcommand and its argument.
         """
+        del native
         return [FORK_SUBCOMMAND, source_session_id]
 
-    def model_decoration(self, model: str) -> list[str]:
+    def prompt_decoration(self, prompt: str) -> list[str]:
+        """``[]``: a Codex terminal's first prompt is not sent on the launch."""
+        del prompt
+        return []
+
+    def model_decoration(self, model: str, *, native: bool = False) -> list[str]:
         """``--model <id>`` — Codex CLI's per-launch model selector.
 
         Independent of correlation: Codex mints no session id, but it still
         honors ``--model`` at launch, so this rides the command even though
         ``launch_decoration`` is empty.
         """
+        del native
         return ["--model", model]
 
     def effort_decoration(self, effort: str) -> list[str]:

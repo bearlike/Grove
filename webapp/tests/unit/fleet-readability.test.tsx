@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { WorkspaceCard } from "@/components/grove/fleet/workspace-card";
-import { SessionMetadata, WorkspaceMetrics } from "@/components/grove/fleet/workspace-metrics";
+import { WorkspaceMetrics } from "@/components/grove/fleet/workspace-metrics";
 import { workspaceStatusText } from "@/components/grove/fleet/workspace-status";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { PhaseView } from "@/lib/grove/api";
@@ -56,12 +56,7 @@ describe("the Grove status is a report, not a prompt", () => {
 describe("the same labelled change vocabulary reaches both surfaces", () => {
   const ws = { ...workspace({ id: "changed" }), diff_added: 12345, diff_removed: 25, dirty_files: 3, base_ahead: 7, base_behind: 2, queue: { pending: 4 } };
 
-  it("keeps the change figures on the card and off the two-line rail row", () => {
-    const rail = renderToStaticMarkup(<SessionMetadata workspace={ws} />);
-    for (const gone of ["rail-ledger", "rail-dirty", "rail-added", "rail-removed", "rail-divider", "+12.3K"]) {
-      expect(rail, gone).not.toContain(gone);
-    }
-    expect(rail).toContain('data-testid="rail-times"');
+  it("keeps the change figures on the card", () => {
     const card = renderToStaticMarkup(<WorkspaceMetrics workspace={ws} />);
     expect(card).toContain("+12.3K");
     expect(card).toContain("text-warning");

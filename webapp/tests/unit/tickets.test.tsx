@@ -90,7 +90,7 @@ function card({
   // it here would put a second variable in assertions that count badges.
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <TicketRefsCard repoRoot={REPO} refs={refs} phase={null} />
+      <TicketRefsCard repo={{ node: null, root: REPO }} refs={refs} phase={null} />
     </QueryClientProvider>,
   );
 }
@@ -143,10 +143,10 @@ describe("the card with nothing attached", () => {
     expect(html).not.toContain("No ticket provider is enabled");
   });
 
-  it("renders outside a card so the alert does not nest a second surface", () => {
+  it("sits in the section's own card and adds no card of its own", () => {
     const html = card({ refs: [], providers: [provider()] });
 
-    expect(html).not.toContain('data-slot="card"');
+    expect(html.match(/data-slot="card"/g)).toHaveLength(1);
   });
 });
 

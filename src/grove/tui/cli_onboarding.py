@@ -1,4 +1,4 @@
-"""``grove skills`` / ``grove mcp`` — onboard Claude Code / Codex onto Grove.
+"""``grove skills`` / ``grove mcp`` — onboard Claude Code, Codex and OpenCode onto Grove.
 
 Thin CLI shell over the side effects in `core/agents/onboarding.py`: this
 module owns only the two CLI concerns the engine deliberately stays out of —
@@ -40,6 +40,7 @@ class TargetChoice(StrEnum):
 class AgentChoice(StrEnum):
     claude = "claude"
     codex = "codex"
+    opencode = "opencode"
     all = "all"
 
 
@@ -51,12 +52,12 @@ _STATUS_COLOR = {
 
 skills_app = typer.Typer(
     name="skills",
-    help="Discover with list --details, read with show NAME, or install for Claude/Codex.",
+    help="Discover with list --details, read with show NAME, or install for your agent CLIs.",
     no_args_is_help=True,
 )
 mcp_app = typer.Typer(
     name="mcp",
-    help="Register Grove itself as an MCP server with Claude Code / Codex.",
+    help="Register Grove itself as an MCP server with Claude Code, Codex and OpenCode.",
     no_args_is_help=True,
 )
 init_app = typer.Typer(
@@ -127,7 +128,9 @@ def run_onboarding(
 _TARGET_OPTION = typer.Option(
     None, "--target", "-t", help="user | project | all. Omit to be asked."
 )
-_AGENT_OPTION = typer.Option(AgentChoice.all, "--agent", "-a", help="claude | codex | all.")
+_AGENT_OPTION = typer.Option(
+    AgentChoice.all, "--agent", "-a", help="claude | codex | opencode | all."
+)
 
 
 @skills_app.command("install")
@@ -135,7 +138,7 @@ def skills_install(
     target: TargetChoice | None = _TARGET_OPTION,
     agent: AgentChoice = _AGENT_OPTION,
 ) -> None:
-    """Copy Grove's bundled skills into Claude/Codex skill directories."""
+    """Copy Grove's bundled skills into each agent CLI's skills directory."""
     repo_root = detect_root(Path.cwd())
     with clean_exit():
         if target == TargetChoice.project and repo_root is None:
@@ -182,7 +185,7 @@ def mcp_install(
     target: TargetChoice | None = _TARGET_OPTION,
     agent: AgentChoice = _AGENT_OPTION,
 ) -> None:
-    """Register this Grove install as an MCP server via `claude`/`codex mcp add`."""
+    """Register this Grove install as an MCP server via each agent CLI's own `mcp add`."""
     repo_root = detect_root(Path.cwd())
     with clean_exit():
         if target == TargetChoice.project and repo_root is None:

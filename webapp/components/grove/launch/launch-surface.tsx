@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Suspense } from "react";
 import { FolderPlusIcon } from "lucide-react";
 
@@ -17,7 +16,7 @@ import { LaunchSuggestions } from "@/components/grove/launch/launch-suggestions"
 import { projectSelectionValues } from "@/components/grove/launch/controls/project-pill";
 import { useAddProjectUi } from "@/components/grove/projects/add-project-store";
 import { LAUNCH_TESTIDS, useLaunchControls } from "@/components/grove/launch/launch-state";
-import { useOnboardingDemands, useOnboardingUi } from "@/components/grove/onboarding";
+import { useOnboardingDemands } from "@/components/grove/onboarding";
 
 /** The blank task brief that starts a new Grove workspace. */
 export function LaunchSurface(): React.ReactNode {
@@ -32,13 +31,11 @@ function LaunchSurfaceContent(): React.ReactNode {
   const { set } = useLaunchControls();
   const openWizard = useAddProjectUi((state) => state.openWizard);
   const moreOptions = useCreateWorkspaceUi((state) => state.open);
-  const openMoreOptions = useCreateWorkspaceUi((state) => state.setOpen);
   const fleet = useFleetSnapshot();
   const noProjects = !fleet.isPending && !fleet.isError && fleet.data?.projects.length === 0;
   // The draft lives in the shell (`LaunchDraftProvider`): the expand dialog
   // and More options both MOVE this composer, and neither move may lose it.
   const { launch } = useLaunchDraft();
-  const openTour = useOnboardingUi((state) => state.setOpen);
   useCloseAnnotationOnUnmount();
   useOnboardingDemands(launch);
 
@@ -57,13 +54,14 @@ function LaunchSurfaceContent(): React.ReactNode {
       className="launch-surface flex min-h-0 flex-1 flex-col overflow-y-auto"
       data-testid={LAUNCH_TESTIDS.page}
       // Only the measure; wider than a reply so the shelf's spelled-out values fit one row.
-      style={{ ["--thread-max-width" as string]: "64rem" }}
+      style={{ ["--thread-max-width" as string]: "48rem" }}
     >
-      <div className="mx-auto flex w-full max-w-(--thread-max-width) flex-1 flex-col justify-center gap-6 px-4 py-8 md:pb-24">
+      <div className="mx-auto flex w-full max-w-(--thread-max-width) flex-1 flex-col justify-center gap-11 px-4 py-8 md:pb-12">
         <div className="launch-greeting flex items-center justify-center gap-3">
-          <AppLogo className="size-9" data-testid={LAUNCH_TESTIDS.brand} />
+          <AppLogo className="size-10" data-testid={LAUNCH_TESTIDS.brand} />
           <h1
-            className="text-content-primary text-2xl font-medium"
+            // The rail title's serif, so the two brand moments match.
+            className="text-content-primary font-serif text-4xl font-normal"
             data-testid={LAUNCH_TESTIDS.headline}
           >
             What should we work on?
@@ -99,7 +97,9 @@ function LaunchSurfaceContent(): React.ReactNode {
               size="sm"
               data-testid="launch-add-project"
               onClick={() =>
-                openWizard({ onAdded: (added) => set(projectSelectionValues(added)) })
+                openWizard({
+                  onAdded: (added) => set(projectSelectionValues({ ...added, node: null })),
+                })
               }
             >
               <FolderPlusIcon className="size-[1em] shrink-0" aria-hidden />
@@ -108,21 +108,6 @@ function LaunchSurfaceContent(): React.ReactNode {
           </div>
         ) : null}
         <LaunchSuggestions onTry={tryPreset} />
-        <div
-          className="flex items-center justify-center gap-1"
-          data-testid={LAUNCH_TESTIDS.footerLinks}
-        >
-          <Button variant="ghost" size="sm" onClick={() => openMoreOptions(true)}
-            data-testid="launch-more-options">
-            More options
-          </Button>
-          <Button variant="ghost" size="sm" asChild>
-            <Link href="/fleet">Go to fleet</Link>
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => openTour(true)} data-testid="launch-take-tour">
-            Take the tour
-          </Button>
-        </div>
       </div>
     </main>
   );

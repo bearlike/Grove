@@ -93,18 +93,25 @@ def make_require_principal(
     auth_store: SessionStore,
     enabled: bool,
     oidc: OidcVerifier | None = None,
-    federated: bool = False,
+    people_only: bool = False,
 ) -> Callable[[Request], Awaitable[Principal]]:
     """Build the dependency every authenticated route takes: the caller, or a 401.
 
     Two bearers are accepted. An OIDC ID token from the configured issuer is
     verified against its JWKS. Anything else is a Grove session bearer from
     ``auth.json``: a person's, minted by the OIDC exchange, or the local user's,
-    minted by pairing. In a federation the local user is refused, because a
-    paired bearer names a device rather than a person and the hub must know who.
+    minted by pairing.
 
     The principal is also left on ``request.state.principal`` for a handler
     that needs it without taking a second dependency.
+
+    Args:
+        auth_store: Where Grove session bearers are validated.
+        enabled: Whether auth is on at all; off admits every caller as local.
+        oidc: The issuer's verifier, or ``None`` when no ID token is accepted.
+        people_only: Refuse the local user. A federation whose people sign in
+            sets it, because a paired bearer names a device and the hub must
+            know which person is asking.
     """
     require_session = make_require_session(auth_store=auth_store, enabled=enabled)
 
@@ -120,7 +127,7 @@ def make_require_principal(
                 ) from exc
         else:
             principal = Principal.of_session(await require_session(request))
-        if federated and principal.kind == "local":
+        if people_only and principal.kind == "local":
             raise _http_for(AuthModeConflict("in a federation a person signs in; pairing is off"))
         request.state.principal = principal
         return principal
@@ -222,19 +229,20 @@ def build_auth_router(
     auth_store: SessionStore,
     require_principal: Callable[[Request], Awaitable[Principal]],
     oidc: OidcVerifier | None = None,
-    federated: bool = False,
+    people_only: bool = False,
 ) -> APIRouter:
     """Auth endpoints. Pairing, its poll and the OIDC exchange are unauthenticated by design.
 
-    In a federation pairing refuses with ``auth_mode_conflict``: a paired bearer
-    names a device, and every daemon there needs to know which person is asking.
+    Where only people sign in (``people_only``) pairing refuses with
+    ``auth_mode_conflict``: a paired bearer names a device, and every daemon
+    there needs to know which person is asking.
     """
 
     router = APIRouter(prefix="/auth", tags=["auth"])
 
     @router.post("/pair", response_model=PairingChallengeView)
     async def pair_init(req: PairRequest, request: Request) -> PairingChallengeView:
-        if federated:
+        if people_only:
             raise _http_for(AuthModeConflict("in a federation a person signs in; pairing is off"))
         try:
             challenge = auth_store.pair_init(

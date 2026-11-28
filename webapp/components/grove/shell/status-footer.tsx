@@ -47,7 +47,7 @@ export function StatusFooter({
       // the theme boundary. NOT `h-6`: that is 1.5rem, which renders 19.19px
       // at this app's 80% density root — measured on the deployed page.
       // `text-xs` HERE and nowhere below it: one size for the whole band.
-      className="status-footer footer-rule flex shrink-0 min-w-0 items-center overflow-hidden border-t bg-surface-sunken text-xs text-content-secondary whitespace-nowrap"
+      className="status-footer footer-rule flex shrink-0 min-w-0 items-center overflow-hidden border-t bg-surface-rail text-xs text-content-secondary whitespace-nowrap"
       data-testid="status-footer"
     >
       {/* TWO COMPOSITIONS, ONE BAND (#815). Narrow viewports cannot fit the

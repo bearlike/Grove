@@ -5,16 +5,13 @@ const sidebar = readFileSync("components/grove/shell/app-sidebar.tsx", "utf8");
 const account = readFileSync("components/grove/account/index.tsx", "utf8");
 
 describe("sidebar footer", () => {
-  it("keeps the existing rail-route census in two focused footer layouts", () => {
-    const routeCensus = sidebar.slice(
-      sidebar.indexOf("RAIL_ITEMS.map"),
-      sidebar.indexOf("</div>", sidebar.indexOf("RAIL_ITEMS.map")),
-    );
+  it("hands the rail-route census to the list, leaving the footer to the account alone", () => {
+    const footer = sidebar.slice(sidebar.indexOf("flex-col border-t"));
 
-    expect(routeCensus).toContain("RAIL_ITEMS.map");
-    expect(sidebar).toContain('"flex flex-col gap-1.5"');
-    expect(sidebar).toContain('"grid grid-cols-2 gap-1.5"');
-    expect(routeCensus).toContain("<NavRow");
+    expect(sidebar.indexOf("{RAIL_ITEMS.map((item) => (")).toBeGreaterThan(sidebar.indexOf("nav={"));
+    expect(sidebar.match(/RAIL_ITEMS\.map/g)).toHaveLength(1);
+    expect(footer.slice(0, footer.indexOf("</ScannedTextScope>"))).not.toContain("<NavRow");
+    expect(footer).toContain("<AccountMenu");
   });
 
   it("keeps one native identity tooltip instead of stacking it with the identity value title", () => {

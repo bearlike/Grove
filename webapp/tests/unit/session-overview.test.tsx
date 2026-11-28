@@ -235,15 +235,15 @@ const contextText = (context: { used: number; size: number }): string => {
 /** Rows in the ticket preview, counted by the component's own testid. */
 const ticketRows = (html: string): number => count(html, 'data-testid="session-overview-ticket"');
 
-describe("the three sections", () => {
+describe("the four sections", () => {
   // The groups are named for assistive tech; dividers, not headings, separate them visually.
   const labels = (html: string): string[] =>
     [...html.matchAll(/<section aria-label="([^"]+)">/g)].map((m) => m[1]);
 
-  it("names exactly Session status, Attached tickets and Worktree, in that order", () => {
+  it("names exactly Session status, Usage, Attached tickets and Worktree, in that order", () => {
     const html = render(withRefs(fixture(), [ref("11")]));
-    expect(labels(html)).toEqual(["Session status", "Attached tickets", "Worktree"]);
-    const at = ["Session status", "Attached tickets", "Worktree"].map((name) => html.indexOf(`aria-label="${name}"`));
+    expect(labels(html)).toEqual(["Session status", "Usage", "Attached tickets", "Worktree"]);
+    const at = ["Session status", "Usage", "Attached tickets", "Worktree"].map((name) => html.indexOf(`aria-label="${name}"`));
     expect(at.every((index) => index >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
@@ -251,6 +251,7 @@ describe("the three sections", () => {
   it("still names every section for a bare workspace, rather than collapsing one away", () => {
     expect(labels(render(workspace({ id: "bare", state: "idle" })))).toEqual([
       "Session status",
+      "Usage",
       "Attached tickets",
       "Worktree",
     ]);
@@ -269,10 +270,9 @@ describe("what the card must NOT carry", () => {
     expect(text).not.toContain("grove-ws-private-id-7q");
   });
 
-  it("drops every date, whatever the format", () => {
+  it("drops raw ISO stamps: an instant is a calendar label, never a wire string", () => {
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     expect(text).not.toMatch(/\bT\d{2}:\d{2}/);
-    expect(text).not.toMatch(/\bago\b|\bcreated\b|\bupdated\b/i);
   });
 
   it("drops the branch diff line counts, which belong to the Changes tab", () => {
@@ -294,6 +294,17 @@ describe("what the card must NOT carry", () => {
     expect(html).not.toMatch(/overflow-(?:y-|x-)?(?:auto|scroll)/);
   });
 
+  it("drops the clock split, the token counts, the ticket rows and the commit, which belong to the Info tab", () => {
+    // A hover is a glance: one clock, the rollup and the branch. The rest bloated the card.
+    for (const label of ["Compute", "Tool", "Wait", "Tokens", "Commit"]) {
+      expect(html, label).not.toContain(`<dt>${label}</dt>`);
+    }
+    expect(ticketRows(html)).toBe(0);
+    expect(html).not.toContain("<table");
+    expect(section(html, "Attached tickets")).not.toMatch(/#\d+/);
+    expect(text).not.toContain("abcdef12");
+  });
+
   it("renders with no provider around it (it IS the tooltip's content)", () => {
     expect(() => render(fixture())).not.toThrow();
   });
@@ -304,24 +315,18 @@ describe("the primary session, and ONLY the primary", () => {
 
   const html = render(fixture());
 
-  it("shows the primary's model, each clock in its own row, tokens, context and native cost", () => {
+  it("shows the primary's model, wall clock, context and native cost", () => {
     expect(field(html, "Model")).toBe(PRIMARY.model);
-    expect(field(html, "Tool")).toBe(duration(PRIMARY.toolMs));
-    expect(field(html, "Wait")).toBe(duration(PRIMARY.generationMs));
-    expect(field(html, "Compute")).toBe(duration(PRIMARY.executionMs));
     expect(field(html, "Clock")).toBe(duration(PRIMARY.activeMs));
-    expect(field(html, "Tokens")).toBe(
-      `${formatTokenCount(PRIMARY.tokensIn)} in · ${formatTokenCount(PRIMARY.tokensOut)} out`,
-    );
     expect(field(html, "Context")).toBe(contextText(PRIMARY.context));
     expect(field(html, "Cost")).toBe(USD_EXACT);
   });
 
-  it("reads Compute time from execution_ms and never from the elapsed span", () => {
+  it("reads Clock from active_ms and never from labour or the elapsed span", () => {
     // Labour, wall clock and birth-to-last-event are three different durations.
-    // The decoy elapsed span is distinct from both shown clocks, so it can only
-    // appear if a row was wired to the wrong field.
-    expect(field(html, "Compute")).not.toBe(field(html, "Clock"));
+    // The decoys are distinct from the shown clock, so one can only appear if
+    // the row was wired to the wrong field.
+    expect(text).not.toContain(duration(PRIMARY.executionMs));
     expect(text).not.toContain(duration(PRIMARY.elapsedMs));
     expect(text).not.toContain(duration(CHILD.elapsedMs));
   });
@@ -358,15 +363,7 @@ describe("the primary session, and ONLY the primary", () => {
     const gappy = textOf(gappyHtml);
 
     // Every row the primary left empty says so, individually...
-    for (const label of [
-      "Model",
-      "Tool",
-      "Wait",
-      "Compute",
-      "Clock",
-      "Cost",
-      "Context",
-    ]) {
+    for (const label of ["Model", "Clock", "Cost", "Context"]) {
       expect(field(gappyHtml, label), label).toBe(NOT_REPORTED);
     }
     // ...and none of the populated child's figures filled the gap.
@@ -405,10 +402,7 @@ describe("zero is a measurement, absence is not", () => {
     const text = textOf(html);
 
     // Every measurement row the session reported as zero reads as that zero.
-    for (const label of ["Tool", "Wait", "Compute", "Clock"]) {
-      expect(field(html, label), label).toBe(duration(0));
-    }
-    expect(field(html, "Tokens")).toBe("0 in · 0 out");
+    expect(field(html, "Clock")).toBe(duration(0));
     expect(field(html, "Context")).toBe(contextText({ used: 0, size: 200_000 }));
     expect(field(html, "Cost")).toMatch(ZERO_USD);
     expect(text).not.toContain(NOT_REPORTED);
@@ -426,7 +420,7 @@ describe("zero is a measurement, absence is not", () => {
     });
     const html = render({ ...base, sessions: [silent] });
 
-    for (const label of ["Model", "Tool", "Wait", "Compute", "Clock", "Cost", "Context"]) {
+    for (const label of ["Model", "Clock", "Cost", "Context"]) {
       expect(field(html, label), label).toBe(NOT_REPORTED);
     }
     expect(textOf(html)).not.toMatch(ZERO_USD);
@@ -463,7 +457,7 @@ describe("zero is a measurement, absence is not", () => {
   it("reports a workspace with no session at all as unreported, without throwing", () => {
     const html = render(workspace({ id: "none", hasSession: false }));
 
-    for (const label of ["Model", "Tokens", "Tool", "Cost", "Context"]) {
+    for (const label of ["Model", "Clock", "Cost", "Context"]) {
       expect(field(html, label), label).toBe(NOT_REPORTED);
     }
     expect(textOf(html)).not.toContain(CHILD.model);
@@ -478,6 +472,32 @@ function PRIMARY_ACTIVITY(): Partial<Session["activity"]> {
     context: PRIMARY.context,
   };
 }
+
+describe("who is running, and when", () => {
+  it("names the agent beside its mark", () => {
+    const html = render(fixture());
+    expect(field(html, "Agent")).toContain("claude");
+    expect(html.match(/<dt>Agent<\/dt><dd>([\s\S]*?)<\/dd>/)![1]).toContain('data-testid="agent-mark"');
+  });
+
+  it("dates creation from the record and the update from the transcript", () => {
+    const [first] = fixture().sessions;
+    const moved = withSession(first, { activity: { last_event_at: "2026-03-06T07:08:09Z" } });
+    const html = render({ ...fixture(), sessions: [moved] });
+
+    expect(html).toMatch(/<dt>Created<\/dt><dd>[\s\S]*?<time dateTime="2026-03-04T05:06:07Z">/);
+    expect(html).toMatch(/<dt>Updated<\/dt><dd>[\s\S]*?<time dateTime="2026-03-06T07:08:09Z">/);
+    // The record's own write stamp is a rename or a re-attach, not activity.
+    expect(html).not.toContain("2026-03-05T05:06:07Z");
+    // No client clock on the server, so no age is claimed before mount.
+    expect(textOf(html)).not.toMatch(/\bago\b|just now/);
+  });
+
+  it("says so when no transcript has moved, rather than printing the creation time twice", () => {
+    const html = render(workspace({ id: "none", hasSession: false }));
+    expect(field(html, "Updated")).toBe("No transcript update yet");
+  });
+});
 
 describe("session status", () => {
   it("shows the phase as an icon and its canonical Sentence-case word, with the note as plain text", () => {
@@ -594,8 +614,6 @@ describe("attached tickets", () => {
     expect(body).toMatch(/\b80%/);
     expect(body).toContain("1 blocked");
     expect(body).toContain("0 of 1 at handoff");
-    // Blocked is a flag on the position, shown on the row too.
-    expect(body).toContain("Deliver · Blocked");
   });
 
   it("counts a ticket that is both handed off and blocked as done", () => {
@@ -608,70 +626,16 @@ describe("attached tickets", () => {
     expect(body).toMatch(/\b100%/);
   });
 
-  it("marks a ticket nobody reported on as Unreported, never as a first phase", () => {
-    const refs = [ref("11"), ref("12")];
-    const phase = phaseView({}, [claim("gitea:11", "verify", 3)]);
-    const body = tickets(render(withRefs(fixture(), refs, phase)));
-    const rows = body.split('data-testid="session-overview-ticket"').slice(1);
+  it("counts the header total over every attached ticket and lists none of them", () => {
+    const refs = [...["11", "12", "13", "14", "15", "16"].map((id) => ref(id)), ref("99", { kind: "pull_request" })];
+    const html = render(withRefs(fixture(), refs));
 
-    expect(rows).toHaveLength(2);
-    const byId = (id: string) => textOf(rows.find((row) => row.includes(`#${id}`))!);
-    expect(byId("11")).toContain("Verify");
-    expect(byId("12")).toContain("Unreported");
-    expect(byId("12")).not.toMatch(/Scope|Plan|Build|Verify|Deliver|Handoff/);
+    expect(textOf(tickets(html))).toContain("7 tickets");
+    expect(ticketRows(html)).toBe(0);
+    expect(textOf(tickets(html))).not.toMatch(/\+\d+ more/);
   });
 
-  describe("the three-ref preview", () => {
-    const issues = ["11", "12", "13", "14", "15", "16"].map((id) => ref(id));
-    // The PR is attached LAST, after six issues: a plain `slice(0, 3)` of the
-    // attachment order never shows it.
-    const latePr = ref("99", { kind: "pull_request", status: "open" });
-    const html = render(withRefs(fixture(), [...issues, latePr]));
-    const body = tickets(html);
-
-    it("shows an attached pull request even when it came after the first three issues", () => {
-      expect(textOf(body)).toContain("#99");
-    });
-
-    it("previews exactly three refs and counts the rest", () => {
-      expect(ticketRows(html)).toBe(3);
-      expect(body.match(/#\d+/g)).toHaveLength(3);
-      expect(textOf(body)).toContain("+4 more");
-      expect(count(html, 'data-testid="session-overview-overflow"')).toBe(1);
-    });
-
-    it("counts the header total over every attached ticket, not the preview", () => {
-      expect(textOf(body)).toContain("7 tickets");
-    });
-
-    it("shows every ref and no overflow when there are three or fewer", () => {
-      const few = render(withRefs(fixture(), [ref("21"), ref("22"), latePr]));
-
-      expect(ticketRows(few)).toBe(3);
-      expect(few).not.toContain("session-overview-overflow");
-      expect(textOf(tickets(few))).not.toMatch(/\+\d+ more/);
-    });
-
-    it("counts overflow off the total, not off what the preview happened to drop", () => {
-      const eight = render(withRefs(fixture(), [...issues, ref("17"), latePr]));
-
-      expect(ticketRows(eight)).toBe(3);
-      expect(textOf(tickets(eight))).toContain("+5 more");
-      expect(textOf(tickets(eight))).toContain("#99");
-    });
-
-    it("keeps the late PR when it is the only pull request among many issues, however many", () => {
-      const many = render(
-        withRefs(fixture(), [...Array.from({ length: 20 }, (_, i) => ref(`${100 + i}`)), latePr]),
-      );
-
-      expect(ticketRows(many)).toBe(3);
-      expect(textOf(tickets(many))).toContain("#99");
-      expect(textOf(tickets(many))).toContain("+18 more");
-    });
-  });
-
-  it("carries no tracker state column", () => {
+  it("carries no tracker state", () => {
     const refs = [
       ref("11", { status: "open" }),
       ref("12", { status: "closed" }),
@@ -682,9 +646,6 @@ describe("attached tickets", () => {
     // The tracker's open/closed/merged is a different axis from the agent's
     // phase, and this section shows the phase axis only. Scoped to the
     // section: a branch or note elsewhere may legitimately use these words.
-    // Two columns, ticket then agent phase, with no tracker-state column.
-    expect(body).not.toContain("<th");
-    expect(body.split('data-testid="session-overview-ticket"')[1]!.match(/<td>/g)).toHaveLength(2);
     expect(textOf(body)).not.toMatch(/\b(?:open|closed|merged|draft)\b/i);
   });
 });
@@ -726,22 +687,6 @@ describe("worktree", () => {
     expect(field(worktree(onBase), "Changes")).toBe("7 uncommitted");
   });
 
-  it("shows a SHORT commit as inline code, never the full hash", () => {
-    const body = worktree(fixture());
-    const full = "abcdef1234567890abcdef1234567890abcdef12";
-    const short = codes(body).find((code) => full.startsWith(code) && code.length >= 7);
-
-    expect(short).toBeDefined();
-    expect(short!.length).toBeLessThan(full.length);
-    expect(textOf(body)).not.toContain(full.slice(0, 20));
-  });
-
-  it("states there is no commit rather than inventing one", () => {
-    const body = worktree(fixture({ recent_commits: [] }));
-
-    expect(field(body, "Commit")).toBe("No commits reported");
-    expect(codes(body).some((code) => /^[0-9a-f]{7,}$/.test(code))).toBe(false);
-  });
 });
 
 describe("bounded layout", () => {
@@ -756,7 +701,7 @@ describe("bounded layout", () => {
     expect(tooltip).not.toMatch(/overflow(?:-[xy])?:\s*(?:auto|scroll)/);
     expect(tooltip).not.toMatch(/max-height/);
     expect(html).not.toMatch(/overflow-(?:y-|x-)?(?:auto|scroll)|max-h-|\bh-\[/);
-    expect(ticketRows(html)).toBe(3);
+    expect(ticketRows(html)).toBe(0);
   });
 
   it("clips long single-line values instead of growing the card", () => {

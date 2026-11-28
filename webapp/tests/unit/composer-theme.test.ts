@@ -250,10 +250,10 @@ describe("the landing page has NO decorative field", () => {
     expect(CSS).not.toMatch(/launch-grid-line/);
   });
 
-  it("gives each suggestion card the composer's plane and corner, with a hover lift", () => {
+  it("gives each suggestion tile the composer's plane, a small corner and a hover lift", () => {
     const card = classBody(".launch-suggestion");
     expect(card).toMatch(/background-color:\s*var\(--surface-raised\)/);
-    expect(card).toMatch(/border-radius:\s*24px/);
+    expect(card).toMatch(/border-radius:\s*10px/);
     expect(classBody(".launch-suggestion:hover")).toMatch(/var\(--accent\)/);
   });
 });

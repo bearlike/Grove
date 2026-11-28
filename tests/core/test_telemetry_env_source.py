@@ -260,7 +260,19 @@ def test_doctor_names_the_content_owner_and_the_correlating_id() -> None:
     assert "claude_code=external" in rows[0].detail
     assert "codex=grove" in rows[0].detail
     assert "langfuse.session.id" in rows[0].detail
+    # OpenCode has no emitter of its own, so Grove records it unless told otherwise.
+    assert "opencode=grove" in rows[0].detail
     assert rows[0].required_for == "optional"
+
+
+def test_grove_owns_opencode_content_unless_the_operator_says_otherwise() -> None:
+    """A kind with no baseline emitter must not default to nobody recording it."""
+    default = TelemetryConfig(enabled=True)
+    assert default.content_owner_for("opencode") == "grove"
+    assert default.content_owner_for("claude_code") == "external"
+    assert default.content_owner_for("codex") == "external"
+    handed_back = TelemetryConfig(enabled=True, content_owner={"opencode": "external"})
+    assert handed_back.content_owner_for("opencode") == "external"
 
 
 def test_doctor_reports_ownership_as_configured_not_as_probed(

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { pinsFirst } from "@/components/grove/fleet/sidebar-pins";
+import { splitPinned } from "@/components/grove/fleet/sidebar-pins";
 import { fleetGroups, fleetRows } from "@/components/grove/fleet/filter";
 import { project, snapshot, workspace } from "@/tests/fixtures/fleet";
 
@@ -12,25 +12,34 @@ const rows = fleetRows(snapshot([
 const ids = (items: typeof rows): string[] => items.map((row) => row.workspace.state.id);
 
 describe("sidebar pins", () => {
-  it("puts the last pin first while preserving unpinned recency and the input", () => {
-    expect(ids(pinsFirst(rows, ["last-pin", "first-pin"]))).toEqual(["last-pin", "first-pin", "recent", "beta"]);
+  it("lifts pins out in pin order while preserving unpinned recency and the input", () => {
+    const { pinned, rest } = splitPinned(rows, ["last-pin", "first-pin"]);
+    expect(ids(pinned)).toEqual(["last-pin", "first-pin"]);
+    expect(ids(rest)).toEqual(["recent", "beta"]);
     expect(ids(rows)).toEqual(["recent", "first-pin", "last-pin", "beta"]);
   });
 
   it("ignores pins outside the visible rows and keeps filtering intact", () => {
-    expect(ids(pinsFirst(rows.slice(0, 1), ["missing", "last-pin"]))).toEqual(["recent"]);
-    expect(ids(pinsFirst(rows, []))).toEqual(ids(rows));
+    expect(ids(splitPinned(rows.slice(0, 1), ["missing", "last-pin"]).pinned)).toEqual([]);
+    expect(ids(splitPinned(rows, []).rest)).toEqual(ids(rows));
   });
 
-  it("pins within each group without moving a session to another project", () => {
-    const groups = fleetGroups(rows, "project").map((group) => ({
-      ...group,
-      rows: pinsFirst(group.rows, ["beta", "last-pin", "first-pin"]),
-    }));
-    expect(groups.map((group) => [group.repoName, ids(group.rows)])).toEqual([
-      ["Alpha", ["last-pin", "first-pin", "recent"]],
-      ["Beta", ["beta"]],
+  it("gathers pins from every project into ONE group and leaves each project the rest", () => {
+    const { pinned, rest } = splitPinned(rows, ["beta", "last-pin"]);
+    expect(ids(pinned)).toEqual(["beta", "last-pin"]);
+    // Beta's only session is pinned, so Beta has no group left to head.
+    expect(fleetGroups(rest, "project").map((group) => [group.repoName, ids(group.rows)])).toEqual([
+      ["Alpha", ["recent", "first-pin"]],
     ]);
+  });
+
+  it("renders the pinned group first, foldable, with no launch button", () => {
+    const tree = readFileSync("components/grove/fleet/fleet-tree.tsx", "utf8");
+    expect(tree).toContain("...(pinned.length > 0 ? [{ key: PINNED_GROUP, repoName: null, node: null, rows: pinned }] : []),\n          ...groups,");
+    expect(tree).toContain("const groups = useMemo(() => fleetGroups(rest, groupBy), [rest, groupBy]);");
+    const pinnedHeading = tree.slice(tree.indexOf("{isPinned ? ("), tree.indexOf(") : group.repoName ? ("));
+    expect(pinnedHeading).toContain("Pinned");
+    expect(pinnedHeading).not.toContain("launch=");
   });
 
   it("adds icon-led new-tab and pin actions to the existing right-click menu", () => {

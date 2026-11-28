@@ -3,12 +3,16 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 
+import { shellTransition } from "./shell-motion";
+
 /** Where the collapse preference is remembered across navigations and reloads. */
 const STORAGE_KEY = "grove.sidebar.collapsed";
 
 interface SidebarUi {
   readonly collapsed: boolean;
   readonly mobileOpen: boolean;
+  /** Collapsed, but floating over the page while the pointer rests on the toggle or the rail. Never stored. */
+  readonly peek: boolean;
   setCollapsed(collapsed: boolean): void;
   toggleCollapsed(): void;
   setMobileOpen(open: boolean): void;
@@ -28,10 +32,30 @@ interface SidebarUi {
 export const useSidebarUi = create<SidebarUi>((set) => ({
   collapsed: false,
   mobileOpen: false,
-  setCollapsed: (collapsed) => set({ collapsed: remember(collapsed) }),
-  toggleCollapsed: () => set((state) => ({ collapsed: remember(!state.collapsed) })),
+  peek: false,
+  // A person opening or closing the rail slides it; see `shellTransition`.
+  setCollapsed: (collapsed) =>
+    shellTransition(() => set({ collapsed: remember(collapsed), peek: false })),
+  toggleCollapsed: () =>
+    shellTransition(() => set((state) => ({ collapsed: remember(!state.collapsed), peek: false }))),
   setMobileOpen: (mobileOpen) => set({ mobileOpen }),
 }));
+
+let peekTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * The pointer entered (`true`) or left (`false`) the toggle or the peeking
+ * rail. Leaving waits a moment, so crossing the gap between the two — or
+ * brushing past the edge — does not drop the rail.
+ */
+export function hoverRail(inside: boolean): void {
+  clearTimeout(peekTimer);
+  if (inside) {
+    if (useSidebarUi.getState().collapsed) useSidebarUi.setState({ peek: true });
+    return;
+  }
+  peekTimer = setTimeout(() => useSidebarUi.setState({ peek: false }), 200);
+}
 
 /** Routes whose page IS the fleet, so the rail's copy of it is redundant width. */
 const AUTO_COLLAPSE_ROUTES: readonly string[] = ["/fleet"];

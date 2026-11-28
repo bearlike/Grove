@@ -1,7 +1,20 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { PencilLineIcon, XIcon } from "lucide-react";
+import {
+  FileArchiveIcon,
+  FileBracesIcon,
+  FileCodeIcon,
+  FileIcon,
+  FileImageIcon,
+  FileMusicIcon,
+  FileSpreadsheetIcon,
+  FileTextIcon,
+  FileVideoCameraIcon,
+  PencilLineIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import {
@@ -12,6 +25,7 @@ import {
 } from "@/components/ui/tooltip";
 import { File } from "@/components/assistant-ui/file";
 import { mimeFromName } from "@/lib/grove/adapters";
+import { cn } from "@/lib/utils";
 
 /**
  * ONE file card — staged on either composer, read back off a sent turn.
@@ -39,6 +53,30 @@ function kindLabel(mimeType: string): string {
   return "File";
 }
 
+/** Extensions the MIME kind alone cannot tell apart, each to its outline glyph. */
+const GLYPH_BY_EXTENSION: Readonly<Record<string, LucideIcon>> = Object.fromEntries(
+  (
+    [
+      [FileSpreadsheetIcon, "csv tsv xls xlsx ods numbers"],
+      [FileArchiveIcon, "zip tar gz tgz bz2 xz 7z rar"],
+      [FileBracesIcon, "json jsonl yaml yml toml xml"],
+      [FileCodeIcon, "py ts tsx js jsx mjs go rs java kt c h cpp cs rb php swift sh sql html css diff patch"],
+      [FileTextIcon, "md txt log pdf doc docx rtf"],
+    ] as const
+  ).flatMap(([icon, extensions]) => extensions.split(" ").map((extension) => [extension, icon])),
+);
+
+/** One outline glyph per file, in the app's own icon set: the extension first, then the kind. */
+function fileGlyph(name: string, mimeType: string): LucideIcon {
+  const byExtension = GLYPH_BY_EXTENSION[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
+  if (byExtension) return byExtension;
+  if (mimeType.startsWith("image/")) return FileImageIcon;
+  if (mimeType.startsWith("audio/")) return FileMusicIcon;
+  if (mimeType.startsWith("video/")) return FileVideoCameraIcon;
+  if (mimeType.startsWith("text/")) return FileTextIcon;
+  return FileIcon;
+}
+
 export function AttachmentFile({
   name,
   contentType,
@@ -46,6 +84,7 @@ export function AttachmentFile({
   state = "done",
   onEdit,
   onRemove,
+  onOpen,
 }: {
   readonly name: string;
   /** The browser's recorded guess; the filename is the fallback, through the
@@ -64,8 +103,12 @@ export function AttachmentFile({
    * mid-upload, because the editor rasterizes pixels and a file whose bytes
    * are already leaving cannot be overwritten in place. */
   readonly onEdit?: (() => void) | undefined;
+  /** Open the file in the viewer. Given only where its bytes can be read back
+   * (a sent message in a workspace), which makes the whole card the control. */
+  readonly onOpen?: (() => void) | undefined;
 }): ReactNode {
   const mimeType = contentType || mimeFromName(name);
+  const Glyph = fileGlyph(name, mimeType);
   const editable = state === "done" && onEdit !== undefined && mimeType.startsWith("image/");
   return (
     <File.Root
@@ -73,14 +116,38 @@ export function AttachmentFile({
       data-state={state}
       // Several facts about one object, not a control — and an unnamed group is
       // announced as nothing, so the filename names it.
-      role="group"
-      aria-label={name}
+      role={onOpen ? "button" : "group"}
+      aria-label={onOpen ? `Open ${name}` : name}
+      tabIndex={onOpen ? 0 : undefined}
+      onClick={onOpen}
+      onKeyDown={
+        onOpen
+          ? (event) => {
+              if (event.target !== event.currentTarget) return;
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              onOpen();
+            }
+          : undefined
+      }
       // ONE WIDTH ON EVERY SURFACE: `File.Root` otherwise sizes to its content,
       // so a staged card and a sent one differed by the remove button only one
       // of them has. `max-w-full` is what still lets it shrink in a narrow pane.
-      className="attachment-card w-72 min-w-0 max-w-full"
+      className={cn(
+        "attachment-card w-72 min-w-0 max-w-full",
+        onOpen && "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+      )}
     >
-      <File.Icon mimeType={mimeType} />
+      {/* An outline glyph in the tile's own hue: the tint says "image,
+          document, data" at a glance, the glyph says which. */}
+      <span
+        aria-hidden
+        className="attachment-tile flex size-9 shrink-0 items-center justify-center"
+        data-kind={kindLabel(mimeType).toLowerCase()}
+        data-testid="attachment-tile"
+      >
+        <Glyph className="size-5 shrink-0" strokeWidth={1.5} />
+      </span>
       <span className="flex min-w-0 flex-1 flex-col">
         {/* A TOOLTIP, NOT A `title`: the name is the one string that truncates,
             a native tooltip is mouse-only, and the two cannot be stacked

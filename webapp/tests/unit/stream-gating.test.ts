@@ -9,7 +9,7 @@ import {
   type StreamAction,
 } from "@/lib/grove/adapters";
 import { backstopInterval } from "@/lib/grove/hooks";
-import { sessionSetChanged } from "@/lib/grove/hooks/stream";
+import { sessionSetChanged, todoProgressChanged } from "@/lib/grove/hooks/stream";
 import type {
   CommitSummaryView,
   DashboardEvent,
@@ -67,6 +67,28 @@ describe("sessionSetChanged", () => {
     expect(sessionSetChanged(both, { ...both, sessions: [...both.sessions].reverse() })).toBe(false);
     expect(sessionSetChanged(a, both)).toBe(true);
     expect(sessionSetChanged(both, a)).toBe(true);
+  });
+});
+
+describe("todoProgressChanged", () => {
+  const plan = (completed: number, in_progress: number, pending: number) => ({
+    total: completed + in_progress + pending,
+    completed,
+    in_progress,
+    pending,
+  });
+
+  it("re-reads the list when a plan appears, moves or is cleared, and not otherwise", () => {
+    const none = workspace({ id: "a" });
+    const started = { ...none, todo: plan(0, 1, 3) };
+    // A workspace opened before its agent wrote a plan: the list must be read again.
+    expect(todoProgressChanged(none, started)).toBe(true);
+    expect(todoProgressChanged(started, { ...none, todo: plan(1, 1, 2) })).toBe(true);
+    expect(todoProgressChanged(started, none)).toBe(true);
+    expect(todoProgressChanged(started, { ...started, dirty_files: 3 })).toBe(false);
+    expect(todoProgressChanged(none, { ...none, dirty_files: 3 })).toBe(false);
+    // The first row an open page sees is not a change; the page just read the list.
+    expect(todoProgressChanged(null, started)).toBe(false);
   });
 });
 

@@ -18,7 +18,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { AdaptiveTabsList, AdaptiveTabsTrigger } from "./adaptive-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { diagramOf } from "@/lib/grove/api";
-import type { CommitSummaryView, WorkspacePeekView } from "@/lib/grove/api";
+import type { CommitSummaryView, RepoRef, WorkspacePeekView } from "@/lib/grove/api";
 import { useWorkspacePanels } from "@/lib/grove/hooks";
 import {
   offeredPanelTabs,
@@ -105,7 +105,8 @@ export function WorkPanel({
   commits,
   tab,
   onTabChange,
-  repoRoot,
+  repo,
+  node = null,
   privileged,
 }: {
   peek: WorkspaceRead;
@@ -113,7 +114,10 @@ export function WorkPanel({
   commits: CommitSummaryView[] | undefined;
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
-  repoRoot: string | null;
+  /** The checkout's address, or `null` to resolve nothing against it. */
+  repo: RepoRef | null;
+  /** The node the workspace runs on, when the fleet spans more than one. */
+  node?: string | null;
   /**
    * Everything only a caller with a Grove session can supply — and therefore
    * everything only such a caller may see.
@@ -200,7 +204,8 @@ export function WorkPanel({
         <InfoTab
           peek={peek}
           activity={activity}
-          repoRoot={repoRoot}
+          repo={repo}
+          node={node}
           identity={privileged?.peek.state}
           onNavigate={onTabChange}
         />

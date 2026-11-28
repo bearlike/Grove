@@ -221,15 +221,17 @@ describe("SubagentFleetPanel", () => {
     expect(html).toContain('data-testid="subagent-last-active"');
   });
 
-  it("summarises runs in the collapsed header without mounting row detail", () => {
+  it("folds to a bubble counting the running children, without mounting the card or its rows", () => {
     const html = render(
       fleet([child("r", "working", "2026-09-17T10:00:00Z"), child("f", "waiting", "2026-09-17T10:00:00Z")]),
       true,
       false,
     );
 
-    expect(html).toContain('data-testid="subagent-fleet-card"');
+    expect(html).toContain('data-testid="subagent-fleet-pill"');
+    expect(html).not.toContain('data-testid="subagent-fleet-card"');
     expect(html).toContain("1 running · 1 finished");
+    expect(html).toMatch(/data-live="true"[^>]*>.*<span>1<\/span><\/button>/);
     expect(html).not.toContain('data-testid="subagent-fleet-member"');
   });
 

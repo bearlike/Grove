@@ -8,15 +8,15 @@ import {
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import type { WorkspaceStateView } from "@/lib/grove/api";
+import type { RepoRef, WorkspaceStateView } from "@/lib/grove/api";
 import { newestActivityIso, phaseEnteredAt } from "@/lib/grove/adapters";
 import { useWorkspaceHistory } from "@/lib/grove/hooks";
 import { cn } from "@/lib/utils";
 import { WorkspaceIdentityCard } from "./identity";
 import {
   CardCell,
-  CardGrid,
-  SectionCard,
+  PanelSections,
+  PanelSection,
   CardField,
   CardFields,
 } from "@/components/grove/card";
@@ -24,6 +24,7 @@ import { duration } from "@/components/grove/duration";
 import { Explain } from "@/components/grove/glossary";
 import { PreciseAge } from "@/components/grove/relative-time";
 import { ContextMeter } from "./context-meter";
+import { formatContextWindow } from "@/lib/grove/adapters/context";
 
 /** Four decimals: a single cheap turn is fractions of a cent, and two would print $0.00. */
 const USD = new Intl.NumberFormat(undefined, {
@@ -79,7 +80,7 @@ import {
  *   name, a placement, a runtime and a pair of branch refs are machinery they
  *   cannot act on, and on a page whose whole job is to be readable by a
  *   stranger they are noise.
- * - `repoRoot` is `null` to mean "do not resolve tickets from the browser" —
+ * - `repo` is `null` to mean "do not resolve tickets from the browser" —
  *   a client-side resolve spends the host's tracker credential, which an
  *   anonymous reader must never be able to spend, and needs a repo path the
  *   public payload does not carry. The public view gets its ticket titles
@@ -88,13 +89,16 @@ import {
 export function InfoTab({
   peek,
   activity,
-  repoRoot,
+  repo,
+  node = null,
   identity,
   onNavigate,
 }: {
   peek: WorkspaceRead;
   activity: ActivityRead | null;
-  repoRoot: string | null;
+  repo: RepoRef | null;
+  /** The node the workspace runs on, when the fleet spans more than one. */
+  node?: string | null;
   identity?: WorkspaceStateView;
   onNavigate?: (tab: PanelTab) => void;
 }) {
@@ -102,52 +106,46 @@ export function InfoTab({
   const facts = activityFacts(activity);
   const todo = activity?.todo;
   const phase = activity?.phase ?? null;
-  const history = useWorkspaceHistory(repoRoot === null ? null : state.id);
+  const history = useWorkspaceHistory(repo === null ? null : state.id);
   const enteredAt = phase ? phaseEnteredAt(phase, history.data?.progress) : null;
   const clocks = sessionClocks(activity);
   const latency = sessionLatency(activity);
   const native = nativeFacts(activity);
+  const context = activity?.sessions[0]?.activity.context;
+  const contextShare = context ? formatContextWindow(context.used, context.size) : null;
   const hasChecklist = (todo?.total ?? 0) > 0;
+  const lastActivity = activity ? newestActivityIso(activity.sessions, state.created_at) : state.created_at;
 
   return (
     // Two columns once the PANEL — not the window — is wide enough. In split
     // view this surface is half a screen, so a viewport breakpoint would pair
     // cards in a column too narrow for either.
-    <CardGrid className="@xl:grid-cols-2" data-testid="info-tab">
+    <PanelSections data-testid="info-tab">
       {/* NO SUBTITLE BAND on any of the three cards below. A header that names a
           topic and then explains it costs a second row on the densest surface in
           the app — 70–94px of chrome per card, measured — and the explanation it
           carried is either obvious from the title or belongs on the fact it
           explains. The trailing slot carries the SCOPE or the RECENCY instead,
           which is the thing a reader actually needs beside the title. */}
-      <SectionCard
+      <PanelSection
         icon={<ListChecksIcon />}
         title="Task"
-        // The history trigger joins this row rather than taking the slot, and
-        // the row has to EXIST independently of the phase: `SectionCard` renders
-        // `CardAction` only when `action` is truthy, so the old three-way
-        // ternary returning `undefined` meant a workspace with recorded history
-        // and no current claim — a paused one, whose phase file died with its
-        // worktree — had nowhere to put the icon.
-        action={
-          <span className="flex min-w-0 items-center gap-2">
-            {phase?.blocked ? (
+        data-testid="task-card"
+        // The history trigger is a real control, so it sits beside the fold
+        // button and exists whether or not a phase is claimed.
+        summary={
+            phase?.blocked ? (
               <Badge variant="destructive" data-testid="task-blocked">
                 <OctagonAlertIcon aria-hidden />
                 Blocked
               </Badge>
             ) : phase ? (
-              <span
-                className="truncate text-xs text-content-tertiary"
-                data-testid="task-phase-summary"
-              >
+              <span data-testid="task-phase-summary">
                 {phaseSummary(phase)}
               </span>
-            ) : null}
-            {repoRoot !== null && <WorkspaceHistoryDialog workspaceId={state.id} repoRoot={repoRoot} />}
-          </span>
+            ) : null
         }
-        className="@xl:col-span-2"
+        action={repo !== null && <WorkspaceHistoryDialog workspaceId={state.id} repo={repo} />}
       >
         {/* ONE CLAIM PER CARD: this is the WORKSPACE's own latest report, and
             nothing here averages its tickets. A ticket's claim belongs on the
@@ -176,28 +174,27 @@ export function InfoTab({
             </p>
           )}
         </div>
-      </SectionCard>
+      </PanelSection>
 
-      <SectionCard
+      <PanelSection
         icon={<ActivityIcon />}
         title="Activity"
-        action={
+        defaultOpen={false}
+        summary={
           <span
-            className="text-xs text-content-tertiary"
             title="Every figure here is read off this workspace's primary agent session, not summed across its sub-agents."
             data-testid="activity-scope"
           >
-            Primary session
+            {contextShare ? `${contextShare.percent}% context · ` : ""}Primary session
           </span>
         }
-        className="@xl:col-span-2"
       >
         {/* The window sits ABOVE the counts because it is the one figure here
             that says something about the NEXT turn — every fact below is a
             total of what already happened. Absent when the harness has not
             said, never a 0 % (see the meter). */}
         <ContextMeter
-          context={activity?.sessions[0]?.activity.context}
+          context={context}
           unavailable={activity?.sessions[0]?.activity.context_unavailable_reason}
         />
         {facts ? (
@@ -254,7 +251,7 @@ export function InfoTab({
             No live session to measure.
           </p>
         )}
-      </SectionCard>
+      </PanelSection>
 
       {/* UNCONDITIONAL, unlike the chip row it replaced. "This workspace tracks
           nothing" is a fact a reader needs and an invitation to fix, where an
@@ -272,7 +269,7 @@ export function InfoTab({
           above already renders, handed down rather than fetched — both halves of
           the join are on this tab, so the card gains no request. */}
       <TicketRefsCard
-        repoRoot={repoRoot}
+        repo={repo}
         refs={state.ticket_refs}
         phase={activity?.phase ?? null}
         onNavigate={onNavigate}
@@ -318,8 +315,13 @@ export function InfoTab({
           the reader that the other is wrong. Explained in place rather than in
           docs, because "compute exceeds wall clock" reads as a bug until you
           know sub-agents are summed. */}
-      <SectionCard icon={<ClockIcon />} title="Timeline">
-        <CardFields>
+      <PanelSection
+        icon={<ClockIcon />}
+        title="Timeline"
+        defaultOpen={false}
+        summary={<PreciseAge iso={lastActivity} />}
+      >
+        <CardFields className="gap-x-4 gap-y-2">
           {/* `lastActivityIso`, NOT `state.updated_at` — see its docstring.
               The record's own stamp only moves when GROVE writes the record, so
               a workspace whose agent had been working continuously for four
@@ -334,13 +336,7 @@ export function InfoTab({
                 embedded workspace state, because the public payload carries
                 the two objects separately — see `newestActivityIso`. Same
                 rule, same fallback order, one implementation. */}
-            <PreciseAge
-              iso={
-                activity
-                  ? newestActivityIso(activity.sessions, state.created_at)
-                  : state.created_at
-              }
-            />
+            <PreciseAge iso={lastActivity} />
           </CardField>
           <CardField label="Created">
             <PreciseAge iso={state.created_at} />
@@ -438,7 +434,7 @@ export function InfoTab({
             </CardField>
           )}
         </CardFields>
-      </SectionCard>
+      </PanelSection>
 
       {/* Owner-only, and gated on `identity` for a reason the other cards are
           not: this card's read SPAWNS A SUBPROCESS daemon-side, so a public
@@ -450,7 +446,7 @@ export function InfoTab({
       {/* LAST, and only for an owner. The machinery a workspace is made of is
           the least volatile thing on this tab and the thing a reader checks
           once, so it closes the read rather than interrupting it. */}
-      {identity && <WorkspaceIdentityCard state={identity} />}
-    </CardGrid>
+      {identity && <WorkspaceIdentityCard state={identity} node={node} />}
+    </PanelSections>
   );
 }

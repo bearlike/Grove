@@ -37,6 +37,90 @@ def test_model_options_keep_catalog_order_and_honestly_enrich_each_row() -> None
     )
 
 
+def test_model_options_carry_declared_stats_by_exact_id() -> None:
+    cfg = GroveConfig.model_validate(
+        {
+            "models": {
+                "scores": {"scored": 61.5, "scored-pro": 70},
+                "output_costs": {"scored": 15, "scored-mini": 0},
+                "speeds": {"scored": 112.9},
+            }
+        }
+    )
+    spec = AgentSpec(name="picker", command="picker", models=("scored", "scored-mini"))
+
+    options = model_options(spec, cfg=cfg, context_windows={})
+
+    assert [(o.id, o.score, o.output_cost, o.speed) for o in options] == [
+        ("scored", 61.5, 15, 112.9),
+        ("scored-mini", None, 0, None),
+    ]
+
+
+def test_an_aliased_id_reads_its_owners_name_and_stats_unless_it_has_its_own() -> None:
+    cfg = GroveConfig.model_validate(
+        {
+            "models": {
+                "aliases": {"opus": ["gateway/opus", "router/vendor/opus"]},
+                "display_names": {"opus": "Opus"},
+                "scores": {"opus": 51.8},
+                "output_costs": {"opus": 20, "router/vendor/opus": 25},
+            }
+        }
+    )
+    spec = AgentSpec(
+        name="picker", command="picker", models=("gateway/opus", "router/vendor/opus", "other")
+    )
+
+    options = model_options(spec, cfg=cfg, context_windows={"opus": 1_000_000})
+
+    assert options == (
+        ModelOptionView(id="gateway/opus", name="Opus", score=51.8, output_cost=20),
+        ModelOptionView(id="router/vendor/opus", name="Opus", score=51.8, output_cost=25),
+        ModelOptionView(id="other"),
+    )
+
+
+@pytest.mark.parametrize(
+    "aliases",
+    [
+        {"a": ["x"], "b": ["x"]},
+        {"a": ["x", "x"]},
+        {"a": ["b"], "b": ["c"]},
+        {"a": ["a"]},
+        {"a": [" "]},
+    ],
+)
+def test_model_aliases_reject_a_spelling_with_two_owners_a_chain_or_a_blank(
+    aliases: dict[str, list[str]],
+) -> None:
+    with pytest.raises(ValueError, match="model alias"):
+        GroveConfig.model_validate({"models": {"aliases": aliases}})
+
+
+@pytest.mark.parametrize(
+    ("field", "stats", "label"),
+    [
+        ("scores", {"m": -1}, "model scores"),
+        ("scores", {"m": 100.5}, "model scores"),
+        ("scores", {"m": float("nan")}, "model scores"),
+        ("scores", {" ": 50}, "model scores"),
+        ("output_costs", {"m": -0.1}, "model output costs"),
+        ("speeds", {"m": float("inf")}, "model speeds"),
+    ],
+)
+def test_model_stats_reject_out_of_range_values_and_blank_ids(
+    field: str, stats: dict[str, float], label: str
+) -> None:
+    with pytest.raises(ValueError, match=label):
+        GroveConfig.model_validate({"models": {field: stats}})
+
+
+def test_model_costs_and_speeds_have_no_ceiling() -> None:
+    cfg = GroveConfig.model_validate({"models": {"output_costs": {"m": 150}, "speeds": {"m": 900}}})
+    assert (cfg.models.output_costs["m"], cfg.models.speeds["m"]) == (150, 900)
+
+
 def test_model_options_do_not_invent_a_row_from_pricing_metadata() -> None:
     cfg = GroveConfig()
     spec = AgentSpec(name="picker", command="picker", models=("catalog-model",))

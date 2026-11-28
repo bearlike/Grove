@@ -1,20 +1,16 @@
-"""Read-only client for one local OpenCode server.
+"""Read-only client for one OpenCode 2 server somebody named.
 
-The server is a fresher projection than its SQLite database while a turn is
-running. This client maps only HTTP transport failures into ``None``; OpenCode
-payloads remain raw dictionaries for the adapter (and a native owner) to
-normalize at their own boundary.
+The adapter reads OpenCode's SQLite database by default. This client is the
+alternative for a host whose database is somewhere Grove cannot open: it reads
+the same messages over the server's ``/api`` routes. Only transport failures
+become ``None``; payloads stay raw dictionaries for the adapter to normalize.
 
-**A server address is supplied, never guessed, and that is load-bearing rather
-than fastidious.** ``opencode serve`` is launched with ``--port 0`` and prints
-the port it was given, so no fixed port identifies a Grove-owned server; the
-owner also mints a per-launch ``OPENCODE_SERVER_PASSWORD``, so an unauthenticated
-read of one would answer 401 even if the port were right. A guessed address is
-therefore wrong twice over — and its cost lands on the read path: an unreachable
-bounded GET measured **45 ms** on this host, which the ~1 Hz activity tick would
-pay per session per read, for an answer SQLite already holds. So
-:meth:`for_reads` returns ``None`` unless an address is configured, and every
-caller falls back to the database rather than dialling a hopeful port.
+**A server address is supplied, never guessed.** ``opencode serve`` runs on a
+port it picks and behind a per-launch password, so no fixed address identifies
+a server, and an unreachable bounded GET measured 45 ms, which the ~1 Hz
+activity tick would pay per session per read. So :meth:`for_reads` returns
+``None`` unless an address is configured, and every caller then reads the
+database.
 """
 
 from __future__ import annotations
@@ -25,15 +21,25 @@ from typing import Any
 import httpx
 from loguru import logger
 
+from grove.core.agents.opencode_wire import ModelRef, Route, SessionVerb
+
 
 class OpenCodeClient:
-    """Bounded read-only access to OpenCode's legacy local HTTP surface."""
+    """Bounded read-only access to one OpenCode server's ``/api`` surface.
+
+    Args:
+        base_url: The server's address. Credentials ride in its userinfo
+            (``http://opencode:secret@127.0.0.1:4096``).
+        timeout_seconds: The longest one read may take.
+        client: An existing HTTP client to reuse; ``None`` opens one per read.
+    """
 
     BASE_URL_ENV = "GROVE_OPENCODE_SERVER_URL"
-    """Names a reachable OpenCode server. Absent means "read the database" —
-    the ordinary case, since nothing in Grove publishes a server's address yet."""
+    """Names a reachable OpenCode server. Absent means "read the database"."""
 
     DEFAULT_TIMEOUT_SECONDS = 0.5
+    PAGE_SIZE = 200
+    """Messages asked for per page; a shorter page is the last one."""
 
     def __init__(
         self,
@@ -48,84 +54,97 @@ class OpenCodeClient:
 
     @classmethod
     def for_reads(cls) -> OpenCodeClient | None:
-        """The configured client, or ``None`` when no server address is known."""
+        """The configured client.
+
+        Returns:
+            A client for the named server, or ``None`` when none is configured.
+        """
         base_url = os.environ.get(cls.BASE_URL_ENV, "").strip()
         return cls(base_url) if base_url else None
 
-    def sessions(self, cwd: str) -> list[dict[str, Any]] | None:
-        """List server sessions for one directory, or ``None`` when unreachable."""
-        body = self._get("/session", cwd)
-        if not isinstance(body, list):
-            return None
-        return [item for item in body if isinstance(item, dict)]
+    def messages(self, session_id: str) -> list[dict[str, Any]] | None:
+        """One session's messages, oldest first, following the server's pages.
 
-    def session(self, cwd: str, session_id: str) -> dict[str, Any] | None:
-        """Return one server session, or ``None`` for an unavailable/missing read."""
-        body = self._get(f"/session/{session_id}", cwd)
-        return body if isinstance(body, dict) else None
+        Args:
+            session_id: The session to read.
 
-    def messages(self, cwd: str, session_id: str) -> list[dict[str, Any]] | None:
-        """Return one session's server-projected messages, oldest first."""
-        body = self._get(f"/session/{session_id}/message", cwd)
-        if not isinstance(body, list):
-            return None
-        return [item for item in body if isinstance(item, dict)]
+        Returns:
+            The messages in the API's shape, or ``None`` when the server is
+            unreachable or answered something that is not a message list.
+        """
+        out: list[dict[str, Any]] = []
+        params: dict[str, str] = {"order": "asc", "limit": str(self.PAGE_SIZE)}
+        while True:
+            body = self._get(Route.verb(session_id, SessionVerb.MESSAGE), params)
+            page = body.get("data") if isinstance(body, dict) else None
+            if not isinstance(page, list):
+                return None
+            out.extend(item for item in page if isinstance(item, dict))
+            cursor = body.get("cursor") if isinstance(body, dict) else None
+            following = cursor.get("next") if isinstance(cursor, dict) else None
+            # The server hands back a cursor even on the last page, so a short
+            # page is what ends the walk.
+            if len(page) < self.PAGE_SIZE or not isinstance(following, str) or not following:
+                return out
+            params = {**params, "cursor": following}
 
-    def children(self, cwd: str, session_id: str) -> list[dict[str, Any]] | None:
-        """Return the server's immediate children for exactly this parent."""
-        body = self._get(f"/session/{session_id}/children", cwd)
-        if not isinstance(body, list):
-            return None
-        return [item for item in body if isinstance(item, dict)]
+    def descendants(self, session_id: str) -> dict[str, str] | None:
+        """Every sub-agent session under one session, by the server's parent edge.
 
-    def descendants(self, cwd: str, session_id: str) -> dict[str, str] | None:
-        """Walk only server-declared child edges, returning ``child_id → parent_id``."""
+        Args:
+            session_id: The root session.
+
+        Returns:
+            ``child_id → parent_id`` for the whole subtree, or ``None`` when the
+            server is unreachable.
+        """
         pending = [session_id]
         seen = {session_id}
         descendants: dict[str, str] = {}
         while pending:
             parent = pending.pop()
-            children = self.children(cwd, parent)
-            if children is None:
+            body = self._get(Route.SESSION, {"parentID": parent})
+            children = body.get("data") if isinstance(body, dict) else None
+            if not isinstance(children, list):
                 return None
             for child in children:
-                child_id = child.get("id")
-                parent_id = child.get("parentID")
-                if (
-                    not isinstance(child_id, str)
-                    or not child_id
-                    or parent_id != parent
-                    or child_id in seen
-                ):
+                child_id = child.get("id") if isinstance(child, dict) else None
+                if not isinstance(child_id, str) or not child_id or child_id in seen:
                     continue
                 seen.add(child_id)
                 descendants[child_id] = parent
                 pending.append(child_id)
         return descendants
 
-    def status(self, cwd: str) -> dict[str, dict[str, Any]] | None:
-        """The server's live per-session statuses, when it publishes them."""
-        body = self._get("/session/status", cwd)
-        if not isinstance(body, dict):
+    def models(self) -> tuple[str, ...] | None:
+        """The ``provider/model`` ids the server can run.
+
+        Returns:
+            The ids in the server's order, or ``None`` when it is unreachable.
+        """
+        body = self._get(Route.MODEL, {})
+        catalog = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(catalog, list):
             return None
-        return {
-            key: value
-            for key, value in body.items()
-            if isinstance(key, str) and isinstance(value, dict)
-        }
+        refs = (ModelRef.from_wire(entry) for entry in catalog)
+        return tuple(ref.selector for ref in refs if ref is not None)
 
-    def providers(self, cwd: str) -> dict[str, Any] | None:
-        """The provider/model catalog, used only after CLI discovery is absent."""
-        body = self._get("/provider", cwd)
-        return body if isinstance(body, dict) else None
+    def _get(self, path: str, params: dict[str, str]) -> object | None:
+        """One bounded GET.
 
-    def _get(self, path: str, cwd: str) -> object | None:
+        Args:
+            path: The route to read.
+            params: Its query parameters.
+
+        Returns:
+            The decoded JSON body, or ``None`` on any transport or decode failure.
+        """
         try:
             if self._client is not None:
-                response = self._client.get(path, params={"directory": cwd})
+                response = self._client.get(path, params=params)
             else:
                 with httpx.Client(base_url=self._base_url, timeout=self._timeout_seconds) as client:
-                    response = client.get(path, params={"directory": cwd})
+                    response = client.get(path, params=params)
             response.raise_for_status()
             body: object = response.json()
         except (httpx.HTTPError, ValueError) as exc:

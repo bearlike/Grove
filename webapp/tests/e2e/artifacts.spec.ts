@@ -33,7 +33,7 @@ async function openInfo(page: Page, refs: readonly ArtifactRef[]): Promise<void>
   await page.route("https://docs.example.test/**", (route) => route.abort());
   await page.goto(`/w/${id}`);
   await expect(page.getByTestId("work-panel")).toBeVisible();
-  await page.getByTestId("pane-work").click();
+  await page.getByTestId("pane-toggle").click();
   await page.getByTestId("work-panel-tab-info").click();
   await expect(page.getByTestId("info-tab")).toBeVisible();
 }

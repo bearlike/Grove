@@ -37,7 +37,9 @@ from grove.tui.cli_onboarding import (
 )
 from grove.tui.cli_onboarding import register as register_onboarding_commands
 from grove.tui.cli_quota import register as register_quota_commands
+from grove.tui.cli_service import register as register_service_commands
 from grove.tui.cli_sessions import recollect_session, sessions_app
+from grove.tui.cli_setup import register as register_setup_commands
 from grove.tui.cli_shell import register as register_shell_commands
 from grove.tui.cli_usage import usage_app
 from grove.tui.cli_vacuum import register as register_vacuum_commands
@@ -129,6 +131,14 @@ register_control_commands(app)
 
 # `grove web` — serve the dashboard the wheel ships, on the user's own Node.
 register_web_commands(app)
+
+
+# `grove service` — run the daemon and dashboard under launchd or systemd.
+register_service_commands(app)
+
+
+# `grove setup` — the first command after an install: agents, services, skills.
+register_setup_commands(app)
 
 
 # ─── default command (TUI) ──────────────────────────────────────────────────

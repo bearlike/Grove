@@ -178,7 +178,9 @@ describe("buildCreateRequest runtime and node", () => {
     const untouched = buildCreateRequest({ values: remote, touched: new Set(), seededRepo: "/repos/grove" }, "work");
     expect(untouched).not.toHaveProperty("runtime");
     expect(untouched).not.toHaveProperty("remote_runtime");
-    expect(untouched).not.toHaveProperty("node");
+    // The node is half of which project this is, never a touched default: the
+    // client addresses the create to it, so it is sent whenever it is set.
+    expect(untouched).toMatchObject({ node: "edge-1" });
   });
 
   it("keeps host and container as plain runtimes with no remote block", () => {

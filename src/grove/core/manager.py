@@ -46,8 +46,9 @@ from grove.core.agents import (
     get_adapter,
     resolve_models,
 )
+from grove.core.agents.base import SeedableAdapter, TitledAdapter
 from grove.core.agents.hook import DEFAULT_DAEMON_LOOPBACK_URL, ClaudeHook, PendingQuestion
-from grove.core.agents.model import label_queue
+from grove.core.agents.model import SessionSeed, label_queue
 from grove.core.agents.registry import CONTEXT_VARIANT_SUFFIX
 from grove.core.agents.transcript_scope import config_dir_scope
 from grove.core.artifacts import ArtifactContent, ArtifactFiles
@@ -106,6 +107,7 @@ from grove.core.errors import (
     QuestionAnswerInvalid,
     QuestionNotPending,
     ResumeNotSupported,
+    SessionSeedError,
     SteeringUnsupported,
     TicketNotAttached,
     WorkspaceNotFound,
@@ -170,7 +172,7 @@ from grove.core.workspace_runtime import (
 if TYPE_CHECKING:
     # Local-imported at call time (sessions.py imports manager.py — a module-level
     # import here would cycle); typed under TYPE_CHECKING for annotations only.
-    from grove.core.sessions import SessionExplorer
+    from grove.core.sessions import SessionExplorer, SessionListing
 
 # Module-scope alias so method return annotations don't resolve `list` to the
 # `WorkspaceManager.list` method (the class-scope shadowing mypy trap — see also
@@ -212,12 +214,21 @@ EventKindStr = Literal[
 _REMOTE_STEERED_KINDS: frozenset[str] = frozenset({"mewbo"})
 
 # Agent kinds whose tools expose an in-session SLASH-CONTROL surface — a
-# ``/name`` command/skill invocation and the interactive ``/model <id>`` switch,
-# delivered through the ordinary steer path. The filesystem CLI adapters
-# (claude_code, codex); a remote (mewbo) session or a bare shell has none, so the
-# trigger verbs raise `CapabilityUnavailable` for those. frozenset[str] (not
-# AgentKind) — matched against the effective kind read back as plain str.
-_CONTROL_KINDS: frozenset[str] = frozenset({"claude_code", "codex"})
+# ``/name`` command/skill invocation delivered through the ordinary steer path.
+# The local CLI adapters (claude_code, codex, opencode); a remote (mewbo)
+# session or a bare shell has none, so the trigger verbs raise
+# `CapabilityUnavailable` for those. frozenset[str] (not AgentKind) — matched
+# against the effective kind read back as plain str.
+_CONTROL_KINDS: frozenset[str] = frozenset({"claude_code", "codex", "opencode"})
+# Kinds whose native owner reports when one slash command has finished, which
+# is what lets a Grove command run its steps in order. Codex's app server has
+# no named-command verb to wait on, so its owner refuses a step.
+_MACRO_KINDS: frozenset[str] = frozenset({"claude_code", "opencode"})
+# Kinds whose TERMINAL takes the interactive ``/model <id>`` switch typed into
+# the pane. OpenCode's does not: measured 2.4.3, the TUI sends that line to the
+# model as a prompt, so a typed switch would cost a turn and change nothing. Its
+# native session switches over the owner's control channel like the others.
+_TERMINAL_MODEL_SWITCH_KINDS: frozenset[str] = frozenset({"claude_code", "codex"})
 
 # Agent kinds that can resume an EXISTING session by explicit id at launch:
 # a filesystem CLI adapter that carries a resume handle (`claude --resume <id>`,
@@ -228,6 +239,11 @@ _CONTROL_KINDS: frozenset[str] = frozenset({"claude_code", "codex"})
 # `resume_session_id` for anything outside this set before any side effect.
 # frozenset[str] (not AgentKind) — matched against `agent.kind`.
 _RESUMABLE_KINDS: frozenset[str] = frozenset(a.kind for a in all_adapters() if a.resumable)
+# Kinds whose tool launches under an id Grove minted. Their owned (native)
+# launch carries that id too, which is what lets a respawn continue the session.
+_CLIENT_MINTED_KINDS: frozenset[str] = frozenset(
+    a.kind for a in all_adapters() if a.mint_session_id() is not None
+)
 
 
 # Byte ceiling on one working-tree patch. Generous rather than tuned: the
@@ -1555,6 +1571,7 @@ class WorkspaceManager:
         #      (kind parity) — a cross-kind pin is a permanent dead pointer.
         # The RESOLVED full id (not the raw prefix) is what gets adopted.
         resume_session_id = request.resume_session_id
+        seed_from: SessionListing | None = None
         if resume_session_id is not None:
             if agent.kind not in _RESUMABLE_KINDS:
                 resumable = ", ".join(sorted(_RESUMABLE_KINDS))
@@ -1576,25 +1593,41 @@ class WorkspaceManager:
                 resume_listing = self._session_explorer().resolve(resume_session_id)
             except GroveError as exc:
                 raise AgentSessionNotFound(str(exc)) from exc
-            if resume_listing.summary.adapter_kind != agent.kind:
-                raise AgentSessionNotFound(
-                    f"session {resume_listing.summary.session_id} is a "
-                    f"{resume_listing.summary.adapter_kind} session, but agent "
-                    f"{request.agent_name!r} is {agent.kind} whose adapter cannot read a "
-                    f"{resume_listing.summary.adapter_kind} transcript"
-                )
+            source_kind = resume_listing.summary.adapter_kind
+            if source_kind != agent.kind:
+                # Continuing another tool's session is a dead pointer. COPYING
+                # it is a migration, which the target adapter performs from the
+                # source's message spine when its tool has a way in.
+                if not request.fork_session:
+                    raise AgentSessionNotFound(
+                        f"session {resume_listing.summary.session_id} is a "
+                        f"{source_kind} session, but agent "
+                        f"{request.agent_name!r} is {agent.kind} whose adapter cannot read a "
+                        f"{source_kind} transcript"
+                    )
+                if not isinstance(get_adapter(agent.kind), SeedableAdapter):
+                    raise ResumeNotSupported(
+                        f"moving a {source_kind} conversation into a {agent.kind!r} agent "
+                        "is not implemented"
+                    )
+                seed_from = resume_listing
             resume_session_id = resume_listing.summary.session_id
             # An empty fork decoration is the adapter saying its tool cannot fork.
-            if request.fork_session and not get_adapter(agent.kind).fork_decoration(
-                resume_session_id
+            if (
+                request.fork_session
+                and seed_from is None
+                and not get_adapter(agent.kind).fork_decoration(
+                    resume_session_id, native=agent.native_for(request.native)
+                )
             ):
                 raise ResumeNotSupported(
                     f"forking a conversation is not implemented for {agent.kind!r} agents"
                 )
         # A fork launches a NEW session from a copy, so from here on only a plain
         # resume continues `resume_session_id`; a fork mints its own id instead.
-        fork_from = resume_session_id if request.fork_session else None
-        if fork_from is not None:
+        # A migration is seeded under that minted id, so it names no fork source.
+        fork_from = resume_session_id if request.fork_session and seed_from is None else None
+        if request.fork_session:
             resume_session_id = None
 
         # The runtime decision runs BEFORE any side effect (D5): arm 2 refuses
@@ -1608,6 +1641,13 @@ class WorkspaceManager:
         )
         if decision.notice:
             logger.info("{}", decision.notice)
+        if seed_from is not None and decision.runtime is not Runtime.HOST:
+            # The seed is written into the tool's store on THIS host, which a
+            # container or a remote worker does not read.
+            raise ResumeNotSupported(
+                f"a conversation can only be moved into a host workspace, not "
+                f"{decision.runtime.value}"
+            )
         remote_candidate = (
             self._remote_candidate(launch_cfg, request)
             if decision.runtime is Runtime.REMOTE
@@ -1883,6 +1923,7 @@ class WorkspaceManager:
                     title=request.title,
                     model=model,
                     resume_session_id=resume_session_id,
+                    fork=fork_from is not None,
                 )
             except MewboError as exc:
                 self._rollback_create(state, stages)
@@ -1891,6 +1932,20 @@ class WorkspaceManager:
             if agent_session_id is not None:
                 state = _replace(state, agent_session_id=agent_session_id)
                 self._store.save(state)
+            if seed_from is not None:
+                try:
+                    self._seed_agent_session(
+                        agent,
+                        seed_from,
+                        session_id=agent_session_id,
+                        cwd=agent_cwd,
+                        title=request.title,
+                        model=model,
+                    )
+                except SessionSeedError as exc:
+                    self._rollback_create(state, stages)
+                    self._emit("error", state.id, {"phase": "agent_session", "error": str(exc)})
+                    raise
             # `initial_prompt` is create-only — never threaded into resume/respawn.
             # For claude_code it rides the launch argv (race-free); for mewbo it is
             # delivered after the workspace is persisted (below), so it isn't passed
@@ -2294,7 +2349,13 @@ class WorkspaceManager:
         self._emit("paused", state.id)
         return new_state
 
-    def fork(self, workspace_id: str, *, created_by: str = LOCAL_SUBJECT) -> WorkspaceState:
+    def fork(
+        self,
+        workspace_id: str,
+        *,
+        agent_name: str | None = None,
+        created_by: str = LOCAL_SUBJECT,
+    ) -> WorkspaceState:
         """Create a new workspace whose agent starts from a copy of this one's conversation.
 
         The source workspace and its session are left running. The fork gets
@@ -2303,8 +2364,13 @@ class WorkspaceManager:
         (`_todo_session_id`, so a Codex workspace or a rotated Claude id still
         resolves). Uncommitted changes in the source do not carry over.
 
+        Naming another agent moves the conversation to it. An agent of the same
+        kind forks as before. An agent of another kind is seeded from the
+        source's message spine, and launches in its own default session mode.
+
         Args:
             workspace_id: The workspace whose conversation is copied.
+            agent_name: The agent the fork runs, or ``None`` for the source's own.
             created_by: The subject recorded as the new workspace's creator.
 
         Returns:
@@ -2327,13 +2393,15 @@ class WorkspaceManager:
         if not session_id:
             raise AgentSessionNotFound(f"workspace {source.id} has no agent session to fork")
         subpath = source.project_subpath
+        same_agent = agent_name is None or agent_name == source.agent_name
         request = CreateWorkspaceRequest(
-            agent_name=source.agent_name,
+            agent_name=source.agent_name if same_agent else agent_name,
             title=f"{source.title[:113]} (fork)",
             description=f"Forked from {source.title} ({source.id})",
             branch_plan=AutoBranch(base_ref=source.branch),
             runtime=Runtime.HOST,
-            native=source.native,
+            # The source's session mode belongs to the source's agent.
+            native=source.native if same_agent else None,
             brief=source.brief,
             resume_session_id=session_id,
             fork_session=True,
@@ -2809,10 +2877,30 @@ class WorkspaceManager:
         # mints a non-expiring link when this remains `_UNSET`.
         share_ttl_seconds: int | None | _Unset = _UNSET,
         share_session_id: str | _Unset = _UNSET,
+        worktree: str | None | _Unset = _UNSET,
+        base: str | _Unset = _UNSET,
+        session: str | _Unset = _UNSET,
     ) -> WorkspaceState:
-        """Rename the title, set/clear the description, or share the workspace.
+        """Edit what Grove records about a workspace: the one seam for every correction.
 
-        Metadata-only — never touches the worktree, the tmux session, or
+        ``worktree``, ``base`` and ``session`` CORRECT what Grove inferred at
+        create and can no longer see for itself. An agent started at the repo
+        root routinely runs ``git worktree add`` and carries on there, and from
+        then on the changes, the branch and the commits Grove shows describe a
+        checkout nobody is working in.
+
+        - ``worktree`` names the worktree the changes now live in. It must be a
+          worktree of this repository. ``None`` or ``""`` clears the correction.
+          It is stored as ``work_path`` and read by the git-facing reads only;
+          ``worktree_path`` is identity and is never rewritten (the phase file,
+          the tmux cwd, attachments and kill key on it). The branch shown then
+          follows that worktree's live HEAD.
+        - ``base`` re-anchors "since created": it sets ``base_branch`` to the
+          ref and ``base_commit`` to the commit it resolves to right now.
+        - ``session`` pins the primary agent session, exactly as
+          :meth:`remap_session` does. It resolves before anything is written.
+
+        Otherwise metadata-only — never touches the worktree, the tmux session, or
         the branch. Title is the slug seed for the worktree path and tmux
         session name *at create time*; both are persisted strings after
         that and renaming the title does NOT rebuild them. The user keeps
@@ -2867,8 +2955,13 @@ class WorkspaceManager:
         ordinary state view, but it is still not on the event: a subscriber that
         needs it re-reads the record, the same rule ``share_changed`` follows.
         """
-        if title is _UNSET and description is _UNSET and share is _UNSET:
-            raise WorkspaceStateError("update requires at least one of title, description, share")
+        if all(
+            isinstance(value, _Unset)
+            for value in (title, description, share, worktree, base, session)
+        ):
+            raise WorkspaceStateError(
+                "update requires at least one of title, description, share, worktree, base, session"
+            )
         if not isinstance(share_ttl_seconds, _Unset) and share is not True:
             raise WorkspaceStateError("share_ttl_seconds requires share=True")
         if not isinstance(share_session_id, _Unset) and share is not True:
@@ -2917,6 +3010,13 @@ class WorkspaceManager:
             share_changed = "share_token" in share_changes
             share_session_changed = "share_session_id" in share_changes
 
+        changes.update(self._correction_changes(persisted, worktree=worktree, base=base))
+
+        if not isinstance(session, _Unset):
+            # Last of the validations and first of the writes: a bad session ref
+            # raises here, before any of the changes above is saved.
+            persisted = self.remap_session(workspace_id, session)
+
         if not changes:
             # Nothing actually changed (caller passed the same values).
             # Return current state, do not bump updated_at, do not emit.
@@ -2924,6 +3024,8 @@ class WorkspaceManager:
 
         new_state = _replace(persisted, updated_at=_utcnow(), **changes)
         self._store.save(new_state)
+        if title_changed:
+            self._rename_agent_session(new_state)
         self._emit(
             "updated",
             new_state.id,
@@ -2932,9 +3034,95 @@ class WorkspaceManager:
                 "description_changed": "true" if description_changed else "false",
                 "share_changed": "true" if share_changed else "false",
                 "share_session_changed": "true" if share_session_changed else "false",
+                "work_path_changed": "true" if "work_path" in changes else "false",
+                "base_changed": "true" if "base_commit" in changes else "false",
             },
         )
         return new_state
+
+    def _correction_changes(
+        self,
+        state: WorkspaceState,
+        *,
+        worktree: str | None | _Unset,
+        base: str | _Unset,
+    ) -> dict[str, object]:
+        """The field changes a worktree or base correction amounts to.
+
+        Args:
+            state: The workspace as persisted.
+            worktree: The corrected worktree, ``None`` / ``""`` to clear it, or
+                unset to leave it.
+            base: The ref to re-anchor "since created" on, or unset to leave it.
+
+        Returns:
+            The fields that differ from ``state``; empty when nothing moves.
+
+        Raises:
+            WorkspaceStateError: The worktree is not one of this repository's,
+                or the base names no commit.
+        """
+        changes: dict[str, object] = {}
+        if not isinstance(worktree, _Unset):
+            work_path = self._resolved_work_path(state, worktree)
+            if work_path != state.work_path:
+                changes["work_path"] = work_path
+        if not isinstance(base, _Unset):
+            base_commit = self._git.rev_parse(base)
+            if base_commit is None:
+                raise WorkspaceStateError(
+                    f"base {base!r} does not name a commit in this repository"
+                )
+            if (base, base_commit) != (state.base_branch, state.base_commit):
+                changes["base_branch"] = base
+                changes["base_commit"] = base_commit
+        return changes
+
+    def _resolved_work_path(self, state: WorkspaceState, worktree: str | None) -> str | None:
+        """Validate a corrected worktree and return what to store for it.
+
+        Args:
+            state: The workspace being corrected.
+            worktree: Any path inside the worktree the changes live in, or
+                ``None`` / ``""`` to clear the correction.
+
+        Returns:
+            The worktree's canonical top-level path, or ``None`` when cleared or
+            when it is the workspace's own ``worktree_path``.
+
+        Raises:
+            WorkspaceStateError: The workspace is remote, the path is not in a
+                git worktree, or that worktree belongs to another repository.
+        """
+        if not worktree:
+            return None
+        if state.runtime is Runtime.REMOTE:
+            raise WorkspaceStateError("a remote workspace's worktree is not on this host")
+        top = GitRepo.detect_root(Path(worktree).expanduser())
+        if top is None:
+            raise WorkspaceStateError(f"{worktree} is not inside a git worktree")
+        if top not in {path.resolve() for path in self._git.worktree_paths()}:
+            raise WorkspaceStateError(f"{top} is not a worktree of {self._repo_root}")
+        return None if top == Path(state.worktree_path).resolve() else str(top)
+
+    def _changes_branch(self, state: WorkspaceState) -> str:
+        """The branch the workspace's changes are on.
+
+        Args:
+            state: The workspace being read.
+
+        Returns:
+            The live HEAD of a corrected worktree (``work_path``), else the
+            recorded branch. A detached or unreadable worktree keeps the
+            recorded name.
+        """
+        if state.work_path is None:
+            return state.branch
+        try:
+            return GitRepo(state.changes_root).current_branch() or state.branch
+        except Exception as exc:
+            logger.debug("changes branch({}) failed: {}", state.id, exc)
+            return state.branch
 
     def attach_ticket(self, workspace_id: str, selector: TicketSelector) -> WorkspaceState:
         """Manually associate a ticket with a workspace (the branch-parse override).
@@ -3100,6 +3288,31 @@ class WorkspaceManager:
         if ref is None:
             raise ArtifactUnavailable(f"workspace has no artifact {artifact_id!r}")
         return self._artifact_files(state).read(ref)
+
+    def read_attachment(self, workspace_id: str, attachment_id: str) -> ArtifactContent:
+        """Read back one file a person attached to a message in this workspace.
+
+        Args:
+            workspace_id: The workspace the file was uploaded to.
+            attachment_id: The upload's id. It is pattern-checked before it is
+                joined onto a path, so a client can never name one.
+
+        Returns:
+            The file's name and bytes as they are on disk now.
+
+        Raises:
+            ArtifactUnavailable: No such attachment, its worktree is gone, or
+                the entry is a symlink (an agent can write under the root, and
+                a link there must not read some other file back to a browser).
+        """
+        state = self._store.get(workspace_id)
+        found = AttachmentStore.resolve(state.worktree_path, attachment_id)
+        if found is None or found.path.is_symlink() or found.size > AttachmentStore.MAX_BYTES:
+            raise ArtifactUnavailable(f"workspace has no attachment {attachment_id!r}")
+        try:
+            return ArtifactContent(name=found.name, data=found.path.read_bytes())
+        except OSError as exc:
+            raise ArtifactUnavailable(f"attachment {attachment_id!r} could not be read") from exc
 
     def find_by_ticket(self, provider: str, ticket_id: str) -> WorkspaceState | None:
         """Resolve the workspace tracking ticket ``(provider, ticket_id)``, if any.
@@ -4237,13 +4450,15 @@ class WorkspaceManager:
         )
         permission_mode = self._cfg.permission.default if self._cfg.permission.enabled else None
         # Grove commands lead the list: they are what this host's operator
-        # declared, and only a native Claude session can run them.
+        # declared. Only a native session whose owner reports step completion
+        # can run them, and a command scoped to other kinds is not offered.
         grove_commands = (
             tuple(
                 SessionControl(name=f"grove:{name}", scope="grove", detail=spec.description or None)
                 for name, spec in sorted(self._cfg.macros.items())
+                if not spec.kinds or kind in spec.kinds
             )
-            if kind == "claude_code" and self._steers_natively(state)
+            if kind in _MACRO_KINDS and self._steers_natively(state)
             else ()
         )
         return _dc_replace(
@@ -4663,10 +4878,15 @@ class WorkspaceManager:
             )
         state = self._reconcile_status(self._store.get(workspace_id))
         kind = self.effective_kind(state)
-        if kind != "claude_code" or not self._steers_natively(state):
+        if kind not in _MACRO_KINDS or not self._steers_natively(state):
             raise CapabilityUnavailable(
-                "Grove commands run on native Claude Code sessions, the one runtime that "
-                "reports when each step finishes"
+                "Grove commands run on native Claude Code and OpenCode sessions, the "
+                "runtimes that report when each step finishes"
+            )
+        if macro.kinds and kind not in macro.kinds:
+            raise CapabilityUnavailable(
+                f"Grove command /grove:{name} is declared for {', '.join(macro.kinds)} "
+                f"sessions, and this one is {kind}"
             )
         self._native_steer().run_macro(
             state, json.dumps({"name": name, "steps": list(macro.steps)})
@@ -4677,12 +4897,13 @@ class WorkspaceManager:
         """Switch the running session's model where the agent exposes a switch
         control.
 
-        claude_code/codex expose it as the interactive ``/model <id>`` slash
-        command, delivered through the same steer path as :meth:`invoke_control`
-        (the provider boundary — the command shape is the tool's, the id forwarded
+        A native session takes the provider's own control verb. A claude_code or
+        codex terminal takes the interactive ``/model <id>`` slash command,
+        delivered through the same steer path as :meth:`invoke_control` (the
+        provider boundary — the command shape is the tool's, the id forwarded
         verbatim, never interpreted). A kind with no model-switch channel (a bare
-        shell, a remote session whose model is fixed at create) raises
-        ``CapabilityUnavailable``."""
+        shell, a remote session whose model is fixed at create, an OpenCode
+        terminal) raises ``CapabilityUnavailable``."""
         cleaned = model.strip()
         if not cleaned:
             raise CapabilityUnavailable("cannot switch to an empty model id")
@@ -4694,6 +4915,11 @@ class WorkspaceManager:
             # verbatim, but acknowledged by the protocol instead of the screen.
             self._steer_native(state, "set_model", cleaned)
             return
+        if self.effective_kind(state) not in _TERMINAL_MODEL_SWITCH_KINDS:
+            raise CapabilityUnavailable(
+                f"{state.agent_name} takes no model switch from outside its terminal; "
+                "switch inside the agent's own UI"
+            )
         self._deliver_control(workspace_id, f"model {cleaned}")
 
     def switch_effort(self, workspace_id: str, effort: str) -> None:
@@ -4999,16 +5225,17 @@ class WorkspaceManager:
 
         try:
             git = self.git_for(state)
-            ahead, behind = git.ahead_behind(state.branch, state.base_branch)
-            added, removed = git.diff_stats(state.branch, state.diff_base)
-            commits = git.recent_commits(state.branch, limit=3)
+            branch = self._changes_branch(state)
+            ahead, behind = git.ahead_behind(branch, state.base_branch)
+            added, removed = git.diff_stats(branch, state.diff_base)
+            commits = git.recent_commits(branch, limit=3)
         except Exception as exc:  # peek is best-effort; never raise
             logger.debug("peek({}) git stats failed: {}", workspace_id, exc)
             ahead = behind = added = removed = 0
             commits = ()
 
         try:
-            dirty = self.git_for(state).dirty_file_count(Path(state.worktree_path))
+            dirty = self.git_for(state).dirty_file_count(state.changes_root)
         except Exception as exc:
             logger.debug("peek({}) dirty count failed: {}", workspace_id, exc)
             dirty = 0
@@ -5075,9 +5302,10 @@ class WorkspaceManager:
         """
         state = self._reconcile_status(self._store.get(workspace_id))
         try:
+            branch = self._changes_branch(state)
             if state.base_commit is None and self._range_is_degenerate(state):
-                return self.git_for(state).branch_commits_since(state.branch, state.created_at)
-            return self.git_for(state).branch_commits(state.branch, state.diff_base)
+                return self.git_for(state).branch_commits_since(branch, state.created_at)
+            return self.git_for(state).branch_commits(branch, state.diff_base)
         except Exception as exc:
             logger.debug("commits({}) git failed: {}", workspace_id, exc)
             return ()
@@ -5095,7 +5323,7 @@ class WorkspaceManager:
         to walk from there either.
         """
         base = self._git.rev_parse(state.diff_base)
-        return base is None or base == self._git.rev_parse(state.branch)
+        return base is None or base == self._git.rev_parse(self._changes_branch(state))
 
     def working_diff(
         self,
@@ -5136,7 +5364,7 @@ class WorkspaceManager:
         reason, which is a materially different answer from an empty patch.
         """
         state = self._reconcile_status(self._store.get(workspace_id))
-        worktree = Path(state.worktree_path)
+        worktree = state.changes_root
         # A remote worktree is never on this disk; its worker answers or the
         # read fails below as `git_failed`, never as a confident empty patch.
         if state.runtime is not Runtime.REMOTE:
@@ -5408,6 +5636,7 @@ class WorkspaceManager:
         title: str,
         model: str | None = None,
         resume_session_id: str | None = None,
+        fork: bool = False,
     ) -> str | None:
         """Mint the session id for a NEW agent run — the single fork create()
         and respawn() share so the verbs can't drift; resume() deliberately
@@ -5416,13 +5645,17 @@ class WorkspaceManager:
 
         Two opposite minting directions, worth naming:
 
-        - **claude_code** (any local CLI): CLIENT-minted — Grove generates the
-          UUID and launches ``--session-id <uuid>``, so the transcript path is
-          known by construction. Generic agents mint nothing (empty decoration).
+        - **claude_code / opencode**: CLIENT-minted — the adapter mints an id in
+          its tool's own format (``mint_session_id``) and Grove launches with
+          it, so the session is known by construction. Codex and generic agents
+          mint nothing.
         - **mewbo**: SERVER-minted — ``POST /api/sessions`` creates the remote
           session anchored to the worktree ``cwd`` (which the API validates is
           an existing directory — callers therefore invoke this only after the
           worktree is on disk) and the RETURNED id is what Grove persists.
+
+        ``fork`` says the launch copies another session; an adapter whose fork
+        mints the copy's id itself (OpenCode) then pins nothing.
 
         ``resume_session_id`` short-circuits both: adopt the chosen id
         verbatim, no mint. The kind-support check already ran at create()'s gate
@@ -5441,8 +5674,85 @@ class WorkspaceManager:
             # mewbo has no launch `--model` flag (the model is server-side), so
             # this is the one place a per-create model choice can reach it.
             return self._mewbo().create_session(cwd=str(worktree), title=title, model=model)
-        session_id = WorkspaceIdentity.new_session_id()
-        return session_id if get_adapter(agent.kind).launch_decoration(session_id) else None
+        return get_adapter(agent.kind).mint_session_id(fork=fork)
+
+    def _rename_agent_session(self, state: WorkspaceState) -> None:
+        """Carry a workspace's new title to its agent's own session, where the tool has names.
+
+        A workspace usually starts under a generated id and is named a minute
+        later, by its agent. Without this the tool's own apps keep the first name.
+        Best-effort: the workspace is already renamed, and a failed call here
+        costs a label.
+
+        Args:
+            state: The workspace as just saved, carrying its new title.
+        """
+        adapter = get_adapter(self.effective_kind(state))
+        session_id = self._todo_session_id(state)
+        agent = self._cfg.find_agent(state.agent_name)
+        if (
+            not isinstance(adapter, TitledAdapter)
+            or not session_id
+            or agent is None
+            or state.runtime is not Runtime.HOST
+        ):
+            return
+        try:
+            renamed = adapter.rename_session(session_id, state.title, command=agent.command)
+        except Exception as exc:
+            logger.debug("renaming the agent session of {} failed: {}", state.id, exc)
+            return
+        if not renamed:
+            logger.debug("the agent session of {} did not take its new title", state.id)
+
+    def _seed_agent_session(
+        self,
+        agent: AgentSpec,
+        source: SessionListing,
+        *,
+        session_id: str | None,
+        cwd: Path,
+        title: str,
+        model: str | None,
+    ) -> None:
+        """Start the new agent's session from another agent's conversation.
+
+        The source adapter reads its own transcript and the target adapter
+        writes its own session, so neither learns the other's format.
+
+        Args:
+            agent: The agent the new workspace launches.
+            source: The session whose conversation is moved.
+            session_id: The id minted for the new session.
+            cwd: The directory the new agent runs in.
+            title: The new workspace's title, which names the session in the
+                target tool. Left unnamed, the tool titles it after Grove's own
+                first prompt and every moved session reads the same.
+            model: The model the new session continues on, or ``None`` for the
+                agent's default.
+
+        Raises:
+            SessionSeedError: The source has no readable conversation, the
+                agent minted no id to seed, or its tool refused the conversation.
+        """
+        adapter = get_adapter(agent.kind)
+        messages = self._session_explorer().messages_for(source)
+        if not messages or session_id is None or not isinstance(adapter, SeedableAdapter):
+            raise SessionSeedError(
+                f"session {source.summary.session_id} has no conversation that can be "
+                f"moved into a {agent.kind!r} agent"
+            )
+        adapter.seed_session(
+            SessionSeed(
+                session_id=session_id,
+                cwd=cwd,
+                messages=messages,
+                source_kind=source.summary.adapter_kind,
+                title=title,
+                model=model,
+            ),
+            command=agent.command,
+        )
 
     def _devcontainer(self) -> DevcontainerCli:
         """The devcontainer CLI: injected (tests) or built once — the `_mewbo` shape.
@@ -5939,14 +6249,15 @@ class WorkspaceManager:
         interpreted (the provider boundary). It rides even when `session_id` is
         None (codex mints no id but still honors `--model`).
 
-        `initial_prompt` (create-only) rides the launch as a trailing
-        POSITIONAL arg on a claude_code argv (`claude … "<prompt>"` boots already
-        working on it — race-free, unlike post-boot pane typing). It is appended
-        last so it stays the positional after every flag, and goes through the
-        SAME `shlex.quote` path in `tmux.build_workspace_layout` as the rest of the
-        decoration — no second quoting site. Ignored for non-claude_code kinds: a
-        generic shell has no prompt concept, and mewbo carries `[]` here and is
-        re-engaged through its API instead (manager `create()`).
+        `initial_prompt` (create-only) rides the launch in the adapter's own
+        grammar (`prompt_decoration`): a trailing positional for claude_code,
+        `--prompt <text>` for opencode, so the tool boots already working on it —
+        race-free, unlike post-boot pane typing. It is appended last so a
+        positional stays after every flag, and goes through the SAME
+        `shlex.quote` path in `tmux.build_workspace_layout` as the rest of the
+        decoration — no second quoting site. An adapter answering `[]` drops it:
+        a generic shell has no prompt concept, and mewbo is re-engaged through
+        its API instead (manager `create()`).
 
         `resume` (create-only) flips the base decoration to the tool's
         resume form (`claude --resume <id>` / `codex resume <id>`) — the id is an
@@ -5970,12 +6281,16 @@ class WorkspaceManager:
         if native:
             # Explicitly separate the task from provider argv at the launch seam.
             # No Channels or permission-relay flags enter this owned input path.
-            owned: _Argv = list(adapter.model_decoration(model)) if model else []
+            owned: _Argv = list(adapter.model_decoration(model, native=True)) if model else []
+            if isinstance(adapter, TitledAdapter):
+                # The tool's own apps then list the session under the name the
+                # workspace has here.
+                owned = [*owned, *adapter.title_decoration(state.title, native=True)]
             if effort:
                 owned = [*owned, *adapter.effort_decoration(effort)]
             if fork_from is not None:
-                owned = [*adapter.fork_decoration(fork_from), *owned]
-            if agent.kind == "claude_code" and session_id is not None:
+                owned = [*adapter.fork_decoration(fork_from, native=True), *owned]
+            if agent.kind in _CLIENT_MINTED_KINDS and session_id is not None:
                 # `--resume <id>` on the owned `claude -p` stream CONTINUES the
                 # same session and file (measured 2.1.270: a codeword set before
                 # the owner exited is recalled after it), which is what lets
@@ -6056,10 +6371,10 @@ class WorkspaceManager:
                     "--permission-prompt-tool",
                     permission.permission_tool_ref(),
                 ]
-        # `initial_prompt` stays the trailing POSITIONAL, claude_code only, after
-        # every flag (incl. --model) — same race-free launch path as before.
-        if agent.kind == "claude_code" and session_id is not None and initial_prompt:
-            decoration = [*decoration, initial_prompt]
+        # The first prompt rides the launch in the adapter's own grammar, after
+        # every flag (incl. --model): race-free, unlike typing it after boot.
+        if initial_prompt:
+            decoration = [*decoration, *adapter.prompt_decoration(initial_prompt)]
         return decoration
 
     def _control_flag(

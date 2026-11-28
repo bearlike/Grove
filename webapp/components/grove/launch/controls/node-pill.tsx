@@ -4,56 +4,57 @@ import { useMemo, type ReactNode } from "react";
 
 import { LaunchPill, type LaunchPillOption } from "../control-pill";
 import { useLaunchControls } from "../launch-state";
-import { useWorkspaceDefaults } from "@/lib/grove/hooks/launch";
-
-/** The id the "let the hub pick" option carries; a node name never starts with `:`. */
-const ANY_NODE = ":any";
+import { projectChoice, projectSelectionValues } from "./project-pill";
+import { useFleetStream } from "@/components/grove/fleet/use-fleet";
+import { counterpartProject, fleetNodes } from "@/lib/grove/adapters";
+import { nodeKey } from "@/lib/grove/api";
 
 /**
- * Which connected Grove daemon runs the workspace, on a federation hub.
+ * Which machine runs the workspace, when the fleet spans more than one.
  *
- * Rendered only when `targets` names a node besides this daemon, which is the
- * hub case; everywhere else there is no choice to offer. Picking a node also
- * narrows the runtime pill to that node's own runtimes, and a runtime chosen
- * for another node is cleared rather than sent somewhere that lacks it.
+ * A checkout belongs to one machine, so this leads the project pill and decides
+ * what it lists. Choosing a host moves the draft to the same repository there
+ * (or that host's first project), and every control after it then reads that
+ * host's own agents, models, branches and runtimes: the whole form is asked of
+ * the machine the workspace will be created on.
+ *
+ * Rendered only on a federation hub that lists a project on a second host;
+ * everywhere else there is no choice to offer. The hosts come from the fleet
+ * the app already holds, so this costs no request.
  */
 export function NodePill(): ReactNode {
   const { values, set } = useLaunchControls();
-  const defaults = useWorkspaceDefaults(values.repoRoot);
-  const nodes = useMemo(
-    () => (defaults.data?.targets ?? []).flatMap((target) => (target.node ? [target] : [])),
-    [defaults.data?.targets],
-  );
+  const { snapshot } = useFleetStream();
+  const hosts = useMemo(() => fleetNodes(snapshot), [snapshot]);
   const options = useMemo<readonly LaunchPillOption[]>(
-    () => [
-      { id: ANY_NODE, label: "Any node", description: "The hub places it where it fits" },
-      ...nodes.map((target) => ({
-        id: target.node as string,
-        label: target.node as string,
-        description: target.runtimes?.length ? target.runtimes.join(", ") : "Host and container",
+    () =>
+      hosts.map((host) => ({
+        // `nodeKey` with an empty path: a picker id must be a string, and the
+        // hub's own `null` needs one that no node name can equal.
+        id: nodeKey(host.node, ""),
+        label: host.name,
+        description: host.projects.length === 1 ? "1 project" : `${host.projects.length} projects`,
       })),
-    ],
-    [nodes],
+    [hosts],
   );
-  if (nodes.length === 0) return null;
+  if (hosts.length < 2) return null;
+
+  const current = hosts.find((host) => host.node === values.node);
+  const repoName =
+    current?.projects.find((project) => project.cwd === values.selectedProjectCwd)?.repo_name ?? null;
 
   return (
     <LaunchPill
       kind="node"
       ariaLabel="Node"
-      value={values.node ?? ANY_NODE}
+      value={nodeKey(values.node, "")}
       options={options}
-      fallbackLabel={values.node ?? "Any node"}
-      disabledReason={values.repoRoot === null ? "Choose a project first" : undefined}
+      searchNoun="nodes"
+      fallbackLabel={current?.name ?? "Node"}
       onSelect={(id) => {
-        const node = id === ANY_NODE ? null : id;
-        const runtimes = nodes.find((target) => target.node === node)?.runtimes ?? [];
-        const keepRuntime =
-          values.runtime === null ||
-          values.runtime === "host" ||
-          values.runtime === "container" ||
-          runtimes.includes(values.runtime);
-        set(keepRuntime ? { node } : { node, runtime: null });
+        const host = hosts.find((candidate) => nodeKey(candidate.node, "") === id);
+        const project = host ? counterpartProject(host, repoName) : null;
+        if (project) set(projectSelectionValues(projectChoice(project)));
       }}
     />
   );

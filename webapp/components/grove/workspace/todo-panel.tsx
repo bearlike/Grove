@@ -6,6 +6,8 @@ import { CheckIcon, CircleIcon, ListTodoIcon, Loader2Icon } from "lucide-react";
 import { CardDisclosure, CardShell } from "@/components/grove/card";
 import { Progress } from "@/components/ui/progress";
 import type { TodoListView } from "@/lib/grove/api";
+import { cn } from "@/lib/utils";
+import { SHELF_OPEN, ShelfPill } from "./shelf-pill";
 
 /**
  * The agent's current plan, as a card that rides with the composer.
@@ -29,17 +31,45 @@ import type { TodoListView } from "@/lib/grove/api";
  * owns its own heading and type scale, so this Grove card composes its rows rather
  * than nesting a second surface inside its disclosure.
  */
-export function TodoPanel({ todo }: { todo: TodoListView }) {
-  const [open, setOpen] = useState(false);
+export function TodoPanel({
+  todo,
+  open: openProp,
+  onOpenChange,
+}: {
+  todo: TodoListView;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [ownOpen, setOwnOpen] = useState(false);
+  // The shelf passes both so only one of its cards is open at a time.
+  const open = openProp ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const done = todo.items.filter((item) => item.status === "completed").length;
   const percent =
     todo.items.length === 0 ? 0 : Math.round((done / todo.items.length) * 100);
 
+  // Closed, the plan is a bubble on the status shelf: the SIGNAL (how far along)
+  // still reads at a glance, and only the detail waits behind the click.
+  if (!open) {
+    return (
+      <ShelfPill
+        icon={<ListTodoIcon aria-hidden />}
+        label="Plan"
+        summary={`${done} of ${todo.items.length} done`}
+        active={todo.items.length - done}
+        total={todo.items.length}
+        value={`${done}/${todo.items.length}`}
+        onOpen={() => setOpen(true)}
+        data-testid="todo-pill"
+        data-progress={`${done}/${todo.items.length}`}
+      />
+    );
+  }
+
   return (
     <CardShell
-      className="surface-raised"
+      className={cn("surface-raised", SHELF_OPEN)}
       data-testid="todo-card"
-      data-collapsed={!open}
       data-progress={`${done}/${todo.items.length}`}
     >
       <CardDisclosure

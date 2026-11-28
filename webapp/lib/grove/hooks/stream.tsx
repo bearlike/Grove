@@ -152,6 +152,9 @@ function useStreamTransport(): ActivityStream {
 
   const lastEventAtRef = useRef(0);
   const lastEventIdRef = useRef("");
+  // Set where a reconnect exists to fetch a NEW snapshot; the shared stream
+  // would otherwise answer it with its replay of the one it already has.
+  const freshRef = useRef(false);
   const coalescing = useRef<ReturnType<typeof setTimeout> | null>(null);
   const everConnectedRef = useRef(false);
 
@@ -190,6 +193,7 @@ function useStreamTransport(): ActivityStream {
       coalescing.current = setTimeout(() => {
         coalescing.current = null;
         lastEventIdRef.current = "";
+        freshRef.current = true;
         reconnect();
       }, REFETCH_COALESCE_MS);
     };
@@ -248,6 +252,8 @@ function useStreamTransport(): ActivityStream {
     };
 
     const resume = lastEventIdRef.current ? `?last_event_id=${encodeURIComponent(lastEventIdRef.current)}` : "";
+    const fresh = freshRef.current;
+    freshRef.current = false;
     const stream = subscribeToEventStream(`${GroveClient.basePath}/events${resume}`, {
       onEvent,
       onOpen: () => {
@@ -259,7 +265,7 @@ function useStreamTransport(): ActivityStream {
         setConnected(false);
         setAttempt((count) => count + 1);
       },
-    });
+    }, { fresh });
     if (!stream) return undefined;
 
     // An `EventSource` in a background tab can die WITHOUT firing `onerror`, so
@@ -298,6 +304,7 @@ function useStreamTransport(): ActivityStream {
   const refetch = useCallback(() => {
     if (connected) {
       lastEventIdRef.current = "";
+      freshRef.current = true;
       reconnect();
     } else {
       void fallback.refetch();
@@ -355,12 +362,38 @@ function refreshWorkspaceQueries(
   if (sessionSetChanged(previous, workspace)) {
     void queryClient.invalidateQueries({ queryKey: groveKeys.sessions(workspaceId) });
   }
+  if (todoProgressChanged(previous, workspace)) {
+    void queryClient.invalidateQueries({ queryKey: groveKeys.todo(workspaceId) });
+  }
   for (const key of [
     groveKeys.provision(workspaceId),
     groveKeys.diagram(workspaceId),
   ]) {
     void queryClient.invalidateQueries({ queryKey: key });
   }
+}
+
+/**
+ * Whether the checklist behind a row changed, read off the counts the row carries.
+ *
+ * The list itself is a separate read (`useWorkspaceTodo`) whose interval is off
+ * while the stream is connected, so this is the only thing that re-reads it.
+ * Without it a workspace opened before its agent wrote a plan never showed one:
+ * the first read answered "no plan" and nothing asked again.
+ *
+ * A first row is not a change: the open page has just read the list itself.
+ */
+export function todoProgressChanged(previous: WorkspaceActivityView | null, workspace: WorkspaceActivityView): boolean {
+  if (!previous) return false;
+  const before = previous.todo;
+  const after = workspace.todo;
+  if (!before || !after) return Boolean(before) !== Boolean(after);
+  return (
+    before.total !== after.total ||
+    before.completed !== after.completed ||
+    before.in_progress !== after.in_progress ||
+    before.pending !== after.pending
+  );
 }
 
 /** Compare membership, not order or activity, before re-reading the session index. */

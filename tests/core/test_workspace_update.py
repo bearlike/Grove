@@ -203,3 +203,124 @@ def test_legacy_state_without_description_loads_as_none(
     reloaded = JsonWorkspaceStore().get(state.id)
     assert reloaded.description is None
     del tmp_state_dir
+
+
+# ─── corrections: the worktree the changes live in, the base, the session ─────
+
+
+def _git(cwd: Path, *args: str) -> str:
+    import subprocess  # noqa: PLC0415
+
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    return subprocess.check_output(["git", "-C", str(cwd), *identity, *args], text=True).strip()
+
+
+def _root_workspace(mgr: WorkspaceManager) -> WorkspaceState:
+    from grove.core.contracts.branch_plan import RootBranch  # noqa: PLC0415
+
+    return mgr.create(
+        CreateWorkspaceRequest(
+            agent_name="claude",
+            title="at the root",
+            repo_root=mgr.repo_root,
+            branch_plan=RootBranch(),
+        )
+    )
+
+
+def _moved_worktree(mgr: WorkspaceManager, tmp_path: Path) -> Path:
+    """What a root-placed agent does on its own: a new worktree, a branch, a commit."""
+    moved = tmp_path / "agent-worktree"
+    _git(mgr.repo_root, "worktree", "add", "-q", "-b", "agent/feature", str(moved))
+    (moved / "feature.txt").write_text("work\n")
+    _git(moved, "add", "feature.txt")
+    _git(moved, "commit", "-qm", "feature work")
+    (moved / "wip.txt").write_text("uncommitted\n")
+    return moved
+
+
+def test_worktree_correction_moves_every_changes_read_and_no_identity(
+    manager: WorkspaceManager, tmp_path: Path
+) -> None:
+    """THE REPORTED CASE: started at the repo root, the agent carried on in its own worktree.
+
+    Until corrected, the changes tab, the branch and the commit list all describe
+    the root checkout, where nothing happened.
+    """
+    state = _root_workspace(manager)
+    moved = _moved_worktree(manager, tmp_path)
+    assert manager.working_diff(state.id).files == 0
+    assert manager.commits(state.id) == ()
+    events: list[WorkspaceEvent] = []
+    manager.subscribe(events.append)
+
+    updated = manager.update(state.id, worktree=str(moved / "."))
+
+    assert updated.work_path == str(moved.resolve())
+    assert (updated.worktree_path, updated.branch, updated.tmux_session) == (
+        state.worktree_path,
+        state.branch,
+        state.tmux_session,
+    )
+    diff = manager.working_diff(state.id)
+    assert diff.files == 2
+    assert "feature.txt" in diff.patch and "wip.txt" in diff.patch
+    assert [commit.subject for commit in manager.commits(state.id)] == ["feature work"]
+    peek = manager.peek(state.id)
+    assert peek.dirty_files == 1
+    assert [commit.subject for commit in peek.recent_commits][:1] == ["feature work"]
+    assert events[-1].detail["work_path_changed"] == "true"
+    assert JsonWorkspaceStore().get(state.id).work_path == str(moved.resolve())
+
+    cleared = manager.update(state.id, worktree="")
+    assert cleared.work_path is None
+    assert manager.working_diff(state.id).files == 0
+
+
+def test_worktree_correction_refuses_what_is_not_this_repositorys_worktree(
+    manager: WorkspaceManager, tmp_path: Path
+) -> None:
+    state = _root_workspace(manager)
+    foreign = tmp_path / "foreign"
+    foreign.mkdir()
+    _git(foreign, "init", "-q")
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    with pytest.raises(WorkspaceStateError, match="is not a worktree of"):
+        manager.update(state.id, worktree=str(foreign))
+    with pytest.raises(WorkspaceStateError, match="not inside a git worktree"):
+        manager.update(state.id, worktree=str(plain))
+    assert JsonWorkspaceStore().get(state.id).work_path is None
+
+    # Naming the workspace's own checkout is "no correction", not a second copy of it.
+    assert manager.update(state.id, worktree=state.worktree_path).work_path is None
+
+
+def test_base_correction_reanchors_since_created(manager: WorkspaceManager, tmp_path: Path) -> None:
+    state = _root_workspace(manager)
+    moved = _moved_worktree(manager, tmp_path)
+    manager.update(state.id, worktree=str(moved))
+    tip = _git(moved, "rev-parse", "HEAD")
+
+    updated = manager.update(state.id, base="agent/feature")
+
+    assert (updated.base_branch, updated.base_commit) == ("agent/feature", tip)
+    # Measured from the branch's own tip, only the uncommitted file is left.
+    diff = manager.working_diff(state.id)
+    assert diff.files == 1
+    assert "wip.txt" in diff.patch and "feature.txt" not in diff.patch
+    assert manager.commits(state.id) == ()
+    with pytest.raises(WorkspaceStateError, match="does not name a commit"):
+        manager.update(state.id, base="no/such-ref")
+
+
+def test_a_bad_session_ref_refuses_the_whole_edit(manager: WorkspaceManager) -> None:
+    from grove.core.errors import GroveError  # noqa: PLC0415
+
+    state = _create(manager, title="keeps its name")
+
+    with pytest.raises(GroveError):
+        manager.update(state.id, title="renamed", session="no-such-session")
+
+    assert JsonWorkspaceStore().get(state.id).title == "keeps its name"

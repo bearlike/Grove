@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
-import { COOKIE_NAME, sharedCookieStore } from "@/lib/auth/cookie-store";
+import { sessionCookieName, sharedCookieStore } from "@/lib/auth/cookie-store";
 import { Workspace } from "@/components/grove/workspace";
 
 const daemonUrl = process.env.GROVE_DAEMON_URL ?? "http://127.0.0.1:7421";
@@ -38,7 +38,7 @@ export async function generateMetadata({
 /** The workspace's human title, or `null` for every reason it might be absent. */
 async function workspaceTitle(id: string): Promise<string | null> {
   try {
-    const cookieId = (await cookies()).get(COOKIE_NAME)?.value;
+    const cookieId = (await cookies()).get(sessionCookieName(await headers()))?.value;
     if (!cookieId) return null;
     const entry = await sharedCookieStore().lookup(cookieId);
     if (!entry) return null;

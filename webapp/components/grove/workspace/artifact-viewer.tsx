@@ -18,7 +18,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { artifactIsDiagram, artifactName, artifactViewerType } from "@/lib/grove/adapters";
 import type { ArtifactRef } from "@/lib/grove/api";
-import { useArtifactContent } from "@/lib/grove/hooks";
+import type { UseQueryResult } from "@tanstack/react-query";
+
+import { useArtifactContent, useAttachmentContent } from "@/lib/grove/hooks";
 import { resolvedDrawioBase } from "./diagram-config";
 
 // Client-only and lazy: the viewer builds a shadow root and loads each format's
@@ -57,20 +59,71 @@ export function ArtifactViewer({
   onClose: () => void;
 }): React.ReactNode {
   const content = useArtifactContent(workspaceId, artifact?.id ?? null);
-  const name = artifact ? fileName(artifact.target) : "";
-  const diagram = artifact !== null && artifactIsDiagram(artifact);
-
   return (
-    <Dialog open={artifact !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <FileViewerDialog
+      open={artifact !== null}
+      title={artifact ? artifactName(artifact) : ""}
+      detail={detail}
+      name={artifact ? fileName(artifact.target) : ""}
+      diagram={artifact !== null && artifactIsDiagram(artifact)}
+      content={content}
+      onClose={onClose}
+    />
+  );
+}
+
+/** A file a person attached to a message, in the same lightbox an artifact opens in. */
+export function AttachmentViewer({
+  workspaceId,
+  attachment,
+  onClose,
+}: {
+  workspaceId: string;
+  /** The upload's id and file name, or null while nothing is open. */
+  attachment: { id: string; name: string } | null;
+  onClose: () => void;
+}): React.ReactNode {
+  const content = useAttachmentContent(workspaceId, attachment?.id ?? null);
+  return (
+    <FileViewerDialog
+      open={attachment !== null}
+      title={attachment?.name ?? ""}
+      detail="Attached to this message"
+      name={attachment?.name ?? ""}
+      diagram={attachment?.name.endsWith(".drawio") ?? false}
+      content={content}
+      onClose={onClose}
+    />
+  );
+}
+
+/** The lightbox itself: whoever fetched the bytes, they render the same way. */
+function FileViewerDialog({
+  open,
+  title,
+  detail,
+  name,
+  diagram,
+  content,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  detail: string;
+  name: string;
+  diagram: boolean;
+  content: UseQueryResult<Blob>;
+  onClose: () => void;
+}): React.ReactNode {
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent
         className="flex h-[92dvh] w-[96vw] max-w-[96vw] flex-col gap-3 p-4 sm:max-w-[96vw]"
         data-testid="artifact-viewer"
       >
         <DialogHeader className="flex-row items-start gap-3 pr-8 text-start">
           <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate text-base">
-              {artifact ? artifactName(artifact) : ""}
-            </DialogTitle>
+            <DialogTitle className="truncate text-base">{title}</DialogTitle>
             <DialogDescription className="truncate font-mono text-xs">{detail}</DialogDescription>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -89,7 +142,7 @@ export function ArtifactViewer({
         {content.isError ? (
           <div className="relative min-h-0 flex-1 overflow-hidden border border-border">
             <ErrorState
-              title="Couldn't open this artifact"
+              title="Couldn't open this file"
               detail={content.error.message}
               retrying={content.isFetching}
               onRetry={() => void content.refetch()}

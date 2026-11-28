@@ -55,9 +55,10 @@ The landing route is a composer, not a dashboard ([`launch-surface.tsx`](repo:we
 
 ## The tour
 
-The first visit opens a guided tour of eighteen stops ([`onboarding/`](repo:webapp/components/grove/onboarding/steps.ts)), once per browser.
+The first visit opens a guided tour of thirteen stops ([`onboarding/`](repo:webapp/components/grove/onboarding/steps.ts)), once per browser.
 
-- It walks the composer, attachments and annotation with a sample photo, then a fictional **Sample ·** workspace served in your browser, ending on its **Diagram** tab.
+- It walks the composer (typing a sample brief and opening the project and agent menus), annotation with a sample photo, then a fictional **Sample ·** workspace served in your browser with tickets, artifacts and a diagram, then the rail.
+- It ends on the Fleet board, drawn with sample cards that move between phases by themselves.
 - The sample vanishes when the tour closes and nothing it typed is ever sent.
 - **Take the tour** sits under the composer and in the account menu. ++arrow-left++ and ++arrow-right++ move, ++escape++ leaves.
 
@@ -161,15 +162,16 @@ flowchart TB
     Web -->|"http, /api/grove/* (BFF proxy)"| Daemon
 ```
 
-## Always-on with systemd
+## Always-on as a service
 
 ```bash
-WITH_WEBAPP=1 make systemd        # write grove-daemon + grove-webapp units
-WITH_WEBAPP=1 make systemd-enable # reload, enable, start now
-loginctl enable-linger "$USER"    # survive logout (remote hosts)
+grove service install             # daemon and dashboard, now and at every login
+grove service install --lan       # also reachable from a phone on your network
+grove service uninstall           # stop both and remove them
+loginctl enable-linger "$USER"    # Linux only: survive logout on a remote host
 ```
 
-The dashboard unit runs `grove web`, so it serves whatever version is installed on the Node that ships with it. A daemon hiccup reports unreachable without taking the dashboard down. After `uv tool upgrade grove-factory`, restart both units. From a checkout, `./tools/reinstall.sh` rebuilds and restarts everything. Ports override with `DAEMON_PORT=7777 WEBAPP_PORT=3030`.
+`grove setup` runs the first line as one of its steps. The services use the manager your machine already has, launchd on macOS and systemd on Linux. The dashboard service runs `grove web`, so it serves whatever version is installed on the Node that ships with it. A daemon hiccup reports unreachable without taking the dashboard down. After `uv tool upgrade grove-factory`, run `grove service install` again to restart both. From a checkout, `./tools/reinstall.sh` rebuilds and restarts everything on either platform. For other ports on Linux, a checkout's `make systemd` takes `DAEMON_PORT=7777 WEBAPP_PORT=3030`.
 
 ## Reaching it from outside the network
 

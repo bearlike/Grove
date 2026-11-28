@@ -20,7 +20,14 @@ import {
   NetworkIcon,
 } from "lucide-react";
 
+import { ChevronDownIcon } from "lucide-react";
+
+import { MODEL_MENU_ROW, ModelMenuRowText } from "@/components/grove/model-menu";
+import { ModelRowBody, type ScoredModelOption } from "@/components/grove/model-option";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import {
+  modelSelectorTriggerVariants,
   ModelSelectorContent,
   ModelSelectorEmpty,
   ModelSelectorGroup,
@@ -93,6 +100,8 @@ export interface LaunchPillOption {
    */
   readonly detail?: string;
   readonly icon?: ReactNode;
+  /** Trailing mark after the label, such as a model's score. */
+  readonly badge?: ReactNode;
   /** A branch already checked out elsewhere, an agent the repo has none of. */
   readonly disabled?: boolean;
   readonly keywords?: readonly string[];
@@ -119,6 +128,8 @@ export interface LaunchPillOption {
 interface PillGroup {
   readonly openKind: LaunchPillKind | null;
   readonly setOpenKind: (kind: LaunchPillKind | null) => void;
+  /** A nested group's pills answer for the menu that holds them: a complete answer closes it. */
+  readonly onAnswered?: () => void;
 }
 
 const PillGroupContext = createContext<PillGroup | null>(null);
@@ -132,9 +143,15 @@ const PillGroupContext = createContext<PillGroup | null>(null);
  * "which pill is open" is the only arrangement where opening B can close A,
  * because A cannot know B was clicked.
  */
-export function LaunchPillGroup({ children }: { readonly children: ReactNode }): ReactNode {
+export function LaunchPillGroup({
+  children,
+  onAnswered,
+}: {
+  readonly children: ReactNode;
+  readonly onAnswered?: () => void;
+}): ReactNode {
   const [openKind, setOpenKind] = useState<LaunchPillKind | null>(null);
-  const value = useMemo<PillGroup>(() => ({ openKind, setOpenKind }), [openKind]);
+  const value = useMemo<PillGroup>(() => ({ openKind, setOpenKind, onAnswered }), [openKind, onAnswered]);
   return <PillGroupContext.Provider value={value}>{children}</PillGroupContext.Provider>;
 }
 
@@ -219,14 +236,26 @@ export interface LaunchPillProps {
   readonly leading?: ReactNode;
   /** Fields an `opensPanel` option reveals, below the list inside the popover. */
   readonly children?: ReactNode;
+  /**
+   * Render as a ROW of a `LaunchPillMenu` rather than a pill: this label on
+   * the left, the value on the right (unless `rowValue` is false), and the
+   * list opening beside the menu.
+   */
+  readonly row?: string;
+  readonly rowValue?: boolean;
+  /** A control beside the search field, such as the model list's sort menu. */
+  readonly searchAccessory?: ReactNode;
+  /** Widen the list for rows that carry trailing badges. */
+  readonly wide?: boolean;
 }
 
-function toModelOptions(options: readonly LaunchPillOption[]): readonly ModelOption[] {
+function toModelOptions(options: readonly LaunchPillOption[]): readonly ScoredModelOption[] {
   return options.map((option) => ({
     id: option.id,
     name: option.label,
     ...(option.description === undefined ? {} : { description: option.description }),
     ...(option.icon === undefined ? {} : { icon: option.icon }),
+    ...(option.badge === undefined ? {} : { badge: option.badge }),
     ...(option.disabled === undefined ? {} : { disabled: option.disabled }),
     ...(option.keywords === undefined ? {} : { keywords: [...option.keywords] }),
   }));
@@ -265,8 +294,12 @@ export function LaunchPill({
   error,
   leading,
   children,
+  row,
+  rowValue = true,
+  searchAccessory,
+  wide = false,
 }: LaunchPillProps): ReactNode {
-  const { openKind, setOpenKind } = usePillGroup();
+  const { openKind, setOpenKind, onAnswered } = usePillGroup();
   const Glyph =
     kind === "agent" || kind === "profile" || kind === "runtime" || kind === "model"
       ? null
@@ -281,7 +314,7 @@ export function LaunchPill({
     [options],
   );
   const groups = useMemo(() => {
-    const byHeading = new Map<string | undefined, ModelOption[]>();
+    const byHeading = new Map<string | undefined, ScoredModelOption[]>();
     options.forEach((option, index) => {
       const group = byHeading.get(option.group);
       if (group) group.push(modelOptions[index]!);
@@ -311,6 +344,7 @@ export function LaunchPill({
       onValueChange={(id) => {
         keepOpen.current = options.find((option) => option.id === id)?.opensPanel === true;
         onSelect(id);
+        if (!keepOpen.current) onAnswered?.();
       }}
       open={openKind === kind && !unavailable}
       onOpenChange={(next) => {
@@ -321,59 +355,83 @@ export function LaunchPill({
         setOpenKind(next ? kind : null);
       }}
     >
-      <ModelSelectorTrigger
-        variant="outline"
-        size="sm"
-        aria-label={ariaLabel}
-        aria-invalid={error != null}
-        // A pill truncates rather than wrapping, so the full value has to be
-        // reachable on hover even when the visible text is clipped. The error
-        // rides the same tooltip: it is the only account of itself a closed
-        // control can give.
-        title={
-          unavailable
-            ? disabledReason
-            : error != null
-              ? `${ariaLabel}: ${label} — ${error}`
-              : `${ariaLabel}: ${label}`
-        }
-        disabled={unavailable}
-        data-pill={kind}
-        // gap-2 is the vendored spacing between the trigger's content and its
-        // chevron; the inner gap-1.5 separates the mark from the word, so the
-        // three read as mark · value · affordance rather than one smudge.
-        //
-        // `max-w-44` bounds the WORD, not the control: a project whose repo
-        // name runs long, or a gateway model id, otherwise pushes its
-        // neighbours off the line and the row re-wraps as the cascade answers.
-        // The full text stays reachable through the title above.
-        className="aria-invalid:text-destructive max-w-44 gap-2"
-      >
-        {/*
-          EVERY pill spells its value out, including one still sitting on the
-          cascade's answer. The row used to collapse an untouched agent, runtime
-          and branch to a bare glyph on the argument that the mark said it
-          already — but a mark cannot distinguish `Claude Code` from
-          `Claude Code (via configured gateway)`, and three anonymous glyphs beside two
-          worded pills read as decoration rather than as controls. The width
-          that bought is now paid for by the row wrapping instead.
-        */}
-        <span className="flex min-w-0 items-center gap-1.5">
-          {mark}
-          <span className="truncate">{label}</span>
-        </span>
-      </ModelSelectorTrigger>
+      {row === undefined ? (
+        <ModelSelectorTrigger
+          variant="outline"
+          size="sm"
+          aria-label={ariaLabel}
+          aria-invalid={error != null}
+          // A pill truncates rather than wrapping, so the full value has to be
+          // reachable on hover even when the visible text is clipped. The error
+          // rides the same tooltip: it is the only account of itself a closed
+          // control can give.
+          title={
+            unavailable
+              ? disabledReason
+              : error != null
+                ? `${ariaLabel}: ${label} — ${error}`
+                : `${ariaLabel}: ${label}`
+          }
+          disabled={unavailable}
+          data-pill={kind}
+          // gap-2 is the vendored spacing between the trigger's content and its
+          // chevron; the inner gap-1.5 separates the mark from the word, so the
+          // three read as mark · value · affordance rather than one smudge.
+          //
+          // `max-w-44` bounds the WORD, not the control: a project whose repo
+          // name runs long, or a gateway model id, otherwise pushes its
+          // neighbours off the line and the row re-wraps as the cascade answers.
+          // The full text stays reachable through the title above.
+          className="aria-invalid:text-destructive max-w-44 gap-2"
+        >
+          {/*
+            EVERY pill spells its value out, including one still sitting on the
+            cascade's answer. The row used to collapse an untouched agent, runtime
+            and branch to a bare glyph on the argument that the mark said it
+            already — but a mark cannot distinguish `Claude Code` from
+            `Claude Code (via configured gateway)`, and three anonymous glyphs beside two
+            worded pills read as decoration rather than as controls. The width
+            that bought is now paid for by the row wrapping instead.
+          */}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {mark}
+            <span className="truncate">{label}</span>
+          </span>
+        </ModelSelectorTrigger>
+      ) : (
+        <ModelSelectorTrigger
+          variant="ghost"
+          aria-label={ariaLabel}
+          aria-invalid={error != null}
+          title={unavailable ? disabledReason : (error ?? undefined)}
+          disabled={unavailable}
+          data-pill={kind}
+          className={cn(MODEL_MENU_ROW, "aria-invalid:text-destructive")}
+        >
+          <ModelMenuRowText label={row} value={rowValue ? label : undefined} mark={rowValue ? leading : undefined} />
+        </ModelSelectorTrigger>
+      )}
       {/*
         Wider than the vendored `w-72`, because these lists carry paths and
         provider ids rather than short product names, and an option truncated in
         its own picker is a value with nowhere left to be read.
       */}
-      <ModelSelectorContent className="w-80">
+      <ModelSelectorContent
+        className={wide ? "w-96" : "w-80"}
+        {...(row === undefined ? {} : { side: "right" as const })}
+      >
         {searchNoun === undefined ? (
           // cmdk anchors list navigation on its input, so an unsearchable list
           // still needs one — hidden, read-only, and named after THIS control.
           <div className="sr-only">
             <ModelSelectorSearch readOnly aria-label={ariaLabel} />
+          </div>
+        ) : searchAccessory ? (
+          <div className="flex items-center" data-testid="model-picker-search">
+            <div className="min-w-0 flex-1">
+              <ModelSelectorSearch placeholder={`Search ${noun}…`} aria-label={`Search ${noun}`} />
+            </div>
+            {searchAccessory}
           </div>
         ) : (
           <ModelSelectorSearch
@@ -396,7 +454,9 @@ export function LaunchPill({
                   title={[option.name, details.get(option.id) ?? option.description]
                     .filter(Boolean)
                     .join(" — ")}
-                />
+                >
+                  {option.badge ? <ModelRowBody model={option} /> : undefined}
+                </ModelSelectorItem>
               ))}
             </ModelSelectorGroup>
           ))}
@@ -413,5 +473,81 @@ export function LaunchPill({
         ) : null}
       </ModelSelectorContent>
     </ModelSelectorRoot>
+  );
+}
+
+/**
+ * A pill whose popover is a short MENU of rows instead of a list: a summary on
+ * top (`current`), then `row` pills that each open their list beside it.
+ *
+ * The rows live in their own group, so their flyouts exclude each other while
+ * this menu stays open; a complete answer in any of them closes the menu.
+ */
+export function LaunchPillMenu({
+  kind,
+  ariaLabel,
+  label,
+  leading,
+  disabledReason,
+  error,
+  current,
+  children,
+}: {
+  readonly kind: LaunchPillKind;
+  readonly ariaLabel: string;
+  /** The closed trigger's visible value. */
+  readonly label: string;
+  readonly leading?: ReactNode;
+  readonly disabledReason?: string;
+  readonly error?: string | null;
+  readonly current: ReactNode;
+  readonly children: ReactNode;
+}): ReactNode {
+  const { openKind, setOpenKind } = usePillGroup();
+  const unavailable = disabledReason !== undefined;
+
+  useEffect(() => {
+    if (unavailable && openKind === kind) setOpenKind(null);
+  }, [unavailable, openKind, kind, setOpenKind]);
+
+  return (
+    <Popover open={openKind === kind && !unavailable} onOpenChange={(next) => setOpenKind(next ? kind : null)}>
+      <PopoverTrigger
+        data-slot="model-selector-trigger"
+        data-variant="outline"
+        data-size="sm"
+        aria-label={ariaLabel}
+        aria-invalid={error != null}
+        title={
+          unavailable
+            ? disabledReason
+            : error != null
+              ? `${ariaLabel}: ${label} — ${error}`
+              : `${ariaLabel}: ${label}`
+        }
+        disabled={unavailable}
+        data-pill={kind}
+        className={cn(
+          modelSelectorTriggerVariants({ variant: "outline", size: "sm" }),
+          "aria-invalid:text-destructive max-w-44 gap-2",
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          {leading}
+          <span className="truncate">{label}</span>
+        </span>
+        <ChevronDownIcon className="size-4 opacity-50" />
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        sideOffset={6}
+        className="bg-popover flex w-72 flex-col rounded-xl p-1"
+        aria-label={ariaLabel}
+        data-pill-menu={kind}
+      >
+        {current}
+        <LaunchPillGroup onAnswered={() => setOpenKind(null)}>{children}</LaunchPillGroup>
+      </PopoverContent>
+    </Popover>
   );
 }

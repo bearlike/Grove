@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from grove.core.agents.model import AgentMessage
+from grove.core.agents.model import AgentMessage, FileEdit
 from grove.core.contracts.usage import DurationView, GenerationLatencyView, TokenClassesView
 from grove.core.usage.projector import _generation_duration_ms
 
@@ -38,6 +38,9 @@ class SpineFacts:
     generation_latency: GenerationLatencyView
     #: Main-thread compaction boundaries so far; what the ``compaction`` trigger counts.
     compactions: int = 0
+    #: The file the main thread most recently edited, as the tool named it; what the
+    #: ``worktree_moved`` trigger reads. ``None`` before the first edit.
+    last_edit_path: str | None = None
 
 
 @dataclass(slots=True)
@@ -143,6 +146,7 @@ class SpineFactsCache:
         self._latency_calls = 0
         self._tokens = _TokenTotals()
         self._compactions = 0
+        self._last_edit_path: str | None = None
         self.processed_messages = 0
         self.rebuilds = 0
         self.incremental_updates = 0
@@ -169,6 +173,7 @@ class SpineFactsCache:
         self._latency_calls = 0
         self._tokens = _TokenTotals()
         self._compactions = 0
+        self._last_edit_path = None
         self.processed_messages = 0
         self.rebuilds = 0
         self.incremental_updates = 0
@@ -221,6 +226,7 @@ class SpineFactsCache:
         self._latency_calls = 0
         self._tokens = _TokenTotals()
         self._compactions = 0
+        self._last_edit_path = None
         self._facts = None
         self._fold(messages)
         self._messages = messages
@@ -232,12 +238,28 @@ class SpineFactsCache:
             self.processed_messages += 1
             if message.role == "compaction" and message.thread_id is None:
                 self._compactions += 1
+            if message.thread_id is None and not message.is_sidechain:
+                self._fold_edits(message)
             self._tokens.add(message)
             self._fold_generation(message)
             self._fold_tools(message)
             if message.timestamp is not None:
                 self._fold_timestamp(message.timestamp)
                 self._previous_by_thread[message.thread_id] = (message.role, message.timestamp)
+
+    def _fold_edits(self, message: AgentMessage) -> None:
+        """Remember the file the main thread edited last.
+
+        Args:
+            message: One main-thread message. A sub-agent's edits are left out:
+                where a helper wrote says nothing about where the session works.
+        """
+        for block in message.content:
+            if block.type != "tool_use":
+                continue
+            edits = FileEdit.from_tool_call(block.tool_name or "", block.tool_input)
+            if edits and edits[-1].path:
+                self._last_edit_path = edits[-1].path
 
     def _fold_generation(self, message: AgentMessage) -> None:
         """Reuse the audit's generation predicate before recording its interval."""
@@ -321,6 +343,7 @@ class SpineFactsCache:
             token_classes=self._tokens.view(),
             generation_latency=latency,
             compactions=self._compactions,
+            last_edit_path=self._last_edit_path,
         )
         return self._facts
 

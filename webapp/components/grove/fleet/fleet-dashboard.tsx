@@ -33,6 +33,8 @@ import { FleetProgressStrip } from "./fleet-progress";
 import { fleetProgress, NO_SELECTION, pruneSelection, toggleSelected, type Selection } from "./kanban";
 import { useFleetSnapshot } from "./use-fleet";
 import { WorkspaceCard } from "./workspace-card";
+import { demoBoardSnapshot } from "@/components/grove/onboarding/demo-workspace";
+import { useOnboardingUi } from "@/components/grove/onboarding/onboarding-store";
 import { ProjectHeading } from "./project-heading";
 
 /** The two arrangements of the same filtered rows. */
@@ -63,11 +65,24 @@ export function FleetDashboard(): React.ReactNode {
   const query = useFleetSnapshot();
   const { refetch } = useActivityStream();
   const [filter, setFilter] = useState<FleetFilter>(NO_FILTER);
-  const [view, setView] = useFleetView();
+  const [storedView, setView] = useFleetView();
+  // The tour's board stop draws SAMPLES ONLY, on the board, and steps one card
+  // a column further every beat so the reader watches the board move.
+  const touring = useOnboardingUi((state) => state.open);
+  const [beat, setBeat] = useState(0);
+  useEffect(() => {
+    if (!touring) return;
+    const timer = window.setInterval(() => setBeat((held) => held + 1), 1500);
+    return () => window.clearInterval(timer);
+  }, [touring]);
+  const view = touring ? "board" : storedView;
   const [selected, setSelected] = useState<Selection>(NO_SELECTION);
   const openCreate = useCreateWorkspaceUi((state) => state.setOpen);
 
-  const rows = useMemo(() => sortedFleetRows(query.data), [query.data]);
+  const rows = useMemo(
+    () => sortedFleetRows(touring && query.data ? demoBoardSnapshot(query.data, beat) : query.data),
+    [query.data, touring, beat],
+  );
   const facets = useMemo(() => fleetFacets(rows), [rows]);
   const me = useMe().data?.subject;
   const visible = useMemo(() => filterRows(rows, filter, me), [rows, filter, me]);
@@ -154,7 +169,7 @@ export function FleetDashboard(): React.ReactNode {
         ? groups.map((group) => (
             <section key={group.key} aria-label={group.repoName ? `${group.repoName} workspaces` : "Recent workspaces"} className="flex min-w-0 flex-col gap-3" data-testid="fleet-dashboard-group">
               {group.repoName ? (
-                <ProjectHeading name={group.repoName} count={group.rows.length} />
+                <ProjectHeading name={group.repoName} node={group.node} count={group.rows.length} />
               ) : (
                 <h2 className="text-xs font-medium text-content-tertiary">Latest activity · inactive last</h2>
               )}
@@ -164,6 +179,7 @@ export function FleetDashboard(): React.ReactNode {
                     key={row.workspace.state.id}
                     workspace={row.workspace}
                     repoName={row.repoName}
+                    node={row.node}
                     grouped={filter.groupBy === "project"}
                     selected={selected.has(row.workspace.state.id)}
                     onSelectedChange={toggle}

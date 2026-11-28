@@ -250,7 +250,9 @@ export function launchRequest(state: LaunchState): CreateWorkspaceRequest {
   if (touched.has("runtime") && values.runtime !== null) {
     Object.assign(request, runtimeFields(values.runtime));
   }
-  if (touched.has("node")) request.node = values.node;
+  // Not a touched default: the host is half of which project this is, and the
+  // client addresses the create to it (`GroveClient.createWorkspace`).
+  if (values.node !== null) request.node = values.node;
   if (touched.has("brief")) request.brief = values.brief;
   if (touched.has("native")) request.native = values.native;
   if (touched.has("skipInit")) request.skip_init = values.skipInit;

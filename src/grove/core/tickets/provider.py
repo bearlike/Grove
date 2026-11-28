@@ -353,6 +353,22 @@ class TicketProvider(Protocol):
         """
         ...
 
+    def list_review_comments(self, ticket_id: str) -> dict[str, list[TicketComment]]:
+        """A pull request's inline review comments, by the review each belongs to. Network I/O.
+
+        A review's own entry often has no text at all: what the reviewer wrote
+        sits on lines of the diff. Each comment's body opens with the file and
+        line it was written on.
+
+        Args:
+            ticket_id: The pull request.
+
+        Returns:
+            Review id to its inline comments, oldest first. ``{}`` for a
+            tracker with no inline comments.
+        """
+        ...
+
     def post_comment(self, ticket_id: str, body: str) -> TicketComment:
         """Post a new thread comment; the returned id anchors edit/react. Network I/O."""
         ...
@@ -587,6 +603,10 @@ class HttpTicketProvider(ABC):
     def list_reviews(self, ticket_id: str) -> list[TicketComment]:  # noqa: ARG002
         """Base default: no reviews, matching a ``read_state`` that counts none."""
         return []
+
+    def list_review_comments(self, ticket_id: str) -> dict[str, list[TicketComment]]:  # noqa: ARG002
+        """Base default: no inline comments, matching :meth:`list_reviews`."""
+        return {}
 
     def post_comment(self, ticket_id: str, body: str) -> TicketComment:  # noqa: ARG002
         raise self._comments_unsupported("post_comment")

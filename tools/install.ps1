@@ -6,17 +6,16 @@
 #
 # What it does:
 #   1. Installs `uv` if it's not already on PATH (via Astral's official installer).
-#   2. Installs Grove as a uv tool, straight from the repo.
-#   3. Verifies the install.
+#   2. Installs Grove as a uv tool: the published release.
+#   3. Verifies the install and names the next command, `grove setup`.
 #
 # Grove's distribution name is `grove-factory`: the name `grove` on PyPI
 # belongs to an unrelated log-collection framework, so a bare
-# `uv tool install grove` installs the wrong product. This script always
-# installs from the repo; set GROVE_SOURCE to an explicit spec to point
-# elsewhere.
+# `uv tool install grove` installs the wrong product.
 #
-# Env knobs: GROVE_REPO (owner/name), GROVE_REF (branch/tag),
-#            GROVE_EXTRAS (daemon|mcp|all|none), GROVE_SOURCE (full spec)
+# Env knobs: GROVE_REF (a branch or tag to install from git instead of the
+#            release), GROVE_REPO (owner/name, with GROVE_REF),
+#            GROVE_SOURCE (a full spec, used as given)
 #
 # Note: Grove requires tmux at runtime, which on Windows is only available
 # under WSL2. On Windows-native, `grove` will install but error at the first
@@ -25,15 +24,14 @@
 $ErrorActionPreference = 'Stop'
 
 $Repo = if ($env:GROVE_REPO) { $env:GROVE_REPO } else { 'bearlike/Grove' }
-$Ref = if ($env:GROVE_REF) { $env:GROVE_REF } else { 'current' }
-$Extras = if ($env:GROVE_EXTRAS) { $env:GROVE_EXTRAS } else { 'daemon' }
+$Ref = $env:GROVE_REF
 
 if ($env:GROVE_SOURCE) {
     $Source = $env:GROVE_SOURCE
-} elseif ($Extras -eq 'none') {
-    $Source = "grove @ git+https://github.com/$Repo@$Ref"
+} elseif ($Ref) {
+    $Source = "grove-factory @ git+https://github.com/$Repo@$Ref"
 } else {
-    $Source = "grove[$Extras] @ git+https://github.com/$Repo@$Ref"
+    $Source = 'grove-factory'
 }
 
 # Install uv if missing.
@@ -59,7 +57,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ""
-Write-Host "grove keeps its files here (created on first use):"
-grove debug
-Write-Host ""
-Write-Host "next:  cd <your git repo> ; grove"
+# A release from before `grove setup` existed still installs; point it at the TUI.
+grove setup --help *> $null
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "next:  grove setup     # agents, skills, your PATH"
+} else {
+    Write-Host "next:  cd <your git repo> ; grove"
+}

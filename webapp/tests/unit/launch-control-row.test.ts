@@ -75,16 +75,28 @@ describe("what a pill displays", () => {
     expect(project).not.toContain("value={values.projectCwd}");
   });
 
-  it("keeps the Project menu a list of projects, with placement on its own pill", () => {
+  it("holds project and placement in one menu, as two rows, with the placement fields on their own row", () => {
     // Placement and the init-script choice used to be form fields under the
     // project list, and on a host with a few projects they covered it.
     const project = readFileSync(`${CONTROLS_DIR}/project-pill.tsx`, "utf8");
     const placement = readFileSync(`${CONTROLS_DIR}/branch-pill.tsx`, "utf8");
-    for (const field of ["launch-placement", "launch-root-init", "skipInit", "branchMode"]) {
+    for (const field of ["launch-placement", "launch-root-init", "skipInit"]) {
       expect(project, field).not.toContain(field);
     }
+    expect(project).toContain("<LaunchPillMenu");
+    expect(project).toContain('row="Project"');
+    expect(project).toContain("<BranchPill row />");
     expect(placement).toContain('id="launch-root-init"');
     expect(placement).toContain('ariaLabel="Placement"');
+  });
+
+  it("holds agent and profile in one menu, as two rows, the way project and placement share one", () => {
+    const agent = readFileSync(`${CONTROLS_DIR}/agent-pill.tsx`, "utf8");
+    const row = readFileSync(`${CONTROLS_DIR}/control-row.tsx`, "utf8");
+    expect(agent).toContain("<LaunchPillMenu");
+    expect(agent).toContain('row="Agent"');
+    expect(agent).toContain("<ProfilePill row />");
+    expect(row).not.toContain("<ProfilePill");
   });
 });
 

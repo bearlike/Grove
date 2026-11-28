@@ -3,6 +3,9 @@
 Pins the launch each provider receives (Claude's `--resume <src> --fork-session`
 beside the minted `--session-id`, Codex's `fork <src>`), the refusals that run
 before any side effect, and `WorkspaceManager.fork`'s choice of source session.
+
+A fork onto an agent of another kind is a migration: the new session is seeded
+from the source's message spine between the id mint and the launch.
 """
 
 from __future__ import annotations
@@ -16,12 +19,15 @@ import pytest
 from pydantic import ValidationError
 
 from grove.core.agents.claude_code import _ClaudeHome
+from grove.core.agents.model import SessionSeed
 from grove.core.agents.native_codex import CodexNativeOwner
+from grove.core.agents.opencode import OpencodeAdapter
 from grove.core.config import GroveConfig
 from grove.core.contracts.requests import CreateWorkspaceRequest
-from grove.core.errors import AgentSessionNotFound, ResumeNotSupported
+from grove.core.errors import AgentSessionNotFound, ResumeNotSupported, SessionSeedError
 from grove.core.manager import WorkspaceManager
 from grove.core.native_worker import NativeWorker, NativeWorkerConfig
+from grove.core.runtime import RuntimeDecision
 from grove.core.store import JsonWorkspaceStore
 from grove.core.workspace import Runtime, WorkspaceStatus
 from tests.conftest import FakeTmux
@@ -174,14 +180,12 @@ def test_a_codex_fork_rides_the_fork_subcommand(
         assert _launch(fake_tmux, state.tmux_session) == ["fork", SOURCE]
 
 
-@pytest.mark.parametrize("native", [True, False])
-def test_an_opencode_fork_is_refused_before_any_side_effect(
+def test_a_terminal_opencode_fork_is_refused_before_any_side_effect(
     manager: WorkspaceManager,
     fake_tmux: FakeTmux,
     monkeypatch: pytest.MonkeyPatch,
-    native: bool,
 ) -> None:
-    """OpenCode's fork keeps the source directory, so Grove does not offer it."""
+    """OpenCode's TUI has no fork flag, so only an owned session can fork."""
     # Resolution is not under test: every ref resolves to an opencode session.
     monkeypatch.setattr(manager, "_session_explorer", lambda: _Explorer("opencode"))
     before = set(fake_tmux.sessions)
@@ -190,12 +194,30 @@ def test_an_opencode_fork_is_refused_before_any_side_effect(
             CreateWorkspaceRequest(
                 agent_name="opencode",
                 title="fork",
-                native=native,
+                native=False,
                 resume_session_id=SOURCE,
                 fork_session=True,
             )
         )
     assert set(fake_tmux.sessions) == before
+
+
+def test_a_native_opencode_fork_hands_the_source_to_the_owner(
+    manager: WorkspaceManager, fake_tmux: FakeTmux, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner forks over the API and moves the copy; OpenCode mints its id."""
+    monkeypatch.setattr(manager, "_session_explorer", lambda: _Explorer("opencode"))
+    state = manager.create(
+        CreateWorkspaceRequest(
+            agent_name="opencode",
+            title="fork",
+            native=True,
+            resume_session_id=SOURCE,
+            fork_session=True,
+        )
+    )
+    assert state.agent_session_id is None
+    assert ("--fork", SOURCE) in list(pairwise(_worker_command(fake_tmux, state.tmux_session)))
 
 
 def test_the_codex_worker_turns_the_fork_subcommand_into_the_owners_source() -> None:
@@ -236,6 +258,28 @@ def test_fork_copies_the_source_session_into_its_own_worktree(
     assert kept.status is WorkspaceStatus.RUNNING
 
 
+def test_fork_finds_a_session_whose_transcript_stayed_under_a_removed_worktree(
+    manager: WorkspaceManager, fake_tmux: FakeTmux, homes: tuple[Path, Path]
+) -> None:
+    """Claude keeps a resumed session's file in the folder of the worktree it began in.
+
+    Measured on a real host: the workspace ran in one worktree while its
+    transcript sat under another that had since been removed, so no directory
+    the project scans held it and the fork answered "no session matches".
+    """
+    source = manager.create(CreateWorkspaceRequest(agent_name="claude", title="origin"))
+    assert source.agent_session_id is not None
+    _claude_conversation(homes[0], "/repos/gone/.worktrees/first", source.agent_session_id)
+
+    forked = manager.fork(source.id)
+
+    assert _worker_command(fake_tmux, forked.tmux_session)[-3:] == [
+        "--resume",
+        source.agent_session_id,
+        "--fork-session",
+    ]
+
+
 def test_fork_refuses_a_workspace_with_no_session(manager: WorkspaceManager) -> None:
     source = manager.create(CreateWorkspaceRequest(agent_name="shell", title="plain"))
     with pytest.raises(AgentSessionNotFound, match="no agent session to fork"):
@@ -247,3 +291,176 @@ def test_fork_refuses_a_workspace_off_this_host(manager: WorkspaceManager) -> No
     manager.store.save(replace(source, runtime=Runtime.CONTAINER))
     with pytest.raises(ResumeNotSupported, match="only a host workspace"):
         manager.fork(source.id)
+
+
+# ── a fork onto another kind of agent ────────────────────────────────────────
+
+
+def _claude_conversation(home: Path, cwd: Path | str, session_id: str) -> None:
+    """A Claude transcript holding one prompt and one reply."""
+    folder = home / "projects" / _ClaudeHome.encode_cwd(Path(cwd))
+    folder.mkdir(parents=True, exist_ok=True)
+    common = {"sessionId": session_id, "cwd": str(cwd), "timestamp": "2026-04-28T20:00:00.000Z"}
+    records = [
+        {
+            **common,
+            "type": "user",
+            "uuid": "u1",
+            "parentUuid": None,
+            "message": {"role": "user", "content": "Remember PELICAN."},
+        },
+        {
+            **common,
+            "type": "assistant",
+            "uuid": "a1",
+            "parentUuid": "u1",
+            "requestId": "r1",
+            "message": {
+                "id": "msg_1",
+                "role": "assistant",
+                "model": "claude-sonnet",
+                "content": [{"type": "text", "text": "Noted."}],
+            },
+        },
+    ]
+    (folder / f"{session_id}.jsonl").write_text(
+        "".join(json.dumps(record) + "\n" for record in records), encoding="utf-8"
+    )
+
+
+class _Seeding:
+    """Stands in for OpenCode's import: records each seed and what existed then."""
+
+    def __init__(self, fake_tmux: FakeTmux, *, error: SessionSeedError | None = None) -> None:
+        self.fake_tmux = fake_tmux
+        self.error = error
+        self.calls: list[tuple[SessionSeed, str, set[str]]] = []
+
+    def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        recorder = self
+
+        def seed_session(_adapter: OpencodeAdapter, seed: SessionSeed, *, command: str) -> None:
+            recorder.calls.append((seed, command, set(recorder.fake_tmux.sessions)))
+            if recorder.error is not None:
+                raise recorder.error
+
+        monkeypatch.setattr(OpencodeAdapter, "seed_session", seed_session)
+
+
+class _Decided:
+    """A runtime resolver that answers every create with one decision."""
+
+    def __init__(self, decision: RuntimeDecision) -> None:
+        self.decision = decision
+
+    def resolve(self, **_request: object) -> RuntimeDecision:
+        return self.decision
+
+
+def test_a_fork_onto_another_kind_seeds_the_new_session_before_it_launches(
+    manager: WorkspaceManager,
+    fake_tmux: FakeTmux,
+    homes: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = manager.create(CreateWorkspaceRequest(agent_name="claude", title="origin"))
+    assert source.agent_session_id is not None
+    _claude_conversation(homes[0], source.agent_cwd, source.agent_session_id)
+    seeding = _Seeding(fake_tmux)
+    seeding.install(monkeypatch)
+
+    moved = manager.fork(source.id, agent_name="opencode")
+
+    ((seed, command, live_at_seed),) = seeding.calls
+    assert moved.agent_name == "opencode"
+    assert moved.title == "origin (fork)"
+    assert seed.session_id == moved.agent_session_id
+    assert seed.session_id.startswith("ses_")
+    assert seed.cwd == Path(moved.agent_cwd)
+    assert seed.source_kind == "claude_code"
+    # The session is named after the workspace, so it can be found in OpenCode.
+    assert seed.title == "origin (fork)"
+    assert [message.text() for message in seed.messages] == ["Remember PELICAN.", "Noted."]
+    assert command == "opencode"
+    # The session exists in OpenCode before anything is launched into it.
+    assert moved.tmux_session not in live_at_seed
+    launched = _worker_command(fake_tmux, moved.tmux_session)
+    assert ("--session", seed.session_id) in list(pairwise(launched))
+    assert "--fork" not in launched
+    # The source is only read.
+    assert manager.store.get(source.id).agent_session_id == source.agent_session_id
+
+
+def test_a_move_into_a_tool_with_no_way_in_is_refused_before_any_side_effect(
+    manager: WorkspaceManager, fake_tmux: FakeTmux, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only an adapter that can be seeded takes another kind's conversation."""
+    monkeypatch.setattr(manager, "_session_explorer", lambda: _Explorer("opencode"))
+    before = set(fake_tmux.sessions)
+    with pytest.raises(ResumeNotSupported, match="moving a opencode conversation into a 'claude"):
+        manager.create(
+            CreateWorkspaceRequest(
+                agent_name="claude", title="move", resume_session_id=SOURCE, fork_session=True
+            )
+        )
+    assert set(fake_tmux.sessions) == before
+
+
+def test_a_move_is_refused_off_this_host_before_any_side_effect(
+    manager: WorkspaceManager, fake_tmux: FakeTmux, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The seed is written to this host's store, which a container does not read."""
+    monkeypatch.setattr(manager, "_session_explorer", lambda: _Explorer("claude_code"))
+    decided = _Decided(RuntimeDecision(runtime=Runtime.CONTAINER))
+    monkeypatch.setattr(manager, "_resolver", lambda: decided)
+    seeding = _Seeding(fake_tmux)
+    seeding.install(monkeypatch)
+    before = set(fake_tmux.sessions)
+    with pytest.raises(ResumeNotSupported, match="only be moved into a host workspace"):
+        manager.create(
+            CreateWorkspaceRequest(
+                agent_name="opencode", title="move", resume_session_id=SOURCE, fork_session=True
+            )
+        )
+    assert seeding.calls == []
+    assert set(fake_tmux.sessions) == before
+
+
+def test_a_failed_seed_leaves_no_workspace_behind(
+    manager: WorkspaceManager,
+    fake_tmux: FakeTmux,
+    homes: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = manager.create(CreateWorkspaceRequest(agent_name="claude", title="origin"))
+    assert source.agent_session_id is not None
+    _claude_conversation(homes[0], source.agent_cwd, source.agent_session_id)
+    _Seeding(fake_tmux, error=SessionSeedError("OpenCode kept 2 of the 4 messages")).install(
+        monkeypatch
+    )
+    before = set(fake_tmux.sessions)
+
+    with pytest.raises(SessionSeedError, match="kept 2 of the 4"):
+        manager.fork(source.id, agent_name="opencode")
+
+    assert [state.id for state in manager.list()] == [source.id]
+    assert set(fake_tmux.sessions) == before
+
+
+def test_a_source_with_no_conversation_is_not_moved(
+    manager: WorkspaceManager,
+    fake_tmux: FakeTmux,
+    homes: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = manager.create(CreateWorkspaceRequest(agent_name="claude", title="origin"))
+    assert source.agent_session_id is not None
+    _claude_transcript(homes[0], source.agent_cwd, source.agent_session_id)
+    seeding = _Seeding(fake_tmux)
+    seeding.install(monkeypatch)
+
+    with pytest.raises(SessionSeedError, match="no conversation that can be moved"):
+        manager.fork(source.id, agent_name="opencode")
+
+    assert seeding.calls == []
+    assert [state.id for state in manager.list()] == [source.id]
