@@ -56,6 +56,7 @@ import type {
   DiagramUpdateRequest,
 } from "./diagrams";
 import type { components } from "./types.gen";
+import { nodeSuffix, repoQuery, type RepoRef } from "./repo-ref";
 
 /**
  * Base64 for a byte array, in chunks.
@@ -337,6 +338,14 @@ export class GroveClient {
     );
     return response.blob();
   }
+  /** One file a person attached to a message, by its upload id. Always octet-stream. */
+  async getAttachmentContent(id: string, attachmentId: string): Promise<Blob> {
+    const response = await this.fetch(
+      "GET",
+      `/workspaces/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}/content`,
+    );
+    return response.blob();
+  }
   /**
    * The host-wide diagram gallery: every `.drawio` in a known repo's worktrees.
    * Items are addressed by an opaque id the daemon minted — never a path.
@@ -572,10 +581,16 @@ export class GroveClient {
     });
   }
 
+  /**
+   * Create a workspace on the host the request names.
+   *
+   * `request.node` rides the query as well, because that is what makes the
+   * request the named host's own: its `repo_root` is a path there.
+   */
   async createWorkspace(
     request: CreateWorkspaceRequest,
   ): Promise<WorkspaceStateView> {
-    return this.postJson("/workspaces", request);
+    return this.postJson(`/workspaces${nodeSuffix(request.node)}`, request);
   }
   /**
    * What this exact create request would launch, and why it would be refused,
@@ -583,11 +598,11 @@ export class GroveClient {
    * not that provisioning will — the create re-probes live.
    */
   async previewLaunch(request: CreateWorkspaceRequest): Promise<LaunchPreviewView> {
-    return this.postJson("/launch/preview", request);
+    return this.postJson(`/launch/preview${nodeSuffix(request.node)}`, request);
   }
   /** Where a create in `repo` could run, configured or not; never a readiness promise. */
-  async getLaunchOptions(repo: string): Promise<LaunchOptionsView> {
-    return this.get(`/launch/options?repo=${encodeURIComponent(repo)}`);
+  async getLaunchOptions(repo: RepoRef): Promise<LaunchOptionsView> {
+    return this.get(`/launch/options${this.suffix(repoQuery(repo))}`);
   }
   /** Unregistered git repositories under the daemon's configured projects root. */
   async getProjectCandidates(): Promise<ProjectCandidatesView> {
@@ -608,9 +623,17 @@ export class GroveClient {
   async respawnWorkspace(id: string): Promise<WorkspaceStateView> {
     return this.postJson(`/workspaces/${encodeURIComponent(id)}/respawn`);
   }
-  /** Copy this workspace's conversation into a new workspace; resolves to the new one. */
-  async forkWorkspace(id: string): Promise<WorkspaceStateView> {
-    return this.postJson(`/workspaces/${encodeURIComponent(id)}/fork`);
+  /**
+   * Copy this workspace's conversation into a new workspace; resolves to the new one.
+   *
+   * `agentName` runs the copy on another agent. An agent of another kind takes
+   * the conversation only when its summary says `seedable`.
+   */
+  async forkWorkspace(id: string, agentName?: string): Promise<WorkspaceStateView> {
+    return this.postJson(
+      `/workspaces/${encodeURIComponent(id)}/fork`,
+      agentName === undefined ? undefined : { agent_name: agentName },
+    );
   }
   async killWorkspace(id: string, deleteBranch: boolean | null): Promise<void> {
     return this.post(`/workspaces/${encodeURIComponent(id)}/kill`, {
@@ -632,15 +655,13 @@ export class GroveClient {
     return this.patchJson(`/workspaces/${encodeURIComponent(id)}`, request);
   }
   async listBranches(
-    repo: string,
+    repo: RepoRef,
     scope: "local" | "remote",
   ): Promise<BranchInfo[]> {
-    return this.get(
-      `/branches?repo=${encodeURIComponent(repo)}&scope=${scope}`,
-    );
+    return this.get(`/branches${this.suffix(repoQuery(repo, { scope }))}`);
   }
-  async listAgents(repo: string): Promise<AgentSummaryView[]> {
-    return this.get(`/agents?repo=${encodeURIComponent(repo)}`);
+  async listAgents(repo: RepoRef): Promise<AgentSummaryView[]> {
+    return this.get(`/agents${this.suffix(repoQuery(repo))}`);
   }
   /**
    * One agent's model catalog with the name and context window each row draws.
@@ -649,39 +670,33 @@ export class GroveClient {
    * ids. `agent` omitted asks for the repo's first configured agent, which is
    * what an untouched create form has selected.
    */
-  async listModels(repo: string, agent?: string | null): Promise<ModelOptionView[]> {
-    const query = new URLSearchParams({ repo });
-    if (agent) query.set("agent", agent);
-    return this.get(`/models${this.suffix(query)}`);
+  async listModels(repo: RepoRef, agent?: string | null): Promise<ModelOptionView[]> {
+    return this.get(`/models${this.suffix(repoQuery(repo, agent ? { agent } : {}))}`);
   }
-  async getWorkspaceDefaults(repo: string): Promise<WorkspaceDefaultsView> {
-    return this.get(`/defaults?repo=${encodeURIComponent(repo)}`);
+  async getWorkspaceDefaults(repo: RepoRef): Promise<WorkspaceDefaultsView> {
+    return this.get(`/defaults${this.suffix(repoQuery(repo))}`);
   }
   async saveWorkspaceDefaults(
     defaults: WorkspaceDefaultsView,
     scope: DefaultsScope,
-    repo?: string,
+    repo?: RepoRef,
   ): Promise<WorkspaceDefaultsSaveView> {
-    const query = new URLSearchParams({ scope });
-    if (repo) query.set("repo", repo);
+    const query = repo ? repoQuery(repo, { scope }) : new URLSearchParams({ scope });
     return this.putJson(`/defaults${this.suffix(query)}`, defaults);
   }
-  async getSharePolicy(repo: string): Promise<SharePolicyView> {
-    return this.get(`/share-policy?repo=${encodeURIComponent(repo)}`);
+  async getSharePolicy(repo: RepoRef): Promise<SharePolicyView> {
+    return this.get(`/share-policy${this.suffix(repoQuery(repo))}`);
   }
   async saveSharePolicy(
-    repo: string,
+    repo: RepoRef,
     policy: SharePolicyUpdateRequest,
   ): Promise<SharePolicyView> {
-    return this.putJson(
-      `/share-policy?repo=${encodeURIComponent(repo)}`,
-      policy,
-    );
+    return this.putJson(`/share-policy${this.suffix(repoQuery(repo))}`, policy);
   }
 
   /** The trackers this repo may be asked about; `configured` is the credentials signal. */
-  async listTicketProviders(repo: string): Promise<TicketProviderView[]> {
-    return this.get(`/tickets/providers?repo=${encodeURIComponent(repo)}`);
+  async listTicketProviders(repo: RepoRef): Promise<TicketProviderView[]> {
+    return this.get(`/tickets/providers${this.suffix(repoQuery(repo))}`);
   }
 
   /**
@@ -693,11 +708,11 @@ export class GroveClient {
    * that, which is why the check belongs at the call site rather than here.
    */
   async listAssignedTickets(
-    repo: string,
+    repo: RepoRef,
     provider?: string,
     status?: string,
   ): Promise<TicketRef[]> {
-    const query = new URLSearchParams({ repo });
+    const query = repoQuery(repo);
     if (provider) query.set("provider", provider);
     if (status) query.set("status", status);
     return this.get(`/tickets/assigned${this.suffix(query)}`);
@@ -710,12 +725,12 @@ export class GroveClient {
    * invent a route the daemon has no adapter for.
    */
   async getTicket(
-    repo: string,
+    repo: RepoRef,
     provider: TicketRef["provider"],
     ticketId: string,
   ): Promise<TicketRef> {
     const path = `/tickets/${provider}/${encodeURIComponent(ticketId)}`;
-    return this.get(`${path}?repo=${encodeURIComponent(repo)}`);
+    return this.get(`${path}${this.suffix(repoQuery(repo))}`);
   }
 
   async getUsageSummary(filters: UsageFilters): Promise<UsageSummaryView> {

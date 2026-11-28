@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { WatchesPanel } from "@/components/grove/workspace/watches-panel";
-import { orderWatches, watchSubject } from "@/lib/grove/adapters";
+import { isAwaited, listedWatches, orderWatches, watchSubject } from "@/lib/grove/adapters";
 import type { WatchView } from "@/lib/grove/api";
 
 /**
@@ -40,6 +40,28 @@ function renderOpen(watches: WatchView[]): string {
 describe("WatchesPanel", () => {
   it("draws no card for a workspace that has registered no watch", () => {
     expect(renderToStaticMarkup(<WatchesPanel watches={{ watches: [] }} />)).toBe("");
+  });
+
+  // Measured in a browser on 2026-12-01: every workspace page, idle ones
+  // included, showed the pill with its live dot pulsing, for a watch nobody
+  // registered. Each workspace carries Grove's own `trigger` watch for life.
+  it("draws nothing for Grove's own instruction schedule, which every workspace carries", () => {
+    const own = watch({ predicate: { kind: "trigger", workspace_id: WS }, expires_at: null });
+    expect(listedWatches([own])).toEqual([]);
+    expect(renderToStaticMarkup(<WatchesPanel watches={{ watches: [own] }} />)).toBe("");
+  });
+
+  it("lists a ticket watch without lighting the live dot, since nobody waits on it", () => {
+    const ticket = watch({
+      predicate: { kind: "ticket", provider: "github", ticket_id: "42", ticket_kind: "pull_request", workspace_id: WS },
+      expires_at: null,
+    } as Partial<WatchView>);
+    expect(isAwaited(ticket)).toBe(false);
+    expect(isAwaited(watch())).toBe(true);
+    const html = renderToStaticMarkup(<WatchesPanel watches={{ watches: [ticket] }} />);
+    expect(html).toContain('data-testid="watch-pill"');
+    expect(html).toContain('data-live="false"');
+    expect(renderToStaticMarkup(<WatchesPanel watches={{ watches: [ticket, watch()] }} />)).toContain('data-live="true"');
   });
 
   it("names running, fired and expired in words, never by hue alone", () => {

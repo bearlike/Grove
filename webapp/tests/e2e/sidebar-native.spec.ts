@@ -489,7 +489,7 @@ test.describe("native sidebar project context", () => {
     await useSnapshot(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/w/${BASE_WORKSPACE_ID}`);
-    await page.getByTestId("pane-split").click();
+    await page.getByTestId("pane-toggle").click();
     const draft = page.getByRole("textbox", { name: "Message input", exact: true });
     await expect(draft).toBeVisible();
     await draft.fill("A sidebar context change must not discard this draft");

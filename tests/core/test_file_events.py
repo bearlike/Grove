@@ -126,6 +126,69 @@ async def test_a_root_that_does_not_exist_yet_admits_its_descendants(tmp_path: P
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+async def test_macos_arms_only_the_topmost_paths_and_admits_exactly_the_same_events(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    """FSEVENTS ARMING IS QUADRATIC IN PATHS; WHAT IS ADMITTED MUST NOT DEPEND ON THE PLATFORM.
+
+    Measured 2026-11-20: 3,684 non-recursive directories took 126 s to arm on
+    macOS with the GIL held. Armed as their topmost paths it is milliseconds.
+    """
+    monkeypatch.setattr("grove.core.file_events.sys.platform", platform)
+    top, nested, other, later = (
+        tmp_path / "a",
+        tmp_path / "a" / "b",
+        tmp_path / "c",
+        tmp_path / "a" / "new",
+    )
+    for directory in (nested, other, later, nested / "deep", top / "untracked"):
+        directory.mkdir(parents=True)
+    feed: asyncio.Queue[set[tuple[int, str]]] = asyncio.Queue()
+
+    async def watch() -> AsyncIterator[set[tuple[int, str]]]:
+        while True:
+            yield await feed.get()
+
+    events: list[FileEventBatch] = []
+    factory = _WatchFactory([watch()])
+    source = FileEventSource([top, nested, other], events.append, watcher=factory)
+    wider = FileEventSource([top, nested, other, later], events.append, watcher=factory)
+
+    await source.start()
+    feed.put_nowait(
+        {
+            (2, str(nested / "kept.py")),
+            (2, str(nested / "deep" / "dropped.py")),
+            (2, str(top / "untracked" / "dropped.py")),
+            (2, str(later / "not-yet.py")),
+        }
+    )
+    await _wait_for(lambda: len(events) == 1)
+    paths, kwargs = factory.calls[0]
+    if platform == "darwin":
+        assert paths == tuple(sorted((str(top.resolve()), str(other.resolve()))))
+        assert kwargs["recursive"] is True
+        assert source.arming == wider.arming
+    else:
+        assert len(paths) == 3
+        assert kwargs["recursive"] is False
+        assert source.arming != wider.arming
+    assert events == [
+        FileEventBatch((FileEvent(FileEventKind.MODIFIED, (nested / "kept.py").resolve()),))
+    ]
+
+    source.retarget(wider)
+    feed.put_nowait({(2, str(later / "now.py"))})
+    await _wait_for(lambda: len(events) == 2)
+    await source.aclose()
+    assert events[1] == FileEventBatch(
+        (FileEvent(FileEventKind.MODIFIED, (later / "now.py").resolve()),)
+    )
+    assert len(factory.calls) == 1
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("recursive", [False, True])
 async def test_containment_does_not_walk_unrelated_roots(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recursive: bool

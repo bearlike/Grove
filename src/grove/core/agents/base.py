@@ -28,18 +28,20 @@ import subprocess
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import ClassVar, Protocol
+from typing import ClassVar, Protocol, runtime_checkable
 
 from loguru import logger
 
 from grove.core.agents.model import (
     AgentActivity,
     AgentMessage,
+    AgentSession,
     FinalResult,
     OrderedDigest,
     QueuedMessage,
     SessionControls,
     SessionRef,
+    SessionSeed,
     SessionSummary,
     SessionTurn,
     TodoList,
@@ -294,6 +296,22 @@ class AgentAdapter(Protocol):
     efforts: tuple[str, ...]
     native_controls: frozenset[str]
 
+    def mint_session_id(self, *, fork: bool = False) -> str | None:
+        """A new session id in this tool's own format, for Grove to launch with.
+
+        A tool that accepts a caller's id lets Grove know the session by
+        construction instead of discovering it afterwards.
+
+        Args:
+            fork: The launch starts from a copy of another session. A tool
+                whose fork mints the copy's id itself answers ``None`` for it.
+
+        Returns:
+            The id, or ``None`` when the tool mints its own (Codex), has no
+            session (a shell), or mints server-side through its API (mewbo).
+        """
+        ...
+
     def launch_decoration(self, session_id: str, *, resume: bool = False) -> list[str]:
         """Extra argv tokens appended to the agent command so Grove owns the
         session id by construction (Claude Code → ``["--session-id", uuid]``).
@@ -311,7 +329,7 @@ class AgentAdapter(Protocol):
         """
         ...
 
-    def fork_decoration(self, source_session_id: str) -> list[str]:
+    def fork_decoration(self, source_session_id: str, *, native: bool = False) -> list[str]:
         """Extra argv tokens that start this launch from a COPY of another session.
 
         The source session is left untouched and the launch gets a new id.
@@ -321,20 +339,47 @@ class AgentAdapter(Protocol):
 
         Args:
             source_session_id: The session whose conversation is copied.
+            native: The launch is a Grove-owned native session rather than the
+                tool's interactive terminal. A tool whose terminal has no fork
+                grammar answers only for the owned launch.
 
         Returns:
-            The tokens, or ``[]`` when this tool cannot fork. An empty answer is
-            what the engine refuses a fork on.
+            The tokens, or ``[]`` when this tool cannot fork in that launch
+            shape. An empty answer is what the engine refuses a fork on.
         """
         ...
 
-    def model_decoration(self, model: str) -> list[str]:
+    def model_decoration(self, model: str, *, native: bool = False) -> list[str]:
         """Extra argv tokens that pin the model for this launch (Claude Code /
         Codex → ``["--model", model]``). Empty for tools with no launch-time
         model flag (mewbo selects server-side, the generic shell has no model),
         so they fall back to the tool's own default. The provider-boundary rule:
         Grove forwards the parameter as the tool's flag — it never interprets the
         value.
+
+        Args:
+            model: The model id, forwarded verbatim.
+            native: The launch is a Grove-owned native session rather than the
+                tool's interactive terminal. OpenCode's terminal takes no model
+                flag, so it answers only for the owned launch.
+
+        Returns:
+            The tokens, or ``[]`` when this launch shape cannot carry a model.
+        """
+        ...
+
+    def prompt_decoration(self, prompt: str) -> list[str]:
+        """Extra argv tokens that hand a terminal launch its first prompt.
+
+        A prompt on the launch is race-free: the tool boots already working on
+        it, where typing into the pane after boot can lose the Enter.
+
+        Args:
+            prompt: The create-time task.
+
+        Returns:
+            The tokens, placed last on the command, or ``[]`` when the tool's
+            terminal takes no prompt at launch.
         """
         ...
 
@@ -691,5 +736,86 @@ class AgentAdapter(Protocol):
         Best-effort like every read here: ``None`` when the session carries no
         task text at all (a real answer, not an error) or the transcript can't
         be read.
+        """
+        ...
+
+
+@runtime_checkable
+class FleetActivityAdapter(Protocol):
+    """Optional child-session read capability exposed by adapters that record it.
+
+    It stays outside ``AgentAdapter`` because most providers have no structural
+    child transcript relation. An empty result means a supported parent has no
+    children; lack of this capability is what lets the fleet wire state
+    ``supported=False`` without a provider-name branch at the consumer.
+    """
+
+    def fleet_activity(
+        self, cwd: Path, session_id: str
+    ) -> list[tuple[AgentSession, AgentActivity]]: ...
+
+    def subagent_turns(
+        self, cwd: Path, session_id: str, thread_id: str, *, last: int | None = None
+    ) -> tuple[SessionTurn, ...]: ...
+
+
+@runtime_checkable
+class TitledAdapter(Protocol):
+    """Optional capability: the tool's own session carries a name Grove can set.
+
+    A person looks for a conversation in the tool's own apps by the name the
+    workspace has in Grove. It stays outside ``AgentAdapter`` because most
+    tools either name a session themselves with no way in, or have no session.
+    """
+
+    def title_decoration(self, title: str, *, native: bool = False) -> list[str]:
+        """Extra argv tokens that name the session this launch creates.
+
+        Args:
+            title: The workspace's title.
+            native: Whether the launch is a Grove-owned native session.
+
+        Returns:
+            The tokens, or ``[]`` where that launch shape cannot name its session.
+        """
+        ...
+
+    def rename_session(self, session_id: str, title: str, *, command: str) -> bool:
+        """Give an existing session a new name in the tool's own store.
+
+        Best-effort: a rename that does not land costs a label, never a session.
+
+        Args:
+            session_id: The session to rename.
+            title: Its new name.
+            command: The agent's configured launch command.
+
+        Returns:
+            ``True`` when the tool accepted the name.
+        """
+        ...
+
+
+@runtime_checkable
+class SeedableAdapter(Protocol):
+    """Optional capability: start a session from another agent's conversation.
+
+    It stays outside ``AgentAdapter`` because it is the one method that writes
+    to a tool's own store, and only a tool with a supported way in can offer
+    it. Lack of this capability is what the engine refuses a cross-agent copy
+    on, with no list of kinds to keep in step.
+    """
+
+    def seed_session(self, seed: SessionSeed, *, command: str) -> None:
+        """Create the seed's session in this tool, holding the seed's conversation.
+
+        Args:
+            seed: The conversation, with the id and directory of the new session.
+            command: The agent's configured launch command, which names the
+                tool's binary and any wrapper that supplies its credentials.
+
+        Raises:
+            SessionSeedError: The tool refused the conversation, or stored
+                less of it than it was given.
         """
         ...

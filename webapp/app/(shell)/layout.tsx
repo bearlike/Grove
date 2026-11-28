@@ -1,9 +1,9 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { OnboardingTour } from "@/components/grove/onboarding";
 import { AppShell } from "@/components/grove/shell/app-shell";
-import { COOKIE_NAME, sharedCookieStore } from "@/lib/auth/cookie-store";
+import { sessionCookieName, sharedCookieStore } from "@/lib/auth/cookie-store";
 import { GroveStreamProvider } from "@/lib/grove/hooks";
 import { ToolIconsProvider } from "@/lib/grove/tool-icons";
 import { readToolIcons } from "@/lib/grove/tool-icons.server";
@@ -29,7 +29,7 @@ import { readToolIcons } from "@/lib/grove/tool-icons.server";
 export default async function ShellLayout({ children }: { children: React.ReactNode }) {
   // Middleware rejects a missing cookie before this layout runs. Resolve it again
   // before serializing host configuration so a stale or revoked cookie cannot.
-  const cookieId = (await cookies()).get(COOKIE_NAME)?.value;
+  const cookieId = (await cookies()).get(sessionCookieName(await headers()))?.value;
   if (!cookieId || !(await sharedCookieStore().lookup(cookieId))) redirect("/login");
   const toolIcons = await readToolIcons();
 

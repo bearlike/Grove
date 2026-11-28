@@ -16,6 +16,7 @@
         "src/grove/_mcp_sdk.py",
         "src/grove/hook_producer.py",
         "src/grove/statusline.py",
+        "src/grove/__main__.py",
         "src/grove/cli.py",
         "src/grove/skills/",
         "src/grove/.claude-plugin/"

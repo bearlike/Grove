@@ -406,20 +406,36 @@ class GroveClient:
         *,
         title: str | None = None,
         description: str | None = None,
+        worktree: str | None = None,
+        base: str | None = None,
+        session: str | None = None,
     ) -> WorkspaceStateView:
-        """Partial metadata update — title and/or description.
+        """Edit what Grove records about a workspace.
 
-        ``title=None`` (default) leaves the title unchanged; pass a
-        non-empty string to rename. ``description=None`` (default)
-        leaves the description unchanged; pass ``""`` to clear it; pass
-        a non-empty string to set it. At least one must be provided —
-        the daemon refuses an empty body with a 422.
+        Args:
+            ws_id: The workspace to edit.
+            title: New title; ``None`` leaves it unchanged.
+            description: New description; ``""`` clears it, ``None`` leaves it.
+            worktree: A path inside the worktree the changes now live in;
+                ``""`` clears the correction, ``None`` leaves it.
+            base: The ref "since created" is measured from; ``None`` leaves it.
+            session: The agent session to pin as primary; ``None`` leaves it.
+
+        Returns:
+            The workspace after the edit.
+
+        Raises:
+            GroveError: Nothing was named (the daemon answers 422), or the
+                daemon refused a value.
         """
-        payload: dict[str, object] = {}
-        if title is not None:
-            payload["title"] = title
-        if description is not None:
-            payload["description"] = description
+        named = {
+            "title": title,
+            "description": description,
+            "worktree": worktree,
+            "base": base,
+            "session": session,
+        }
+        payload: dict[str, object] = {k: v for k, v in named.items() if v is not None}
         body = await self._patch(f"/workspaces/{ws_id}", json_payload=payload)
         return WorkspaceStateView.model_validate(body)
 

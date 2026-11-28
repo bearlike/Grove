@@ -85,6 +85,22 @@ def test_site_root_is_the_landing_page_and_leads_into_the_docs() -> None:
         assert (DOCS / "logos" / "support" / f"{mark}.png").is_file(), mark
 
 
+@pytest.mark.parametrize("mark", ["slack", "langfuse"])
+def test_slack_and_langfuse_tiles_are_flat_white_behind_the_mark(mark: str) -> None:
+    """These two are the logo on white. A shade or a drop shadow behind the mark
+    greys the tile's margin and its lower half, so every opaque pixel in a band
+    clear of the logo has to be pure white.
+    """
+    with Image.open(DOCS / "logos" / "support" / f"{mark}.png").convert("RGBA") as tile:
+        width, height = tile.size
+        # Left margin from top to bottom, and the strip under the logo: the two
+        # places the old shade and the blurred shadow both reached.
+        band = [tile.getpixel((x, y)) for x in range(8, 22) for y in range(44, height - 44)]
+        band += [tile.getpixel((x, height - 16)) for x in range(48, width - 48)]
+    assert {pixel[3] for pixel in band} == {255}
+    assert {pixel[:3] for pixel in band} == {(255, 255, 255)}, f"{mark} tile is not flat white"
+
+
 def test_github_banners_are_the_landing_page_at_the_sizes_github_wants() -> None:
     """Both banners are rendered from the landing page (tools/landing_banners.py).
 
@@ -146,8 +162,14 @@ def test_landing_hero_reads_title_marks_body_install_actions() -> None:
         assert f'data-install="{tool}"' in card
         panel = f'.grove-landing__install-card [data-install="{tool}"]'
         assert f"#grove-install-{tool}:checked ~ {panel}" in css
-    commands = re.findall(r"<code>(.*?)</code>", card)
-    assert commands and all("grove-factory" in re.sub(r"<[^>]+>", "", c) for c in commands)
+    commands = [re.sub(r"<[^>]+>", "", c) for c in re.findall(r"<code>(.*?)</code>", card)]
+    # Each tab installs the distribution, then runs setup in the one form that
+    # installer can always find, since a fresh install is not on every PATH.
+    installs, setups = commands[::2], commands[1::2]
+    assert len(installs) == len(setups) == len(tools)
+    assert all("grove-factory" in command for command in installs)
+    assert all(command.endswith("grove setup") for command in setups)
+    assert "grove setup" not in setups, "a bare `grove setup` fails when grove is not on PATH"
     # Every tab is exactly two command lines. A header line or a third command
     # makes the card change height as the reader switches tools.
     panels = re.findall(r'<pre class="grove-landing__install-panel"[^>]*>(.*?)</pre>', card, re.S)

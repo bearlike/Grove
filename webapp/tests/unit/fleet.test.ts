@@ -273,7 +273,7 @@ describe("the filter predicate", () => {
   });
 
   it("reads a session-less workspace as `unknown`, not as a missing row", () => {
-    const sessionless = { workspace: workspace({ id: "w", hasSession: false }), repoName: "g", repoRoot: "/g" };
+    const sessionless = { workspace: workspace({ id: "w", hasSession: false }), repoName: "g", repoRoot: "/g", projectKey: "/g", node: null };
     expect(admits(sessionless, { ...NO_FILTER, hiddenStates: ["unknown"] })).toBe(false);
     expect(admits(sessionless, NO_FILTER)).toBe(true);
   });
@@ -311,8 +311,8 @@ describe("fleetFacets", () => {
 
   it("lists each repo once, with its workspace count", () => {
     expect(facets.projects).toEqual([
-      { repoRoot: "/repos/grove", repoName: "grove", count: 2 },
-      { repoRoot: "/repos/docs", repoName: "docs", count: 1 },
+      { key: "/repos/grove", repoName: "grove", node: null, count: 2 },
+      { key: "/repos/docs", repoName: "docs", node: null, count: 1 },
     ]);
   });
 
@@ -322,7 +322,7 @@ describe("fleetFacets", () => {
       project("grove", "/repos/grove", [workspace({ id: "b" })]),
     ]);
     expect(fleetFacets(sortedFleetRows(nested)).projects).toEqual([
-      { repoRoot: "/repos/grove", repoName: "grove", count: 2 },
+      { key: "/repos/grove", repoName: "grove", node: null, count: 2 },
     ]);
   });
 });

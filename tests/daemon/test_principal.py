@@ -113,16 +113,27 @@ def test_sign_in_mints_a_bearer_whose_creates_and_listing_are_the_persons(
     assert client.get("/workspaces", headers=local).json() == []
 
 
-def test_a_federated_daemon_refuses_pairing_with_a_typed_conflict(tmp_path: Path) -> None:
+def _federated_client(tmp_path: Path, sessions: SessionStore, **extra: object) -> TestClient:
+    """A hub daemon over ``sessions``; ``extra`` adds config sections beside the federation."""
     cfg = GroveConfig.model_validate(
         {
             "federation": {"enabled": True, "node": {"role": "hub"}},
             "reaper": {"enabled": False},
+            **extra,
         }
     )
+    return TestClient(
+        build_app(cfg=cfg, store=JsonWorkspaceStore(path=tmp_path / "s.json"), auth_store=sessions)
+    )
+
+
+def test_a_federation_whose_people_sign_in_refuses_pairing_with_a_typed_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("grove.daemon.oidc.httpx.Client", lambda **_kw: _issuer())
     auth = SessionStore(path=tmp_path / "auth.json")
-    client = TestClient(
-        build_app(cfg=cfg, store=JsonWorkspaceStore(path=tmp_path / "s.json"), auth_store=auth)
+    client = _federated_client(
+        tmp_path, auth, auth={"oidc": {"issuer": ISSUER, "client_id": CLIENT}}
     )
     paired = client.post("/auth/pair", json={"label": "laptop"})
     assert paired.status_code == 409
@@ -131,3 +142,14 @@ def test_a_federated_daemon_refuses_pairing_with_a_typed_conflict(tmp_path: Path
     assert client.get("/workspaces", headers=local).json()["detail"]["error"] == (
         "auth_mode_conflict"
     )
+
+
+def test_a_federation_with_no_issuer_is_one_persons_machines(tmp_path: Path) -> None:
+    # Refusing the local user here left a daemon nobody could reach: with no
+    # issuer every bearer is local, so `grove node token` itself was refused.
+    auth = SessionStore(path=tmp_path / "auth.json")
+    client = _federated_client(tmp_path, auth)
+    assert client.post("/auth/pair", json={"label": "laptop"}).status_code == 200
+    local = {"authorization": f"Bearer {auth.mint_local('local-test')}"}
+    assert client.get("/workspaces", headers=local).status_code == 200
+    assert client.post("/nodes/token", headers=local).status_code == 200

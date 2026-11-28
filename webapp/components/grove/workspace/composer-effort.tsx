@@ -1,17 +1,18 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import { MODEL_MENU_ROW, ModelMenuRowText, ModelMenuRule } from "@/components/grove/model-menu";
 import { toast } from "sonner";
 
 import { ModelSelector, type ModelOption } from "@/components/assistant-ui/model-selector";
 import { EffortMark } from "@/components/grove/effort-icon";
 import { effortLabel } from "@/lib/grove/adapters/launch";
 import { useSessionControls, useSwitchEffort } from "@/lib/grove/hooks";
-import { ControlTip } from "./composer-tip";
 
 /**
- * The running session's reasoning-effort control, composed into the workspace
- * composer beside the model control.
+ * The running session's reasoning-effort control: a row in the model menu
+ * that opens the levels beside it. The menu unmounts when it closes, so the
+ * model control owns `requested` and passes it in.
  *
  * Levels come from `SessionControlsView.efforts`, which the engine fills only
  * for a session whose native control channel can carry the change, so a
@@ -25,11 +26,15 @@ import { ControlTip } from "./composer-tip";
  */
 export function ComposerEffort({
   workspaceId,
+  requested,
+  onRequested,
 }: {
   readonly workspaceId: string;
+  readonly requested: string | null;
+  /** A request was delivered: record it and close the menu. */
+  onRequested(level: string): void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
-  const [requested, setRequested] = useState<string | null>(null);
   const controls = useSessionControls(workspaceId);
   const switchEffort = useSwitchEffort(workspaceId);
   const levels = controls.data?.efforts ?? [];
@@ -53,6 +58,8 @@ export function ComposerEffort({
     : "The agent has not been asked to change it";
 
   return (
+    <>
+    <ModelMenuRule />
     <ModelSelector.Root
       models={options}
       value={requested ?? ""}
@@ -61,7 +68,7 @@ export function ComposerEffort({
       onValueChange={(level) => {
         switchEffort.mutate(level, {
           onSuccess: () => {
-            setRequested(level);
+            onRequested(level);
             // Delivery is all the protocol acknowledges; no surface reports the
             // active level back, so the toast claims nothing about its effect.
             toast.success("Effort request delivered");
@@ -72,24 +79,23 @@ export function ComposerEffort({
         });
       }}
     >
-      {/* The trigger appends its own chevron, so compose it directly rather than
-          wrapping it in `asChild`, exactly as the model control does. */}
-      <ControlTip tip={`Reasoning effort. ${stateNote}`} suppressed={open}>
-        <ModelSelector.Trigger
-          variant="outline"
-          size="sm"
-          aria-label="Reasoning effort"
-          aria-description={stateNote}
-          className="min-h-[24px] max-w-[160px]"
-          data-testid="composer-effort-trigger"
-        >
-          {/* The resting glyph is the mark's own fallback, so it takes the mark's size. */}
-          <EffortMark level={requested ?? ""} />
-          <span className="truncate">{requested ? effortLabel(requested) : "Effort"}</span>
-        </ModelSelector.Trigger>
-      </ControlTip>
+      <ModelSelector.Trigger
+        variant="ghost"
+        aria-label="Reasoning effort"
+        aria-description={stateNote}
+        className={MODEL_MENU_ROW}
+        data-testid="composer-effort-trigger"
+      >
+        <ModelMenuRowText
+          label="Effort"
+          value={requested ? effortLabel(requested) : "Default"}
+          mark={requested ? <EffortMark level={requested} /> : undefined}
+        />
+      </ModelSelector.Trigger>
       <ModelSelector.Content
+        side="right"
         align="start"
+        className="w-52"
         data-testid="composer-effort-menu"
         aria-label="Choose reasoning effort"
       >
@@ -113,5 +119,6 @@ export function ComposerEffort({
         </ModelSelector.List>
       </ModelSelector.Content>
     </ModelSelector.Root>
+    </>
   );
 }

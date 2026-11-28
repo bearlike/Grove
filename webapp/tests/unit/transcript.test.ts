@@ -36,6 +36,25 @@ describe("messagesFromTurns", () => {
     expect(toolMessages[0].content).toHaveLength(3);
   });
 
+  // An OpenCode session on 2026-12-01: each thought printed as a reply, and its
+  // 135 calls drew as 73 single-step groups between paragraphs of prose.
+  it("keeps a thought inside the run of calls around it, never as a reply", () => {
+    const turn: SessionTurnView = {
+      user_text: "tidy the shell",
+      entries: [
+        { role: "tool", text: "read a.css" },
+        { role: "reasoning", text: "The gutter rule is stale." },
+        { role: "tool", text: "shell make lint" },
+        { role: "assistant", text: "Done." },
+      ],
+    } as SessionTurnView;
+    const [, run, answer] = messagesFromTurns([turn]);
+    const parts = run!.content as readonly { type: string; groveThought?: string }[];
+    expect(parts.map((part) => part.type)).toEqual(["tool-call", "tool-call", "tool-call"]);
+    expect(parts.map((part) => part.groveThought)).toEqual([undefined, "The gutter rule is stale.", undefined]);
+    expect(answer).toMatchObject({ role: "assistant", content: [{ type: "text", text: "Done." }] });
+  });
+
   it("splits a tool digest line into name and args", () => {
     const tools = messages.flatMap((m) =>
       Array.isArray(m.content) ? m.content.filter((p) => p.type === "tool-call") : [],

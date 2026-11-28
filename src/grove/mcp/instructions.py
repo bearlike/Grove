@@ -42,6 +42,12 @@ them first would teach the most common runtime to try the one channel that
 cannot work. The file always works, because the worktree is bind-mounted and
 writing a file is the one capability every coding agent has.
 
+**The feature hint is the one sentence about what Grove offers the PERSON.**
+Everything else here is contract; without it an agent never mentions artifacts,
+diagrams or the tour, because nothing said they exist. It sits near the top
+because clients truncate long instructions from the end, and it is shared with
+the start brief (`grove.core.instructions.FEATURE_HINT`, capped at 350 chars).
+
 The vocabulary is restated here as literal prose rather than derived from
 :data:`grove.core.phase.PHASE_ORDER`. Deriving it would produce a sentence
 assembled at import time for a string that changes about as often as the enum
@@ -61,7 +67,10 @@ from __future__ import annotations
 
 from typing import Final
 
-SERVER_INSTRUCTIONS: Final[str] = """\
+from grove.core.instructions import FEATURE_HINT
+
+SERVER_INSTRUCTIONS: Final[str] = (
+    """\
 <grove>
 Grove runs coding agents in isolated workspaces. One workspace is one git
 worktree plus one tmux session, on this host or inside a container.
@@ -69,6 +78,10 @@ worktree plus one tmux session, on this host or inside a container.
 Start learning with grove_get_skill(details=True): it lists every installed
 workflow's purpose, triggers and full-content links. Read-only mode withholds
 every mutating tool, including the mailbox send.
+
+"""
+    + FEATURE_HINT
+    + """
 
 Agents write to each other like email. grove_list_mailbox_contacts takes no
 arguments and returns every live agent on this host — native sessions and
@@ -114,11 +127,17 @@ name to read one; resource-aware clients can read grove://skills/{name} too.
 Working inside a workspace? Before your first edit, create a todo list with one
 item per meaningful discovery, change, verification, or delivery step. Complete
 items as you finish them, keep exactly one in progress, and remember that every
-attached ticket publishes this list as its public checklist.
+attached ticket publishes this list as its public checklist. No todo or task
+tool? Read the `keeping-a-todo-in-grove` skill (grove_get_skill) and keep the
+list as a file you attach with grove_attach_artifact.
 
 Once you understand the task, use grove_update_workspace to give a generated-id
 or undescribed workspace a useful title and one-line description: somebody
 watching the fleet needs to distinguish it from twenty others.
+
+If you move your work into another git worktree, pass its path as `worktree` to
+grove_update_workspace. Until you do, the changes and branch people see are the
+checkout you were started in.
 </workspace_hygiene>
 
 <task_phase>
@@ -174,5 +193,6 @@ file is what you fall back to and the file never needs anything to be
 reachable.
 </task_phase>
 """
+)
 
 __all__ = ["SERVER_INSTRUCTIONS"]

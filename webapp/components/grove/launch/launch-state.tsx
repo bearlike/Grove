@@ -14,7 +14,8 @@ import {
 
 import { inheritedModel, openProblems, previewKey } from "@/lib/grove/adapters/launch";
 import { problemFor } from "@/lib/grove/adapters/launch-flow";
-import type { LaunchPreviewView, LaunchProblemView } from "@/lib/grove/api";
+import { repoKey, repoRef } from "@/lib/grove/api";
+import type { LaunchPreviewView, LaunchProblemView, RepoRef } from "@/lib/grove/api";
 import { useLaunchPreview, useWorkspaceDefaults } from "@/lib/grove/hooks/launch";
 
 /**
@@ -70,7 +71,11 @@ export interface LaunchValues {
    */
   readonly effort: string | null;
   readonly runtime: RuntimeChoice | null;
-  /** On a federation hub, the node to create on; `null` lets the hub pick. */
+  /**
+   * The host that holds the project: a federation node's name, or `null` for
+   * the daemon this app talks to. Part of the project's identity, with
+   * `repoRoot`, so it is sent whenever it is set and never as a "touched" default.
+   */
   readonly node: string | null;
   readonly brief: boolean | null;
   /**
@@ -112,9 +117,10 @@ export interface LaunchState {
    */
   readonly touched: ReadonlySet<LaunchField>;
   /**
-   * The project whose `GET /defaults` answer has been seeded, or `null`.
+   * The project whose `GET /defaults` answer has been seeded, as its
+   * `repoKey`, or `null`.
    *
-   * Until it equals `values.repoRoot`, every untouched pill is showing a
+   * Until it names the draft's own project, every untouched pill is showing a
    * placeholder rather than the cascade's answer.
    */
   readonly seededRepo: string | null;
@@ -442,9 +448,12 @@ export function LaunchStateProvider({ children }: { readonly children: ReactNode
  */
 function LaunchDefaultsSeed(): null {
   const { values, seed, touched, profileUndo } = useLaunchControls();
-  const defaults = useWorkspaceDefaults(values.repoRoot);
+  const address = useLaunchRepo();
+  const defaults = useWorkspaceDefaults(address);
   const agentName = values.agentName;
-  const repo = values.repoRoot;
+  // A string, so the effect below depends on the project and not on an
+  // object rebuilt every render.
+  const repo = address === null ? null : repoKey(address);
   const engineProfilePending = touched.has("agentKind") || profileUndo != null;
 
   useEffect(() => {
@@ -503,6 +512,12 @@ export function useLaunchControls(): LaunchControls {
   const ctx = useContext(LaunchStateContext);
   if (!ctx) throw new Error("useLaunchControls must be used inside <LaunchStateProvider>");
   return ctx;
+}
+
+/** The address of the project the draft is about, or `null` before one is chosen. */
+export function useLaunchRepo(): RepoRef | null {
+  const { repoRoot, node } = useLaunchControls().values;
+  return useMemo(() => repoRef(repoRoot, node), [repoRoot, node]);
 }
 
 /**

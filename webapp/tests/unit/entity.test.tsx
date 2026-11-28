@@ -35,12 +35,12 @@ describe("entity labels", () => {
     expect(html).not.toMatch(/size-\d/);
   });
 
-  it("lets the text truncate and never the glyph", () => {
+  it("lets the text clip and never the glyph", () => {
     // A clipped branch name is still legible; a clipped icon is a smudge, and
     // it is the part carrying the type.
     const html = renderToStaticMarkup(<BranchLabel name="feature/a-very-long-branch-name" />);
     expect(html).toContain("shrink-0");
-    expect(html).toContain("truncate");
+    expect(html).toContain("overflow-hidden");
     expect(html).toContain("min-w-0");
   });
 

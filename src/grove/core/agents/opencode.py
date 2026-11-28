@@ -1,51 +1,80 @@
-"""OpenCode SQLite session introspection.
+"""OpenCode session introspection.
 
-OpenCode records every session in one ``opencode.db`` rather than one transcript
-per session.  This adapter reads its session/message/part/todo tables into
-Grove's provider-neutral agent spine without writing to that live database.
+OpenCode 2 records every session as typed messages (``user``, ``assistant``,
+``compaction``, ``idle`` and a few markers) in one shared database, and serves
+the same shape over HTTP. This adapter normalizes that one shape into Grove's
+provider-neutral spine; :mod:`opencode_store` and :mod:`opencode_http` are the
+two places it can come from.
 """
 
 from __future__ import annotations
 
-import contextlib
 import json
-import os
 import sqlite3
 import subprocess
-from collections.abc import Iterator, Mapping, Sequence
+import tempfile
+import time
+import uuid
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from loguru import logger
 
 from grove.core.agents.base import AgentVersionProbe
+from grove.core.agents.hook import DEFAULT_SIDECAR_MAX_AGE_SECONDS
 from grove.core.agents.model import (
     AgentActivity,
     AgentActivityState,
     AgentMessage,
+    AgentQuestion,
     AgentSession,
     CompactionBoundary,
     ContentBlock,
     DigestEntry,
     FinalResult,
+    MailboxMessage,
     OrderedDigest,
     QueuedMessage,
+    SessionControl,
     SessionControls,
     SessionRef,
+    SessionSeed,
     SessionSummary,
     SessionTurn,
-    TodoItem,
     TodoList,
     TokenUsage,
-    ToolCall,
-    ToolOutcome,
     final_result_from_messages,
+    latest_todo_from_messages,
     tool_outcomes,
 )
 from grove.core.agents.opencode_http import OpenCodeClient as _OpenCodeClient
-from grove.core.agents.transcript_scope import config_dir_override
+from grove.core.agents.opencode_import import OpenCodeImport
+from grove.core.agents.opencode_store import OpenCodeHome, OpenCodeStore
+from grove.core.agents.opencode_wire import (
+    FORK_FLAG,
+    MODEL_FLAG,
+    PROMPT_FLAG,
+    SESSION_FLAG,
+    SESSION_ID_PREFIX,
+    STORE_UPDATED_KEY,
+    TITLE_FLAG,
+    Catalog,
+    CompactionStatus,
+    Import,
+    MessageType,
+    ModelRef,
+    Outcome,
+    PartType,
+    Route,
+    ToolStatus,
+)
+from grove.core.agents.transcript_cache import ResultMemo
+from grove.core.errors import SessionSeedError
+from grove.core.instructions import GroveInstruction
+from grove.core.mailboxes import MailboxEnvelope
 
 _DIGEST_MAX_ENTRIES = 60
 _DIGEST_TEXT_CAP = 200
@@ -67,8 +96,15 @@ read, never the ~1 Hz activity tick, and the result is memoized upstream by
 """
 
 
-def _probe_opencode_models(argv: tuple[str, ...]) -> str | None:
-    """The bounded ``opencode models`` output, or ``None`` when unavailable."""
+def _probe_opencode(argv: tuple[str, ...]) -> str | None:
+    """Run one short OpenCode CLI command within the probe budget.
+
+    Args:
+        argv: The full command, such as ``("opencode", "models")``.
+
+    Returns:
+        What it printed, or ``None`` when it could not run, failed or timed out.
+    """
     try:
         proc = subprocess.run(
             list(argv),
@@ -78,12 +114,46 @@ def _probe_opencode_models(argv: tuple[str, ...]) -> str | None:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        logger.debug("OpenCode model probe {} failed: {}", argv, exc)
+        logger.debug("OpenCode probe {} failed: {}", argv, exc)
         return None
     if proc.returncode != 0:
-        logger.debug("OpenCode model probe {} exited {}", argv, proc.returncode)
+        logger.debug("OpenCode probe {} exited {}", argv, proc.returncode)
         return None
     return proc.stdout
+
+
+_IMPORT_TIMEOUT_SECONDS = 120.0
+"""Seconds to wait on ``opencode session import``. It runs once per migration,
+before the launch, and writes one row per message of a long conversation."""
+
+
+_MEMO = ResultMemo()
+"""Parsed sessions, each valid while its own rows are unchanged."""
+
+
+def _import_opencode(argv: tuple[str, ...]) -> str | None:
+    """Run ``opencode session import`` on one document file.
+
+    Args:
+        argv: The full command, ending with the document's path.
+
+    Returns:
+        ``None`` when OpenCode accepted the document, else why it did not.
+    """
+    try:
+        proc = subprocess.run(
+            list(argv),
+            capture_output=True,
+            text=True,
+            timeout=_IMPORT_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return str(exc)
+    if proc.returncode != 0:
+        lines = (proc.stderr or proc.stdout).strip().splitlines()
+        return lines[0] if lines else f"exit code {proc.returncode}"
+    return None
 
 
 def _parse_opencode_models(raw: str) -> tuple[str, ...]:
@@ -91,302 +161,423 @@ def _parse_opencode_models(raw: str) -> tuple[str, ...]:
     return tuple(line.strip() for line in raw.splitlines() if "/" in line.strip())
 
 
-def _provider_models(payload: Mapping[str, Any] | None) -> tuple[str, ...]:
-    """Provider-map fallback only for when the CLI resource is unavailable."""
-    providers = payload.get("all") if isinstance(payload, Mapping) else None
-    if not isinstance(providers, list):
-        return ()
-    models: list[str] = []
-    for provider in providers:
-        if not isinstance(provider, Mapping):
-            continue
-        provider_id = provider.get("id")
-        catalog = provider.get("models")
-        if not isinstance(provider_id, str) or not provider_id or not isinstance(catalog, Mapping):
-            continue
-        models.extend(
-            f"{provider_id}/{model_id}" for model_id in catalog if isinstance(model_id, str)
-        )
-    return tuple(models)
+class _OpenCodeCatalog:
+    """What OpenCode itself lists for one directory: commands, skills, MCP servers.
 
+    Read through OpenCode's own ``opencode api`` command, which asks the
+    server the user already runs. Grove never re-derives the lists from
+    config files: plugins and MCP servers add commands no file scan would find.
 
-class _OpenCodeHome:
-    """Resolve the one OpenCode database path from its data-directory cascade."""
+    Args:
+        cwd: The directory the catalog is resolved for.
+    """
 
-    @staticmethod
-    def database_path() -> Path:
-        """The database under ``XDG_DATA_HOME`` or OpenCode's Linux default.
+    _BINARY = "opencode"
 
-        ``OPENCODE_CONFIG_DIR`` controls configuration discovery, not this data
-        store; OpenCode's database follows ``XDG_DATA_HOME`` instead.
+    def __init__(self, cwd: Path) -> None:
+        self._location = f"location[directory]={cwd}"
+
+    def controls(self, operation: str, key: str) -> tuple[SessionControl, ...]:
+        """One catalog as session controls.
+
+        Args:
+            operation: The OpenAPI operation id, one of :class:`Catalog`'s names.
+            key: The entry field that names the control.
+
+        Returns:
+            One control per entry, described by the entry's own ``description``.
+            Empty when OpenCode is not installed or its server did not answer.
         """
-        override = config_dir_override("XDG_DATA_HOME")
-        base = (override if override is not None else os.environ.get("XDG_DATA_HOME", "")).strip()
-        data_home = Path(base).expanduser() if base else Path.home() / ".local" / "share"
-        return data_home / "opencode" / "opencode.db"
-
-
-class _OpenCodeStore:
-    """Run bounded, read-only queries against OpenCode's shared SQLite store."""
-
-    @classmethod
-    @contextlib.contextmanager
-    def connect(cls) -> Iterator[sqlite3.Connection]:
-        path = _OpenCodeHome.database_path()
-        if not path.is_file():
-            raise sqlite3.OperationalError("OpenCode database does not exist")
-        # `immutable=1` would skip the live server's WAL, hiding fresh messages.
-        # `mode=ro` prevents Grove writes while preserving SQLite's WAL view.
-        with contextlib.closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as conn:
-            yield conn
-
-    @classmethod
-    def sessions(cls, *, directory: str | None = None) -> list[sqlite3.Row]:
-        sql = (
-            "SELECT id, parent_id, directory, title, model, time_created, time_updated FROM session"
-        )
-        args: tuple[str, ...] = ()
-        if directory is not None:
-            sql += " WHERE directory = ?"
-            args = (directory,)
-        sql += " ORDER BY time_updated DESC, id"
+        raw = _probe_opencode((self._BINARY, "api", operation, "--param", self._location))
         try:
-            with cls.connect() as conn:
-                conn.row_factory = sqlite3.Row
-                return list(conn.execute(sql, args).fetchall())
-        except sqlite3.Error as exc:
-            logger.debug("OpenCode session query failed: {}", exc)
-            return []
+            body = json.loads(raw) if raw else None
+        except json.JSONDecodeError:
+            return ()
+        entries = body.get("data") if isinstance(body, dict) else None
+        out: list[SessionControl] = []
+        for entry in entries if isinstance(entries, list) else ():
+            name = entry.get(key) if isinstance(entry, dict) else None
+            if not isinstance(name, str) or not name:
+                continue
+            description = entry.get("description")
+            out.append(
+                SessionControl(
+                    name=name,
+                    scope="dynamic",
+                    # A skill's description runs to several lines; a control shows one.
+                    detail=" ".join(description.split()) or None
+                    if isinstance(description, str)
+                    else None,
+                )
+            )
+        return tuple(out)
 
-    @classmethod
-    def session(cls, session_id: str) -> sqlite3.Row | None:
-        try:
-            with cls.connect() as conn:
-                conn.row_factory = sqlite3.Row
-                row = conn.execute(
-                    "SELECT id, parent_id, directory, title, model, time_created, time_updated "
-                    "FROM session WHERE id = ?",
-                    (session_id,),
-                ).fetchone()
-                return row if isinstance(row, sqlite3.Row) else None
-        except sqlite3.Error as exc:
-            logger.debug("OpenCode session query for {} failed: {}", session_id, exc)
+
+class _Record:
+    """One OpenCode message in the API's shape, read through typed accessors.
+
+    Args:
+        data: ``{id, type, time, …}`` as the server returns it, or as
+            :meth:`OpenCodeStore.messages` rebuilds it from the database.
+    """
+
+    __slots__ = ("_data",)
+
+    def __init__(self, data: Mapping[str, Any]) -> None:
+        self._data = data
+
+    @property
+    def kind(self) -> str | None:
+        """The message ``type``, one of :class:`MessageType`'s names."""
+        return self._string(self._data.get("type"))
+
+    @property
+    def id(self) -> str | None:
+        """The server's ``msg_…`` id."""
+        return self._string(self._data.get("id"))
+
+    @property
+    def at(self) -> datetime | None:
+        """When the message was created."""
+        return self._instant(self._object(self._data.get("time")).get("created"))
+
+    @property
+    def updated_at(self) -> datetime | None:
+        """When the message or one of its parts was last written, if the store said."""
+        return self._instant(self._data.get(STORE_UPDATED_KEY))
+
+    @property
+    def first_token_at(self) -> datetime | None:
+        """When an assistant reply's first token arrived, or ``None`` if unrecorded."""
+        return self._instant(self._object(self._data.get("time")).get("firstToken"))
+
+    @property
+    def streamed_at(self) -> datetime | None:
+        """When the model finished streaming an assistant reply.
+
+        ``time.completed`` is later: it also covers the tools the reply asked
+        for. Measured on 2.4.3, ``streamed`` and the first tool's start agree
+        to the millisecond.
+
+        Returns:
+            The end of the model call, or ``None`` when the reply never finished.
+        """
+        return self._instant(self._object(self._data.get("time")).get("streamed"))
+
+    @property
+    def text(self) -> str:
+        """A ``user`` or ``synthetic`` message's text; ``""`` on every other type."""
+        return self._string(self._data.get("text")) or ""
+
+    @property
+    def model(self) -> ModelRef | None:
+        """The model an ``assistant`` or ``compaction`` message ran on."""
+        return ModelRef.from_wire(self._data.get("model"))
+
+    @property
+    def switched_model(self) -> ModelRef | None:
+        """The model a ``model-switched`` marker selected; ``None`` on other types."""
+        return self.model if self.kind == MessageType.MODEL_SWITCHED else None
+
+    @property
+    def outcome(self) -> str | None:
+        """How the run an ``idle`` message closes ended."""
+        return self._string(self._data.get("outcome"))
+
+    @property
+    def error(self) -> str | None:
+        """The failure an ``idle`` or ``assistant`` message carries, verbatim."""
+        return self._string(self._object(self._data.get("error")).get("message"))
+
+    @property
+    def usage(self) -> TokenUsage | None:
+        """The tokens one assistant request reported; ``None`` when it reported none."""
+        tokens = self._data.get("tokens")
+        if not isinstance(tokens, dict):
             return None
+        cache = self._object(tokens.get("cache"))
+        return TokenUsage(
+            input=self._count(tokens.get("input")),
+            output=self._count(tokens.get("output")),
+            reasoning=self._count(tokens.get("reasoning")),
+            cache_creation=self._count(cache.get("write")),
+            cache_read=self._count(cache.get("read")),
+        )
 
-    @classmethod
-    def messages(cls, session_id: str) -> list[tuple[sqlite3.Row, list[sqlite3.Row]]]:
-        try:
-            with cls.connect() as conn:
-                conn.row_factory = sqlite3.Row
-                messages = list(
-                    conn.execute(
-                        "SELECT id, time_created, data FROM message "
-                        "WHERE session_id = ? ORDER BY time_created, id",
-                        (session_id,),
-                    ).fetchall()
-                )
-                parts = list(
-                    conn.execute(
-                        "SELECT message_id, time_created, data FROM part "
-                        "WHERE session_id = ? ORDER BY time_created, id",
-                        (session_id,),
-                    ).fetchall()
-                )
-        except sqlite3.Error as exc:
-            logger.debug("OpenCode message query for {} failed: {}", session_id, exc)
-            return []
-        by_message: dict[str, list[sqlite3.Row]] = {}
-        for part in parts:
-            by_message.setdefault(part["message_id"], []).append(part)
-        return [(message, by_message.get(message["id"], [])) for message in messages]
+    def blocks(self) -> tuple[tuple[ContentBlock, ...], tuple[AgentMessage, ...]]:
+        """An assistant message's content, split the way the spine carries it.
 
-    @classmethod
-    def todos(cls, session_id: str) -> list[sqlite3.Row]:
-        try:
-            with cls.connect() as conn:
-                conn.row_factory = sqlite3.Row
-                return list(
-                    conn.execute(
-                        "SELECT content, status FROM todo WHERE session_id = ? ORDER BY position",
-                        (session_id,),
-                    ).fetchall()
-                )
-        except sqlite3.Error as exc:
-            logger.debug("OpenCode todo query for {} failed: {}", session_id, exc)
-            return []
+        Returns:
+            The message's own blocks (text, thinking, tool calls), and one
+            ``tool`` message per call that has come back.
+        """
+        content: list[ContentBlock] = []
+        results: list[AgentMessage] = []
+        parts = self._data.get("content")
+        for part in parts if isinstance(parts, list) else ():
+            if not isinstance(part, dict):
+                continue
+            kind = part.get("type")
+            if kind == PartType.TEXT:
+                content.append(ContentBlock(type="text", text=self._string(part.get("text"))))
+            elif kind == PartType.REASONING:
+                content.append(ContentBlock(type="thinking", text=self._string(part.get("text"))))
+            elif kind == PartType.TOOL:
+                call, result = self._tool(part)
+                if call is not None:
+                    content.append(call)
+                if result is not None:
+                    results.append(result)
+        return tuple(content), tuple(results)
 
-    @classmethod
-    def descendants(cls, session_id: str) -> dict[str, str]:
-        """Recursive ``parent_id`` lineage (``child_id → parent_id``), never a
-        same-directory heuristic — the offline mirror of the HTTP client's
-        own ``descendants`` shape, so a caller never branches on which source
-        answered."""
-        try:
-            with cls.connect() as conn:
-                rows = conn.execute("SELECT id, parent_id FROM session").fetchall()
-        except sqlite3.Error as exc:
-            logger.debug("OpenCode child-session query for {} failed: {}", session_id, exc)
-            return {}
-        children: dict[str, list[str]] = {}
-        for child_id, parent_id in rows:
-            if isinstance(child_id, str) and isinstance(parent_id, str):
-                children.setdefault(parent_id, []).append(child_id)
-        pending = [session_id]
-        seen = {session_id}
+    @property
+    def child_session(self) -> str | None:
+        """The sub-agent session a ``synthetic`` result message reports on, if any."""
+        return self._string(self._object(self._data.get("metadata")).get("childID"))
+
+    def spawns(self) -> dict[str, str]:
+        """The sub-agent sessions this assistant message started.
+
+        OpenCode records the child's session id on the tool call that spawned
+        it, which is the edge a transcript nests a sub-agent under.
+
+        Returns:
+            ``child session id → spawning tool call id``; empty for a message
+            that started none.
+        """
         out: dict[str, str] = {}
-        while pending:
-            parent = pending.pop()
-            for child in children.get(parent, []):
-                if child in seen:
-                    continue
-                seen.add(child)
-                out[child] = parent
-                pending.append(child)
+        parts = self._data.get("content")
+        for part in parts if isinstance(parts, list) else ():
+            if not isinstance(part, dict):
+                continue
+            metadata = self._object(self._object(part.get("state")).get("metadata"))
+            child, call_id = self._string(metadata.get("sessionID")), self._string(part.get("id"))
+            if child and call_id:
+                out[child] = call_id
         return out
 
+    def _tool(self, part: dict[str, Any]) -> tuple[ContentBlock | None, AgentMessage | None]:
+        """One tool part as its call block and, once settled, its result message.
 
-_Record = Mapping[str, Any] | sqlite3.Row
+        Args:
+            part: A ``tool`` entry of an assistant message's content.
 
-# One session's ordered records, from either input shape this adapter reads:
-# the offline SQLite join (`(message row, [part row, ...])`) and the live
-# `GET /session/{id}/message` list (`[{"info": Message, "parts": [Part, ...]}]`).
-# Normalizing both to the same tuple shape here is what lets `_OpenCodeParser`
-# stay the ONE spine builder regardless of which source answered.
+        Returns:
+            ``(call, result)``. ``result`` is ``None`` while the call is still
+            streaming or running; both are ``None`` for a part with no id or name.
+        """
+        name, call_id = self._string(part.get("name")), self._string(part.get("id"))
+        state = self._object(part.get("state"))
+        if not name or not call_id:
+            return None, None
+        # A streaming call's input is the partial JSON text, not yet an object.
+        tool_input = state.get("input") if isinstance(state.get("input"), dict) else None
+        call = ContentBlock(
+            type="tool_use", tool_name=name, tool_use_id=call_id, tool_input=tool_input
+        )
+        status = state.get("status")
+        if status not in ToolStatus.SETTLED:
+            return call, None
+        time = self._object(part.get("time"))
+        ran, completed = self._instant(time.get("ran")), self._instant(time.get("completed"))
+        outputs = state.get("content")
+        text = "\n".join(
+            entry["text"]
+            for entry in (outputs if isinstance(outputs, list) else ())
+            if isinstance(entry, dict) and isinstance(entry.get("text"), str)
+        )
+        failed = status == ToolStatus.ERROR
+        if failed and not text:
+            text = self._string(self._object(state.get("error")).get("message")) or ""
+        exit_code = self._object(state.get("metadata")).get("exit")
+        return call, AgentMessage(
+            role="tool",
+            content=(
+                ContentBlock(
+                    type="tool_result",
+                    tool_use_id=call_id,
+                    text=text or None,
+                    is_error=failed,
+                    # OpenCode times the call itself: `ran` to `completed`.
+                    duration_ms=max(0, int((completed - ran).total_seconds() * 1000))
+                    if ran is not None and completed is not None
+                    else None,
+                    exit_code=self._count(exit_code),
+                ),
+            ),
+            timestamp=completed,
+        )
 
+    def compaction(self) -> CompactionBoundary | None:
+        """The boundary a finished ``compaction`` message records.
 
-def _normalize_records(
-    records: Sequence[_Record] | Sequence[tuple[sqlite3.Row, list[sqlite3.Row]]],
-) -> list[tuple[_Record, list[_Record]]]:
-    out: list[tuple[_Record, list[_Record]]] = []
-    for record in records:
-        if isinstance(record, tuple):
-            message, parts = record  # sqlite offline shape
-            out.append((message, list(parts)))
-            continue
-        if isinstance(record, Mapping) and "info" in record:
-            info: object = record.get("info")
-            raw_parts: object = record.get("parts")
-            if isinstance(info, Mapping) and isinstance(raw_parts, list):
-                record_parts: list[_Record] = [p for p in raw_parts if isinstance(p, Mapping)]
-                out.append((info, record_parts))
-    return out
+        OpenCode states the trigger, the summary and the model on the record
+        itself. It records no duration and no dropped-token count.
+
+        Returns:
+            The boundary, or ``None`` while the compaction is running or after
+            it failed, since neither replaced any context.
+        """
+        if self._data.get("status") != CompactionStatus.COMPLETED:
+            return None
+        reason = self._data.get("reason")
+        model = self.model
+        return CompactionBoundary(
+            trigger=reason if reason in ("auto", "manual") else None,
+            at=self.at,
+            dropped_tokens=None,
+            summary=self._string(self._data.get("summary")) or "",
+            model=model.model if model is not None else None,
+        )
+
+    @staticmethod
+    def _string(value: object) -> str | None:
+        """A non-empty string, else ``None``."""
+        return value if isinstance(value, str) and value else None
+
+    @staticmethod
+    def _object(value: object) -> dict[str, Any]:
+        """A JSON object, else ``{}``."""
+        return value if isinstance(value, dict) else {}
+
+    @staticmethod
+    def _count(value: object) -> int | None:
+        """A real integer, else ``None``; a bool is never a count."""
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    @staticmethod
+    def _instant(value: object) -> datetime | None:
+        """An epoch-millisecond number as an aware instant, else ``None``."""
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        try:
+            return datetime.fromtimestamp(value / 1000, tz=UTC)
+        except (OSError, OverflowError, ValueError):
+            return None
 
 
 class _OpenCodeParser:
-    """Normalize one OpenCode session's ordered messages and parts."""
+    """Normalize one OpenCode session's ordered messages into Grove's projections.
 
-    def __init__(
-        self, records: Sequence[_Record] | Sequence[tuple[sqlite3.Row, list[sqlite3.Row]]]
-    ) -> None:
-        self._records = _normalize_records(records)
+    Args:
+        records: The session's messages, oldest first, in the API's shape.
+    """
+
+    def __init__(self, records: Sequence[Mapping[str, Any]]) -> None:
+        self._records = [_Record(record) for record in records if isinstance(record, Mapping)]
+        self._spine: tuple[AgentMessage, ...] | None = None
 
     def messages(self) -> tuple[AgentMessage, ...]:
-        messages: list[AgentMessage] = []
-        for message, parts in self._records:
-            data = _record_data(message)
-            role = data.get("role")
-            timestamp = _timestamp(_object(data.get("time")).get("created"))
-            if role == "compaction":
-                messages.append(
+        """The session as Grove's spine.
+
+        A ``synthetic`` message is input the user did not type (a sub-agent's
+        result, a notice), so it rides as a ``notification`` and never counts
+        as a human turn. So does a ``user`` message Grove wrote itself: one of
+        its fenced reminders, or mail from another agent, which keeps its
+        sender, recipient and subject.
+
+        Returns:
+            User, assistant, tool-result, notification and compaction messages
+            in order. Markers such as ``idle`` and ``model-switched`` carry no
+            conversation and are left out.
+        """
+        if self._spine is not None:
+            return self._spine
+        spawns = self.spawns()
+        out: list[AgentMessage] = []
+        for record in self._records:
+            kind = record.kind
+            if kind in (MessageType.USER, MessageType.SYNTHETIC):
+                mail = MailboxEnvelope.parse(record.text) if kind == MessageType.USER else None
+                # Grove's own reminders and the mail it carries arrive as user
+                # input, and nobody typed them.
+                typed = (
+                    kind == MessageType.USER
+                    and mail is None
+                    and not GroveInstruction.is_authored(record.text)
+                )
+                out.append(
+                    AgentMessage(
+                        role="user" if typed else "notification",
+                        content=(ContentBlock(type="text", text=record.text),),
+                        message_id=record.id,
+                        # A sub-agent's result names the call that started it.
+                        tool_use_id=spawns.get(record.child_session or ""),
+                        timestamp=record.at,
+                        mailbox=MailboxMessage(
+                            kind="peer",
+                            sender=mail.sender,
+                            recipient=mail.recipient,
+                            subject=mail.subject,
+                            body=mail.body,
+                        )
+                        if mail is not None
+                        else None,
+                    )
+                )
+            elif kind == MessageType.ASSISTANT:
+                content, results = record.blocks()
+                model = record.model
+                out.append(
+                    AgentMessage(
+                        role="assistant",
+                        content=content,
+                        message_id=record.id,
+                        model=model.model if model is not None else None,
+                        usage=record.usage,
+                        timestamp=record.at,
+                        first_token_at=record.first_token_at,
+                        completed_at=record.streamed_at,
+                    )
+                )
+                out.extend(results)
+            elif kind == MessageType.COMPACTION and (boundary := record.compaction()) is not None:
+                out.append(
                     AgentMessage(
                         role="compaction",
-                        message_id=_record_id(message),
-                        timestamp=timestamp,
-                        compaction=_compaction(data, timestamp),
+                        message_id=record.id,
+                        timestamp=record.at,
+                        compaction=boundary,
                     )
                 )
-                continue
-            if role not in ("user", "assistant"):
-                continue
-            content: list[ContentBlock] = []
-            results: list[AgentMessage] = []
-            boundaries: list[AgentMessage] = []
-            for part in parts:
-                part_data = _record_data(part)
-                if part_data.get("type") == "compaction":
-                    boundaries.append(
-                        AgentMessage(
-                            role="compaction",
-                            message_id=_record_id(part),
-                            timestamp=timestamp,
-                            compaction=_compaction(part_data, timestamp),
-                        )
-                    )
-                    continue
-                tool_use, tool_result = self._part_blocks(part_data)
-                if tool_use is not None:
-                    content.append(tool_use)
-                if tool_result is not None:
-                    results.append(tool_result)
-            # A compaction part has no conversational content of its own. Do not
-            # manufacture an empty assistant reply around it.
-            if content or not boundaries:
-                messages.append(
-                    AgentMessage(
-                        role=role,
-                        content=tuple(content),
-                        message_id=_record_id(message),
-                        model=_string(data.get("modelID")),
-                        usage=_usage(data.get("tokens")) if role == "assistant" else None,
-                        timestamp=timestamp,
-                    )
-                )
-            messages.extend(results)
-            messages.extend(boundaries)
-        return tuple(messages)
+        self._spine = tuple(out)
+        return self._spine
 
-    @staticmethod
-    def _part_blocks(part: dict[str, Any]) -> tuple[ContentBlock | None, AgentMessage | None]:
-        kind = part.get("type")
-        if kind == "text":
-            return (ContentBlock(type="text", text=_string(part.get("text"))), None)
-        if kind == "reasoning":
-            return (ContentBlock(type="thinking", text=_string(part.get("text"))), None)
-        state = part.get("state")
-        name = _string(part.get("tool"))
-        call_id = _string(part.get("callID"))
-        if kind != "tool" or not isinstance(state, dict) or not name or not call_id:
-            return (None, None)
-        raw_input = state.get("input")
-        tool_input = raw_input if isinstance(raw_input, dict) else None
-        tool_use = ContentBlock(
-            type="tool_use", tool_name=name, tool_use_id=call_id, tool_input=tool_input
-        )
-        status = _string(state.get("status"))
-        if status not in ("completed", "error"):
-            return (tool_use, None) if status in ("pending", "running") else (None, None)
-        # OpenCode 1.18.18 live captures only reached a stuck `running` read on
-        # tool failure. `error` is declared by its schema but unobserved; map its
-        # structural flag defensively without interpreting a tool's output prose.
-        time = state.get("time")
-        end = time.get("end") if isinstance(time, dict) else None
-        return (
-            tool_use,
-            AgentMessage(
-                role="tool",
-                content=(
-                    ContentBlock(
-                        type="tool_result",
-                        tool_use_id=call_id,
-                        text=_string(state.get("output")),
-                        is_error=status == "error",
-                    ),
-                ),
-                timestamp=_timestamp(end),
-            ),
-        )
+    def spawns(self) -> dict[str, str]:
+        """Every sub-agent session this session started, by its spawning tool call.
+
+        Returns:
+            ``child session id → tool call id`` across the whole session.
+        """
+        out: dict[str, str] = {}
+        for record in self._records:
+            if record.kind == MessageType.ASSISTANT:
+                out.update(record.spawns())
+        return out
 
     def activity(self) -> AgentActivity:
+        """What the session is doing, read off its own turn markers.
+
+        OpenCode closes every run with an ``idle`` message naming its outcome,
+        so a session whose last message is anything else is mid-run. An open
+        ``question`` call outranks that: the run is waiting on a person.
+
+        Returns:
+            The activity; ``UNKNOWN`` for a session with no messages yet.
+        """
         messages = self.messages()
         human_turns = 0
         replies: list[int] = []
         tool_calls = 0
-        model: str | None = None
         tokens_in = 0
         tokens_out = 0
-        last_event_at: datetime | None = None
-        current_task: str | None = None
-        tail: AgentMessage | None = None
+        # A tool call that starts running, and a block of prose that lands,
+        # rewrite a part and create no message. Read off message times alone,
+        # the session looked unchanged and an open page kept the older view.
+        last_event_at = max(
+            (record.updated_at for record in self._records if record.updated_at is not None),
+            default=None,
+        )
         for message in messages:
             if message.timestamp is not None and (
                 last_event_at is None or message.timestamp > last_event_at
@@ -395,81 +586,113 @@ class _OpenCodeParser:
             if message.role == "user":
                 human_turns += 1
                 replies.append(0)
-                if current_task is None:
-                    current_task = message.text()
-                tail = message
-                continue
-            if message.role != "assistant":
-                continue
-            if replies:
-                replies[-1] += 1
-            model = message.model or model
-            for block in message.content:
-                if block.type == "tool_use":
-                    tool_calls += 1
-            if message.usage is not None:
-                tokens_in += sum(
-                    value or 0
-                    for value in (
-                        message.usage.input,
-                        message.usage.cache_creation,
-                        message.usage.cache_read,
+            elif message.role == "assistant":
+                if replies:
+                    replies[-1] += 1
+                tool_calls += len(message.tool_names())
+                if message.usage is not None:
+                    tokens_in += sum(
+                        value or 0
+                        for value in (
+                            message.usage.input,
+                            message.usage.cache_creation,
+                            message.usage.cache_read,
+                        )
                     )
-                )
-                tokens_out += message.usage.output or 0
-            tail = message
-        outcomes = tool_outcomes(messages)
-        state = AgentActivityState.UNKNOWN
-        if tail is not None:
-            state = (
-                AgentActivityState.WAITING
-                if tail.role == "assistant"
-                else AgentActivityState.WORKING
-            )
-            if any(
-                block.type == "tool_use" and (block.tool_use_id or "") not in outcomes
-                for block in tail.content
-            ):
-                state = AgentActivityState.WORKING
+                    tokens_out += message.usage.output or 0
+        state, error, questions = self._state(messages)
+        # The newest prompt, as Claude Code's reader selects it.
+        task = self.last_prompt()
+        # A sub-agent reports back with a synthetic message naming its session,
+        # so one that was started and has not reported yet is still running.
+        reported = {record.child_session for record in self._records}
+        active_subagents = len(self.spawns().keys() - reported)
+        # OpenCode ends the parent's run while a background sub-agent works and
+        # starts a new one when the result arrives. The work is not over.
+        if state is AgentActivityState.WAITING and active_subagents:
+            state = AgentActivityState.WORKING
         return AgentActivity(
             state=state,
-            title=None,
-            current_task=_truncate(current_task, _TASK_TEXT_CAP) if current_task else None,
+            active_subagents=active_subagents,
+            current_task=self._truncate(task, _TASK_TEXT_CAP) if task else None,
             human_turns=human_turns,
             assistant_replies=sum(replies),
             replies_per_turn=tuple(replies),
             tool_calls=tool_calls,
-            model=model,
+            model=self._model(),
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             last_event_at=last_event_at,
-            started_at=messages[0].timestamp if messages else None,
+            started_at=self._records[0].at if self._records else None,
+            error_detail=error,
+            questions=questions,
         )
 
+    def _state(
+        self, messages: tuple[AgentMessage, ...]
+    ) -> tuple[AgentActivityState, str | None, tuple[AgentQuestion, ...]]:
+        """The activity state, its failure text, and any question standing open.
+
+        Args:
+            messages: The session's spine.
+
+        Returns:
+            ``(state, error, questions)``. ``error`` is set only for a failed
+            run and ``questions`` only while one waits for an answer.
+        """
+        turn_markers = (
+            MessageType.USER,
+            MessageType.SYNTHETIC,
+            MessageType.ASSISTANT,
+            MessageType.COMPACTION,
+            MessageType.IDLE,
+        )
+        tail = next((r for r in reversed(self._records) if r.kind in turn_markers), None)
+        if tail is None:
+            return AgentActivityState.UNKNOWN, None, ()
+        if tail.kind == MessageType.IDLE:
+            if tail.outcome == Outcome.FAILED:
+                return AgentActivityState.ERROR, tail.error, ()
+            return AgentActivityState.WAITING, None, ()
+        outcomes = tool_outcomes(messages)
+        last_reply = next((m for m in reversed(messages) if m.role == "assistant"), None)
+        questions = tuple(
+            question
+            for block in (last_reply.content if last_reply is not None else ())
+            if block.type == "tool_use" and (block.tool_use_id or "") not in outcomes
+            for question in AgentQuestion.from_tool_call(
+                block.tool_name or "", block.tool_input, block.tool_use_id or ""
+            )
+        )
+        if questions:
+            return AgentActivityState.BLOCKED, None, questions
+        return AgentActivityState.WORKING, None, ()
+
+    def _model(self) -> str | None:
+        """The model the session is on now: its newest reply or model switch."""
+        for record in reversed(self._records):
+            ref = record.model if record.kind == MessageType.ASSISTANT else record.switched_model
+            if ref is not None:
+                return ref.model
+        return None
+
     def turns(self, *, last: int | None = None) -> tuple[SessionTurn, ...]:
+        """The session grouped into human turns for a transcript view.
+
+        Args:
+            last: Keep only this many newest turns; ``None`` keeps them all.
+
+        Returns:
+            One turn per human prompt, each holding the replies, tool cards,
+            notices and compaction markers that followed it.
+        """
         messages = self.messages()
         outcomes = tool_outcomes(messages)
         turns: list[SessionTurn] = []
         entries: list[DigestEntry] = []
         current: AgentMessage | None = None
-        for message in messages:
-            if message.role == "user":
-                if current is not None or entries:
-                    turns.append(
-                        SessionTurn(
-                            user_text=current.text() if current else "",
-                            started_at=current.timestamp if current else None,
-                            entries=tuple(entries),
-                        )
-                    )
-                    entries = []
-                current = message
-            elif message.role == "assistant":
-                entries.extend(
-                    replace(entry, at=message.timestamp)
-                    for entry in self._assistant_entries(message, outcomes)
-                )
-        if current is not None or entries:
+
+        def flush() -> None:
             turns.append(
                 SessionTurn(
                     user_text=current.text() if current else "",
@@ -477,192 +700,256 @@ class _OpenCodeParser:
                     entries=tuple(entries),
                 )
             )
-        return tuple(turns[-last:] if last and last > 0 else (() if last == 0 else turns))
+            entries.clear()
 
-    @staticmethod
-    def _assistant_entries(
-        message: AgentMessage, outcomes: Mapping[str, ToolOutcome]
-    ) -> list[DigestEntry]:
-        entries: list[DigestEntry] = []
-        for block in message.content:
-            if block.type in ("text", "thinking") and block.text:
-                entries.append(DigestEntry("assistant", block.text))
-            elif block.type == "tool_use":
+        for message in messages:
+            if message.role == "user":
+                if current is not None or entries:
+                    flush()
+                current = message
+            elif message.role == "assistant":
+                entries.extend(
+                    replace(entry, at=message.timestamp)
+                    for entry in DigestEntry.from_assistant(message, outcomes)
+                )
+            elif message.role == "notification":
                 entries.append(
                     DigestEntry(
-                        "tool",
-                        block.tool_name or "tool",
-                        tool=ToolCall.from_block(block, outcomes, called_at=message.timestamp),
+                        "notification",
+                        message.mailbox.body if message.mailbox else message.text(),
+                        mailbox=message.mailbox,
+                        at=message.timestamp,
                     )
                 )
-        return entries
+            elif message.role == "compaction" and message.compaction is not None:
+                entries.append(
+                    DigestEntry(
+                        "compaction",
+                        message.compaction.headline(),
+                        compaction=message.compaction,
+                        at=message.timestamp,
+                    )
+                )
+        if current is not None or entries:
+            flush()
+        if last is not None:
+            return tuple(turns[-last:]) if last > 0 else ()
+        return tuple(turns)
 
     def digest(self) -> OrderedDigest:
+        """A short, payload-free outline of the session's newest entries."""
         entries: list[DigestEntry] = []
         for message in self.messages():
-            if message.role == "user":
-                entries.append(DigestEntry("user", _truncate(message.text(), _DIGEST_TEXT_CAP)))
+            if message.role in ("user", "notification"):
+                entries.append(
+                    DigestEntry(message.role, self._truncate(message.text(), _DIGEST_TEXT_CAP))
+                )
             elif message.role == "assistant":
                 for block in message.content:
                     if block.type in ("text", "thinking") and block.text:
                         entries.append(
-                            DigestEntry("assistant", _truncate(block.text, _DIGEST_TEXT_CAP))
+                            DigestEntry("assistant", self._truncate(block.text, _DIGEST_TEXT_CAP))
                         )
                     elif block.type == "tool_use":
                         entries.append(DigestEntry("tool", block.tool_name or "tool"))
+            elif message.role == "compaction" and message.compaction is not None:
+                entries.append(DigestEntry("compaction", message.compaction.headline()))
         return OrderedDigest(tuple(entries[-_DIGEST_MAX_ENTRIES:]))
 
     def first_prompt(self) -> str | None:
-        return next((message.text() for message in self.messages() if message.role == "user"), None)
+        """The first thing a person asked; ``None`` before any human turn."""
+        return next(self._asked(self.messages()), None)
 
     def last_prompt(self) -> str | None:
-        return next(
-            (message.text() for message in reversed(self.messages()) if message.role == "user"),
-            None,
+        """The newest thing a person asked; ``None`` before any human turn."""
+        return next(self._asked(reversed(self.messages())), None)
+
+    @staticmethod
+    def _asked(messages: Iterable[AgentMessage]) -> Iterator[str]:
+        """The prompts a person wrote, in the order given.
+
+        Grove's greeting opens every owned session as a user message. Counted
+        as a prompt, it became the task and the first prompt of every OpenCode
+        session: the fleet card, the session list and the public ticket comment
+        all read "Initialize this Grove-owned native session".
+
+        Args:
+            messages: The session's spine, oldest or newest first.
+
+        Returns:
+            Each human prompt's text, the greeting left out.
+        """
+        return (
+            text
+            for message in messages
+            if message.role == "user" and (text := message.text()).strip() != GroveInstruction.BOOT
         )
 
-
-def _record_data(record: Mapping[str, Any] | sqlite3.Row) -> dict[str, Any]:
-    """The raw mapping's JSON ``data`` payload, or a live mapping itself."""
-    try:
-        raw = record["data"]
-    except (IndexError, KeyError):
-        raw = None
-    if isinstance(raw, dict):
-        return raw
-    if isinstance(raw, str):
-        try:
-            value = json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
-        return value if isinstance(value, dict) else {}
-    return dict(record) if isinstance(record, Mapping) else {}
-
-
-def _record_id(record: Mapping[str, Any] | sqlite3.Row) -> str | None:
-    try:
-        value = record["id"]
-    except (IndexError, KeyError):
-        value = None
-    return _string(value)
-
-
-def _object(value: object) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
-def _compaction(data: Mapping[str, Any], at: datetime | None) -> CompactionBoundary:
-    """OpenCode's native compaction record/part on the shared empty-role seam.
-
-    ``duration_ms`` and ``model`` come from the record's own fields, unlike
-    Claude Code where the model has to be inferred from the surrounding
-    conversation: OpenCode stamps the model onto the compaction record itself.
-    Both spellings observed in the real database are read — a top-level
-    ``modelID`` (the assistant-side record) and a nested ``model.modelID`` (the
-    user-side one) — because the two halves of one compaction are written by
-    different writers and neither is documented as canonical.
-
-    Duration is the record's own ``time.created`` → ``time.completed`` span. An
-    unfinished compaction has no ``completed`` and yields ``None`` rather than a
-    zero, which would claim an instantaneous compaction that never happened.
-    """
-    reason = data.get("reason")
-    summary = data.get("summary")
-    time = _object(data.get("time"))
-    started, completed = _timestamp(time.get("created")), _timestamp(time.get("completed"))
-    duration_ms = (
-        max(0, int((completed - started).total_seconds() * 1000))
-        if started is not None and completed is not None
-        else None
-    )
-    return CompactionBoundary(
-        trigger=reason if reason in ("auto", "manual") else None,
-        at=at,
-        dropped_tokens=None,
-        summary=summary if isinstance(summary, str) else "",
-        duration_ms=duration_ms,
-        model=_string(data.get("modelID")) or _string(_object(data.get("model")).get("modelID")),
-    )
-
-
-def _string(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
-def _timestamp(value: object) -> datetime | None:
-    if not isinstance(value, int) or isinstance(value, bool):
-        return None
-    try:
-        return datetime.fromtimestamp(value / 1000, tz=UTC)
-    except (OSError, OverflowError, ValueError):
-        return None
-
-
-def _usage(value: object) -> TokenUsage | None:
-    if not isinstance(value, dict):
-        return None
-
-    def count(key: str) -> int | None:
-        item = value.get(key)
-        return item if isinstance(item, int) and not isinstance(item, bool) else None
-
-    cache = value.get("cache")
-    cache = cache if isinstance(cache, dict) else {}
-    usage = TokenUsage(
-        input=count("input"),
-        output=count("output"),
-        reasoning=count("reasoning"),
-        cache_creation=cache.get("write") if isinstance(cache.get("write"), int) else None,
-        cache_read=cache.get("read") if isinstance(cache.get("read"), int) else None,
-    )
-    return (
-        usage
-        if any(
-            item is not None
-            for item in (
-                usage.input,
-                usage.output,
-                usage.reasoning,
-                usage.cache_creation,
-                usage.cache_read,
-            )
-        )
-        else None
-    )
-
-
-def _truncate(text: str | None, cap: int) -> str:
-    compact = " ".join((text or "").split())
-    return compact if len(compact) <= cap else compact[: cap - 1].rstrip() + "…"
+    @staticmethod
+    def _truncate(text: str | None, cap: int) -> str:
+        """Collapse whitespace and cut to ``cap`` characters with an ellipsis."""
+        compact = " ".join((text or "").split())
+        return compact if len(compact) <= cap else compact[: cap - 1].rstrip() + "…"
 
 
 class OpencodeAdapter:
-    """Introspect OpenCode's shared SQLite history as an :class:`AgentAdapter`."""
+    """Introspect OpenCode 2's shared session history as an :class:`AgentAdapter`."""
 
     kind = "opencode"
     remote = False
     resumable = True
-    reports_queue = False
+    # OpenCode keeps undelivered prompts in its own inbox table, so an empty
+    # queue is a real answer.
+    reports_queue = True
     reports_tool_errors = True
-    # OpenCode's `--variant` exists on `opencode run` only: the interactive TUI
-    # exits 1 on it (measured 1.18.31), and its variants are named per model
-    # rather than as one ladder. So no launch-time effort is offered.
+    # OpenCode names its reasoning variants per model (`GET /api/model` lists
+    # `none/thinking` for one and `low…max` for another), so there is no single
+    # ladder to offer or validate against.
     efforts: tuple[str, ...] = ()
     native_controls: frozenset[str] = frozenset({"compact", "command"})
+    SUBAGENT_SETTLED_AFTER_SECONDS: ClassVar[int] = DEFAULT_SIDECAR_MAX_AGE_SECONDS
+    """How long after its last change a sub-agent session stays in the live
+    fleet. The same window Claude Code's sub-agent files settle after."""
+
+    def mint_session_id(self, *, fork: bool = False) -> str | None:
+        """A ``ses_``-prefixed id, which OpenCode accepts for a new session.
+
+        Args:
+            fork: The launch copies another session. OpenCode's fork route
+                mints the copy's id itself, so nothing is pinned.
+
+        Returns:
+            The id, or ``None`` for a fork, which is then discovered by its directory.
+        """
+        return None if fork else f"{SESSION_ID_PREFIX}{uuid.uuid4().hex}"
 
     def launch_decoration(self, session_id: str, *, resume: bool = False) -> list[str]:
-        return ["--session", session_id] if resume else []
+        """``--session <id>``, which continues that session or creates it under that id.
 
-    def fork_decoration(self, source_session_id: str) -> list[str]:
-        # Not implemented. Measured 1.19.5: `POST /session/{id}/fork` and
-        # `--session <id> --fork` keep the SOURCE session's `directory` even when
-        # the server runs in another worktree, so a fork would be invisible to
-        # this adapter's directory-keyed reads and could act on the source tree.
-        del source_session_id
-        return []
+        One flag serves both, so the same tokens mint a fresh session and
+        resume an existing one. An owned launch reads them off the command and
+        makes the same create-or-continue call over the API.
 
-    def model_decoration(self, model: str) -> list[str]:
-        return ["--model", model]
+        Args:
+            session_id: The session to continue or create.
+            resume: Unused; OpenCode does not distinguish the two.
+
+        Returns:
+            The flag and the id.
+        """
+        del resume
+        return [SESSION_FLAG, session_id]
+
+    def fork_decoration(self, source_session_id: str, *, native: bool = False) -> list[str]:
+        """Grove's own fork token for an owned launch; nothing for a terminal one.
+
+        OpenCode forks over its API, and the copy starts in the SOURCE session's
+        directory, so the owner forks and then moves it into the new worktree.
+        The interactive TUI has no flag that does both.
+
+        Args:
+            source_session_id: The session whose conversation is copied.
+            native: Whether the launch is a Grove-owned native session.
+
+        Returns:
+            ``--fork <id>`` for the owner to act on, or ``[]`` for a terminal launch.
+        """
+        return [FORK_FLAG, source_session_id] if native else []
+
+    def model_decoration(self, model: str, *, native: bool = False) -> list[str]:
+        """Grove's own model token for an owned launch; nothing for a terminal one.
+
+        OpenCode 2's TUI takes no model flag (``opencode --model x`` prints the
+        help and exits), so a terminal session starts on OpenCode's configured
+        model. The owner creates its session on the model named here.
+
+        Args:
+            model: ``provider/model``, forwarded verbatim.
+            native: Whether the launch is a Grove-owned native session.
+
+        Returns:
+            ``--model <id>`` for the owner to act on, or ``[]`` for a terminal launch.
+        """
+        return [MODEL_FLAG, model] if native else []
+
+    def prompt_decoration(self, prompt: str) -> list[str]:
+        """``--prompt <text>``, so the TUI boots already working on the task."""
+        return [PROMPT_FLAG, prompt]
+
+    def title_decoration(self, title: str, *, native: bool = False) -> list[str]:
+        """Grove's own title token for an owned launch; nothing for a terminal one.
+
+        The owner creates its session under this name. OpenCode's TUI has no
+        flag that names the session it opens.
+
+        Args:
+            title: The workspace's title.
+            native: Whether the launch is a Grove-owned native session.
+
+        Returns:
+            ``--title <text>`` for the owner to act on, or ``[]`` for a terminal launch.
+        """
+        return [TITLE_FLAG, title] if native and title else []
+
+    def rename_session(self, session_id: str, title: str, *, command: str) -> bool:
+        """Rename a session through OpenCode's own API, whoever is running it.
+
+        Sent through the background service OpenCode's CLI talks to. Measured
+        on 2.4.3: a name set that way survives later runs on the server that
+        owns the session, so one call serves native and terminal sessions.
+
+        Args:
+            session_id: The session to rename.
+            title: Its new name.
+            command: The agent's configured launch command.
+
+        Returns:
+            ``True`` when OpenCode accepted the name, ``False`` when the
+            command names no binary or the call failed.
+        """
+        argv = AgentVersionProbe.probe_argv(
+            command,
+            "api",
+            "PATCH",
+            Route.session(session_id),
+            "--data",
+            json.dumps({"title": title}),
+        )
+        return bool(argv) and _probe_opencode(argv) is not None
+
+    def seed_session(self, seed: SessionSeed, *, command: str) -> None:
+        """Create the seed's session in OpenCode through its own import.
+
+        The launch that follows names the same id, and OpenCode continues a
+        session that exists, so the agent starts inside the moved conversation.
+
+        Args:
+            seed: The conversation, with the id and directory of the new session.
+            command: The agent's configured launch command.
+
+        Raises:
+            SessionSeedError: The command names no binary, OpenCode refused the
+                document, or it stored fewer messages than the document held.
+        """
+        document = OpenCodeImport(seed, imported_at=datetime.now(UTC)).document()
+        argv = AgentVersionProbe.probe_argv(
+            command, *Import.ARGV, Import.DIRECTORY_FLAG, str(seed.cwd)
+        )
+        if not argv:
+            raise SessionSeedError(f"agent command {command!r} names no OpenCode binary")
+        # The document is the whole conversation, so it stays private to this
+        # user and is gone as soon as OpenCode has read it.
+        with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8") as handle:
+            json.dump(document, handle)
+            handle.flush()
+            refusal = _import_opencode((*argv, handle.name))
+        if refusal is not None:
+            raise SessionSeedError(f"OpenCode did not import the conversation: {refusal}")
+        # OpenCode drops a message it cannot decode and still reports success,
+        # so the only proof of a whole move is counting what it kept.
+        sent, kept = len(document["messages"]), len(OpenCodeStore.messages(seed.session_id))
+        if kept != sent:
+            raise SessionSeedError(f"OpenCode kept {kept} of the {sent} messages it was given")
 
     def effort_decoration(self, effort: str) -> list[str]:
         del effort
@@ -690,11 +977,11 @@ class OpencodeAdapter:
         the gateway needs.
         """
         argv = AgentVersionProbe.probe_argv(command, "models")
-        raw = _probe_opencode_models(argv) if argv else None
+        raw = _probe_opencode(argv) if argv else None
         if raw is not None:
             return _parse_opencode_models(raw)
         client = _OpenCodeClient.for_reads()
-        return _provider_models(client.providers("") if client is not None else None)
+        return (client.models() if client is not None else None) or ()
 
     def tool_version(self, command: str) -> str | None:
         return AgentVersionProbe.version(command, "--version")
@@ -708,28 +995,47 @@ class OpencodeAdapter:
         return None
 
     def locate_transcripts(self, cwd: Path, session_id: str) -> list[Path]:
-        """Return OpenCode's shared DB, because it has no per-session transcript files."""
+        """The files that hold this session: OpenCode's shared database and its write-ahead log.
+
+        OpenCode has no per-session file. Its database runs in WAL mode, so a
+        write lands in ``opencode.db-wal`` and the database file itself moves
+        only at a checkpoint. Everything that asks "did this session change"
+        asks it of these paths (the file watcher, the stat-keyed caches, the
+        usage fingerprint). Measured with the database alone: a running
+        session's tool calls reached Grove up to a minute late, in bursts, and
+        the workspace read as stuck in between.
+
+        Args:
+            cwd: Unused; the store is shared by every directory.
+            session_id: The session to locate.
+
+        Returns:
+            The database first, then the log when it exists. ``[]`` when the
+            session is not recorded.
+        """
         del cwd
-        return [_OpenCodeHome.database_path()] if _OpenCodeStore.session(session_id) else []
+        if not OpenCodeStore.session(session_id):
+            return []
+        database = OpenCodeHome.database_path()
+        log = database.with_name(database.name + "-wal")
+        return [database, log] if log.is_file() else [database]
 
     def discover_sessions(self, cwd: Path, *, exclude_id: str | None = None) -> list[str]:
         return [
-            row["id"]
-            for row in _OpenCodeStore.sessions(directory=str(cwd))
-            if row["id"] != exclude_id
+            row["id"] for row in OpenCodeStore.sessions(directory=cwd) if row["id"] != exclude_id
         ]
 
     def discover_births(
         self, cwd: Path, *, exclude_id: str | None = None
     ) -> list[tuple[str, datetime | None, float]]:
         return [
-            (row["id"], _timestamp(row["time_created"]), row["time_updated"] / 1000)
-            for row in _OpenCodeStore.sessions(directory=str(cwd))
+            (row["id"], _Record._instant(row["time_created"]), row["time_updated"] / 1000)
+            for row in OpenCodeStore.sessions(directory=cwd)
             if row["id"] != exclude_id
         ]
 
     def discover_all(self) -> tuple[SessionRef, ...]:
-        path = _OpenCodeHome.database_path()
+        path = OpenCodeHome.database_path()
         try:
             size = path.stat().st_size
         except OSError:
@@ -740,85 +1046,159 @@ class OpencodeAdapter:
                 adapter_kind=self.kind,
                 cwd=row["directory"],
                 transcript_path=path,
-                birth=_timestamp(row["time_created"]),
+                birth=_Record._instant(row["time_created"]),
                 mtime=row["time_updated"] / 1000,
                 size_bytes=size,
             )
-            for row in _OpenCodeStore.sessions()
+            for row in OpenCodeStore.sessions()
         )
 
     def list_sessions(self, cwd: Path) -> list[SessionSummary]:
-        return [self._summary(row) for row in _OpenCodeStore.sessions(directory=str(cwd))]
+        return [self._summary(row) for row in OpenCodeStore.sessions(directory=cwd)]
 
     def session_summary(
         self, cwd: Path, session_id: str, *, full: bool = False
     ) -> SessionSummary | None:
         del cwd
-        row = _OpenCodeStore.session(session_id)
+        row = OpenCodeStore.session(session_id)
         return self._summary(row, full=full) if row is not None else None
 
     def read_messages(self, cwd: Path, session_id: str) -> tuple[AgentMessage, ...]:
-        return self._messages(cwd, session_id)
+        del cwd
+        return self._messages(session_id)
 
     def read_turns(
         self, cwd: Path, session_id: str, *, last: int | None = None
     ) -> tuple[SessionTurn, ...]:
-        return self._parser(cwd, session_id).turns(last=last)
+        del cwd
+        return self._parser(session_id).turns(last=last)
 
     def parse_activity(self, cwd: Path, session_id: str) -> AgentActivity:
-        return self._parser(cwd, session_id).activity()
+        """The session's activity, titled with the name OpenCode gave the session."""
+        del cwd
+        row = OpenCodeStore.session(session_id)
+        activity = self._parser(session_id).activity()
+        return replace(activity, title=row["title"] or None) if row is not None else activity
 
     def transcript_digest(self, cwd: Path, session_id: str) -> OrderedDigest:
-        return self._parser(cwd, session_id).digest()
+        del cwd
+        return self._parser(session_id).digest()
 
     def session_controls(self, cwd: Path, session_id: str) -> SessionControls:
-        del cwd, session_id
-        return SessionControls.empty()
+        """OpenCode's own commands, skills and MCP servers for this directory.
+
+        Args:
+            cwd: The session's directory; project config changes all three lists.
+            session_id: Unused; the catalog belongs to the directory.
+
+        Returns:
+            The three lists, each empty when OpenCode's server did not answer.
+        """
+        del session_id
+        catalog = _OpenCodeCatalog(cwd)
+        return SessionControls(
+            commands=catalog.controls(Catalog.COMMANDS, "name"),
+            skills=catalog.controls(Catalog.SKILLS, "id"),
+            mcp_servers=catalog.controls(Catalog.MCP_SERVERS, "name"),
+        )
 
     def final_result(self, cwd: Path, session_id: str) -> FinalResult | None:
         return final_result_from_messages(self.read_messages(cwd, session_id))
 
     def latest_todo(self, cwd: Path, session_id: str) -> TodoList | None:
-        del cwd
-        items = tuple(
-            TodoItem(
-                content=row["content"],
-                status=row["status"]
-                if row["status"] in ("pending", "in_progress", "completed")
-                else "pending",
-            )
-            for row in _OpenCodeStore.todos(session_id)
-        )
-        return TodoList(items) if items else None
+        """The session's newest ``todowrite`` list, read off the transcript.
+
+        OpenCode keeps a ``todo`` table and, on 2.4.3, writes nothing to it, so
+        the tool call is the only record of the list.
+
+        Args:
+            cwd: The session's directory.
+            session_id: The session whose list to read.
+
+        Returns:
+            The list, or ``None`` when the session never wrote one. OpenCode's
+            todo tool is off until ``experimental.todo`` is set.
+        """
+        return latest_todo_from_messages(self.read_messages(cwd, session_id))
 
     def pending_queue(self, cwd: Path, session_id: str) -> tuple[QueuedMessage, ...]:
-        del cwd, session_id
-        return ()
+        """What OpenCode is still holding for this session, in its own delivery order.
+
+        Read from OpenCode's inbox, never from the transcript: a message is
+        there precisely because nothing has been written for it yet. Only
+        ``user`` items are listed. OpenCode's own ``synthetic`` items (a
+        sub-agent's result, a fork notice) are its bookkeeping, not something
+        anybody sent.
+
+        Mail Grove carries reads as its subject. The envelope is JSON for the
+        agent, and the queue is read by a person.
+
+        Args:
+            cwd: Unused; the inbox is keyed by session id.
+            session_id: The session whose queue to read.
+
+        Returns:
+            One entry per waiting message, first to be delivered first.
+        """
+        del cwd
+        queued: list[QueuedMessage] = []
+        for row in OpenCodeStore.inbox(session_id):
+            if row["type"] != MessageType.USER:
+                continue
+            text = OpenCodeStore.json(row["payload"]).get("text")
+            if not isinstance(text, str) or not text.strip():
+                continue
+            mail = MailboxEnvelope.parse(text)
+            queued.append(
+                QueuedMessage(
+                    text=f"Mail: {mail.subject}" if mail is not None and mail.subject else text,
+                    sent_at=_Record._instant(row["time_created"]),
+                    position=len(queued),
+                )
+            )
+        return tuple(queued)
 
     def latest_task(self, cwd: Path, session_id: str) -> str | None:
-        return self._parser(cwd, session_id).first_prompt()
+        del cwd
+        return self._parser(session_id).last_prompt()
 
     def fleet_activity(
         self, cwd: Path, session_id: str
     ) -> list[tuple[AgentSession, AgentActivity]]:
         """Every descendant published by OpenCode's explicit parent edge.
 
-        The HTTP children API is authoritative while available. Its recursive
-        walk never scans a cwd, so a contemporaneous top-level session cannot be
-        adopted as a child merely because it shares the project directory.
+        The walk follows recorded parent edges and never scans a cwd, so a
+        contemporaneous top-level session cannot be adopted as a child merely
+        because it shares the project directory. Only children that changed
+        within ``SUBAGENT_SETTLED_AFTER_SECONDS`` are listed; a settled one is
+        still readable through :meth:`subagent_turns`.
         """
-        descendants = self._descendants(cwd, session_id)
+        del cwd
+        # The activity poll calls this every tick, so a child that stopped
+        # changing leaves the list: a session with fifty finished sub-agents
+        # must not cost fifty transcript reads a second.
+        settled_before = (time.time() - self.SUBAGENT_SETTLED_AFTER_SECONDS) * 1000
+        live = {
+            child_id: (parent_id, row)
+            for child_id, parent_id in self._descendants(session_id).items()
+            if (row := OpenCodeStore.session(child_id)) is not None
+            and row["time_updated"] >= settled_before
+        }
+        # Each parent's transcript names the tool call that started each child.
+        spawns: dict[str, str] = {}
+        for parent in {parent_id for parent_id, _ in live.values()}:
+            spawns.update(self._parser(parent).spawns())
         out: list[tuple[AgentSession, AgentActivity]] = []
-        for child_id, parent_id in descendants.items():
+        for child_id, (parent_id, row) in live.items():
             # `full` because this method PUBLISHES each child's activity; the
             # metadata-only default would make every child unusable here.
-            summary = self.session_summary(cwd, child_id, full=True)
+            summary = self._summary(row, full=True)
             # `SessionSummary.activity` is nullable — a summary can resolve while
             # its parse products do not — and this method's contract is a
             # non-null activity per child. Skip rather than publish a `None`
             # the caller would have to re-check: a child Grove cannot describe
             # is honestly absent from the fleet, not a row with no state.
-            if summary is None or summary.activity is None:
+            if summary.activity is None:
                 continue
             out.append(
                 (
@@ -828,6 +1208,7 @@ class OpencodeAdapter:
                         adapter_kind=self.kind,
                         provenance="fs_discovered",
                         parent_session_id=parent_id,
+                        spawn_tool_use_id=spawns.get(child_id),
                     ),
                     summary.activity,
                 )
@@ -838,21 +1219,21 @@ class OpencodeAdapter:
         self, cwd: Path, session_id: str, thread_id: str, *, last: int | None = None
     ) -> tuple[SessionTurn, ...]:
         """One real descendant session projected through this adapter's turn builder."""
-        if thread_id not in self._descendants(cwd, session_id):
+        if thread_id not in self._descendants(session_id):
             return ()
         return self.read_turns(cwd, thread_id, last=last)
 
     @staticmethod
-    def _descendants(cwd: Path, session_id: str) -> dict[str, str]:
+    def _descendants(session_id: str) -> dict[str, str]:
         """The parent edge, from a configured server when one is named."""
         client = _OpenCodeClient.for_reads()
-        live = client.descendants(str(cwd), session_id) if client is not None else None
-        return live if live is not None else _OpenCodeStore.descendants(session_id)
+        live = client.descendants(session_id) if client is not None else None
+        return live if live is not None else OpenCodeStore.descendants(session_id)
 
-    def _messages(self, cwd: Path, session_id: str) -> tuple[AgentMessage, ...]:
-        return self._parser(cwd, session_id).messages()
+    def _messages(self, session_id: str) -> tuple[AgentMessage, ...]:
+        return self._parser(session_id).messages()
 
-    def _parser(self, cwd: Path, session_id: str) -> _OpenCodeParser:
+    def _parser(self, session_id: str) -> _OpenCodeParser:
         """One read of a session's messages, live-first only when a server is named.
 
         With no configured address this is the database read it has always been:
@@ -860,8 +1241,23 @@ class OpencodeAdapter:
         could only ever reach a server Grove does not own.
         """
         client = _OpenCodeClient.for_reads()
-        live = client.messages(str(cwd), session_id) if client is not None else None
-        return _OpenCodeParser(live if live is not None else _OpenCodeStore.messages(session_id))
+        live = client.messages(session_id) if client is not None else None
+        if live is not None:
+            return _OpenCodeParser(live)
+        signature = OpenCodeStore.signature(session_id)
+        if signature is None:
+            return _OpenCodeParser(OpenCodeStore.messages(session_id))
+        # Every OpenCode session shares one database, so any session's write
+        # wakes every OpenCode workspace. A session that did not change itself
+        # must not be read whole again for it.
+        return _MEMO.get_or_compute(
+            # The database's own path is part of the key: a session id means
+            # nothing outside the store that holds it.
+            ("opencode-session", str(OpenCodeHome.database_path()), session_id),
+            (),
+            lambda: _OpenCodeParser(OpenCodeStore.messages(session_id)),
+            signature=signature,
+        )
 
     def _summary(self, row: sqlite3.Row, *, full: bool = True) -> SessionSummary:
         """One session row, with its parse products only when ``full``.
@@ -874,8 +1270,8 @@ class OpencodeAdapter:
         per row to do it. ``None`` here means NOT PARSED AT THIS SCOPE, which
         the wire already contracts, never "this session has no activity".
         """
-        parser = _OpenCodeParser(_OpenCodeStore.messages(row["id"])) if full else None
-        path = _OpenCodeHome.database_path()
+        parser = _OpenCodeParser(OpenCodeStore.messages(row["id"])) if full else None
+        path = OpenCodeHome.database_path()
         try:
             size = path.stat().st_size
         except OSError:
@@ -885,11 +1281,11 @@ class OpencodeAdapter:
             adapter_kind=self.kind,
             transcript_path=path,
             cwd=row["directory"],
-            created_at=_timestamp(row["time_created"]),
-            modified_at=_timestamp(row["time_updated"]),
+            created_at=_Record._instant(row["time_created"]),
+            modified_at=_Record._instant(row["time_updated"]),
             size_bytes=size,
-            title=_string(row["title"]),
+            title=row["title"] or None,
             first_prompt=parser.first_prompt() if parser else None,
             last_prompt=parser.last_prompt() if parser else None,
-            activity=parser.activity() if parser else None,
+            activity=replace(parser.activity(), title=row["title"] or None) if parser else None,
         )

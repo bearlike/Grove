@@ -188,7 +188,7 @@ export function FileEditPart({ data }: { data: FileEditPartData }) {
       >
         {/* Compose the native lines, not a second complete viewer. The file
             summary above is this diff's only header and disclosure trigger. */}
-        {open && <DiffBody data={data} lines={lines} />}
+        <DiffBody data={data} lines={lines} />
       </CardDisclosure>
     </CardShell>
   );

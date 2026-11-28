@@ -34,6 +34,7 @@ import os
 import re
 import threading
 import time
+import uuid
 from bisect import bisect_right
 from collections import OrderedDict
 from collections.abc import Mapping, Sequence
@@ -3141,6 +3142,11 @@ class ClaudeCodeAdapter:
     efforts: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
     native_controls: frozenset[str] = frozenset({"compact", "command"})
 
+    def mint_session_id(self, *, fork: bool = False) -> str:
+        """A dashed UUID, the only id form ``--session-id`` accepts; a fork takes one too."""
+        del fork
+        return str(uuid.uuid4())
+
     def launch_decoration(self, session_id: str, *, resume: bool = False) -> list[str]:
         """``--session-id <uuid>`` for a fresh session — what makes correlation
         deterministic — or ``--resume <uuid>`` to CONTINUE an existing one.
@@ -3151,7 +3157,7 @@ class ClaudeCodeAdapter:
             return ["--resume", session_id]
         return ["--session-id", session_id]
 
-    def fork_decoration(self, source_session_id: str) -> list[str]:
+    def fork_decoration(self, source_session_id: str, *, native: bool = False) -> list[str]:
         """``--resume <id> --fork-session``, beside the launch's own ``--session-id``.
 
         Measured 2.1.318: Claude accepts ``--session-id`` with ``--resume`` only
@@ -3161,15 +3167,22 @@ class ClaudeCodeAdapter:
 
         Args:
             source_session_id: The session whose conversation is copied.
+            native: Unused; both launch shapes take the same tokens.
 
         Returns:
             The three tokens.
         """
+        del native
         return ["--resume", source_session_id, "--fork-session"]
 
-    def model_decoration(self, model: str) -> list[str]:
+    def model_decoration(self, model: str, *, native: bool = False) -> list[str]:
         """``--model <id>`` — Claude Code's per-launch model selector."""
+        del native
         return ["--model", model]
+
+    def prompt_decoration(self, prompt: str) -> list[str]:
+        """The prompt as the trailing positional, so Claude boots already working on it."""
+        return [prompt]
 
     def effort_decoration(self, effort: str) -> list[str]:
         """``--effort <level>``, accepted by both the interactive TUI and ``-p``."""

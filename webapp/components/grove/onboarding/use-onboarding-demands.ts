@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { useAnnotationUi } from "@/components/grove/annotation";
 import { fileFromStaged } from "@/lib/grove/adapters/attachments";
@@ -8,7 +8,7 @@ import type { LaunchSubmit } from "@/lib/grove/runtime/launch";
 import { useOnboardingUi, type OnboardingDemand } from "./onboarding-store";
 import { DEMO_PROMPTS, SAMPLE_IMAGE_NAME, SAMPLE_IMAGE_URL } from "./steps";
 
-const LANDING_KINDS = ["sample-image", "annotate", "prompt", "reset"] as const;
+const LANDING_KINDS = ["annotate", "prompt", "reset"] as const;
 
 /**
  * The landing page's one subscription to the tour.
@@ -29,37 +29,68 @@ export function useOnboardingDemands(launch: LaunchSubmit): void {
   const take = useOnboardingUi((state) => state.take);
   const openAnnotator = useAnnotationUi((state) => state.open);
   const closeAnnotator = useAnnotationUi((state) => state.close);
+  // The brief is TYPED, quickly, so the stop reads as "you write here".
+  const typing = useRef(0);
+  const stopTyping = (): void => window.clearInterval(typing.current);
+  useEffect(() => stopTyping, []);
+
+  // "Annotate" on a brief with no sample staged yet stages it first; the
+  // annotator opens when the file lands, which is a later render.
+  const annotateWhenStaged = useRef(false);
+  const sampleIndex = launch.attachments.findIndex((file) => file.name === SAMPLE_IMAGE_NAME);
+  useEffect(() => {
+    if (!annotateWhenStaged.current || sampleIndex < 0) return;
+    annotateWhenStaged.current = false;
+    openAnnotator({
+      file: fileFromStaged(launch.attachments[sampleIndex]!),
+      onSave: (annotated) => void launch.replaceFile(sampleIndex, annotated),
+    });
+  }, [launch, openAnnotator, sampleIndex]);
 
   useEffect(() => {
     const mine = take(LANDING_KINDS);
     if (!mine) return;
     switch (mine.kind) {
-      case "sample-image": {
-        if (launch.attachments.some((file) => file.name === SAMPLE_IMAGE_NAME)) return;
+      case "annotate": {
+        stopTyping();
+        annotateWhenStaged.current = true;
+        if (sampleIndex >= 0) {
+          annotateWhenStaged.current = false;
+          openAnnotator({
+            file: fileFromStaged(launch.attachments[sampleIndex]!),
+            onSave: (annotated) => void launch.replaceFile(sampleIndex, annotated),
+          });
+          return;
+        }
         void fetch(SAMPLE_IMAGE_URL)
           .then((response) => response.blob())
           .then((blob) => launch.addFiles([new File([blob], SAMPLE_IMAGE_NAME, { type: "image/webp" })]))
           .catch(() => undefined);
         return;
       }
-      case "annotate": {
-        const index = launch.attachments.findIndex((file) => file.name === SAMPLE_IMAGE_NAME);
-        if (index < 0) return;
-        const staged = launch.attachments[index]!;
-        openAnnotator({
-          file: fileFromStaged(staged),
-          onSave: (annotated) => void launch.replaceFile(index, annotated),
-        });
-        return;
-      }
       case "prompt": {
         closeAnnotator();
-        launch.setPrompt(mine.text);
+        annotateWhenStaged.current = false;
+        stopTyping();
+        if (launch.prompt === mine.text) return;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          launch.setPrompt(mine.text);
+          return;
+        }
+        let shown = 0;
+        typing.current = window.setInterval(() => {
+          shown = Math.min(mine.text.length, shown + 3);
+          launch.setPrompt(mine.text.slice(0, shown));
+          if (shown === mine.text.length) stopTyping();
+        }, 16);
         return;
       }
       case "reset": {
         closeAnnotator();
-        if (DEMO_PROMPTS.includes(launch.prompt)) launch.setPrompt("");
+        annotateWhenStaged.current = false;
+        stopTyping();
+        // A prefix counts: the tour may have been closed mid-typing.
+        if (launch.prompt && DEMO_PROMPTS.some((text) => text.startsWith(launch.prompt))) launch.setPrompt("");
         return;
       }
     }

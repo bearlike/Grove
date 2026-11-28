@@ -47,6 +47,7 @@ from grove.core.activity_runtime import ActivityRuntime
 from grove.core.activity_sources import ActivitySources
 from grove.core.admission import Admission
 from grove.core.agents import configure_transcript_caches, get_adapter, resolve_models
+from grove.core.agents.base import SeedableAdapter
 from grove.core.agents.hook import HOOK_INGEST_ROUTE, ClaudeHook
 from grove.core.agents.registry import ModelProbeMemo
 from grove.core.auth import SessionStore
@@ -163,6 +164,7 @@ from grove.core.errors import (
     QuestionAnswerInvalid,
     QuestionNotPending,
     ResumeNotSupported,
+    SessionSeedError,
     SteeringUnsupported,
     TicketLinkAmbiguous,
     TicketLinkError,
@@ -177,6 +179,7 @@ from grove.core.errors import (
 )
 from grove.core.fleet_digest import FleetDigest, MailboxBatch
 from grove.core.gallery import DiagramGallery, GalleryItem
+from grove.core.git import GitRepo
 from grove.core.idle import FreezeSpans, IdleRule, IdleWatcher
 from grove.core.issueops import AssigneePoller, IssueOpsEngine, TicketStatusPublisher
 from grove.core.launch_options import node_options, runtime_options
@@ -524,6 +527,17 @@ class _KillBody(BaseModel):
     delete_branch: bool | None = None
 
 
+class _ForkBody(BaseModel):
+    """Fork request body. ``agent_name`` names the agent the copy runs.
+
+    ``None`` keeps the source's own agent. An agent of another kind moves the
+    conversation to that tool. Module-scope for the same reason as
+    ``_PauseBody`` above.
+    """
+
+    agent_name: str | None = Field(default=None, max_length=200)
+
+
 class _SendMessageBody(BaseModel):
     """Steer request body — the follow-up text typed into the agent pane.
 
@@ -736,7 +750,10 @@ def _trigger_evidence(registry: RepoRegistry, activity: ActivityService) -> Evid
             return None
         if row is None:
             return None
-        return TriggerEvidence.of(row, manager.config.triggers.active())
+        # One `git worktree list` per check, and only once the session has edited a file.
+        edited = bool(row.sessions and row.sessions[0].last_edit_path)
+        worktrees = GitRepo(manager.repo_root).worktree_paths() if edited else ()
+        return TriggerEvidence.of(row, manager.config.triggers.active(), worktrees)
 
     return lookup
 
@@ -1095,13 +1112,17 @@ def build_app(  # noqa: PLR0915
     if share_policy_store is None:
         share_policy_store = SharePolicyStore()
     # One gate for every authenticated route: a person's OIDC ID token, or a Grove
-    # bearer (a person's, or this host's paired user, which a federation refuses).
+    # bearer (a person's, or this host's paired user).
     oidc = OidcVerifier(cfg.auth.oidc)
+    # A federation whose people sign in admits people only. With no issuer there
+    # is nobody to tell apart: it is one person's machines, and refusing the
+    # host's own credentials would leave a daemon no caller could reach.
+    people_only = cfg.federation.enabled and oidc.enabled
     require_principal = make_require_principal(
         auth_store=auth_store,
         enabled=cfg.auth.enabled,
         oidc=oidc,
-        federated=cfg.federation.enabled,
+        people_only=people_only,
     )
     auth_dep = [Depends(require_principal)]
     live_hub = LiveHub(native_owners)
@@ -1133,6 +1154,9 @@ def build_app(  # noqa: PLR0915
         workspaces=lambda: [state.id for state in store.load_all()],
         projects=registry.known_identities,
         runtimes=cfg.resident_runtimes,
+        # A hub joins its nodes' rows into the one stream every client reads.
+        stream=sse_hub,
+        next_seq=activity_service.next_seq,
     )
     mailbox_socket = (
         MailboxSocket(Path(path), mailbox_router.router())
@@ -1447,7 +1471,7 @@ def build_app(  # noqa: PLR0915
             auth_store=auth_store,
             require_principal=require_principal,
             oidc=oidc,
-            federated=cfg.federation.enabled,
+            people_only=people_only,
         )
     )
     app.include_router(mailbox_router.router())
@@ -1457,6 +1481,8 @@ def build_app(  # noqa: PLR0915
         SidebarPinRouter(
             pins=sidebar_pin_store or SidebarPinStore(),
             workspaces=store,
+            # A hub lists its nodes' workspaces, so it may pin them too.
+            elsewhere=Federation.owned_elsewhere(federation),
             auth_dep=require_principal,
         ).router()
     )
@@ -1531,6 +1557,10 @@ def build_app(  # noqa: PLR0915
             # request is well-formed but semantically invalid for this agent, no
             # state change fixes it (mirrors question_answer_invalid).
             ResumeNotSupported: (422, "resume_not_supported"),
+            # A fork into another agent kind whose tool refused the moved
+            # conversation, or kept less of it. 502: the request was valid and
+            # the tool behind the daemon failed.
+            SessionSeedError: (502, "session_seed_failed"),
             # A create named a reasoning effort the agent cannot launch with.
             # 422 for the same reason: well-formed, invalid for this agent.
             EffortNotSupported: (422, "effort_not_supported"),
@@ -2151,8 +2181,7 @@ def build_app(  # noqa: PLR0915
         ``snapshot()`` does blocking git/tmux I/O, so it runs in the executor to
         keep the loop responsive under concurrent requests.
         """
-        snap = activity_service.snapshot()
-        return DashboardSnapshotView.from_snapshot(snap)
+        return sse_hub.view(activity_service.snapshot())
 
     @app.post(
         HOOK_INGEST_ROUTE,
@@ -2217,8 +2246,7 @@ def build_app(  # noqa: PLR0915
                         last_seq = missed.seq
                         yield _sse_frame(missed)
                 else:
-                    snap, cursor = activity_service.snapshot_with_cursor()
-                    snapshot_event = DashboardEvent.snapshot_event(snap, seq=cursor)
+                    snapshot_event = sse_hub.snapshot_event()
                     last_seq = snapshot_event.seq
                     yield _sse_frame(snapshot_event)
                 while True:
@@ -2590,17 +2618,27 @@ def build_app(  # noqa: PLR0915
         response_model=WorkspaceStateView,
         dependencies=auth_dep,
     )
-    async def fork_workspace(ws_id: str, request: Request) -> WorkspaceStateView:
+    async def fork_workspace(
+        ws_id: str, request: Request, body: _ForkBody | None = None
+    ) -> WorkspaceStateView:
         """Create a new workspace whose agent starts from a copy of this one's conversation.
 
         Returns the NEW workspace once it is provisioned, like ``POST /workspaces``.
         Unkeyed on the lifecycle runner for the same reason create is: the
         serializing id is minted by the call, and the source is only read.
+
+        The body is optional, so a client that sends none still forks onto the
+        same agent. Naming an agent of another kind moves the conversation to
+        it: 422 ``resume_not_supported`` when that tool has no way in, 502
+        ``session_seed_failed`` when it refused the conversation.
         """
         mgr = _manager_for(ws_id)
         creator = principal_of(request).subject
+        agent_name = body.agent_name if body is not None else None
         try:
-            state = await lifecycle.run(None, partial(mgr.fork, created_by=creator), ws_id)
+            state = await lifecycle.run(
+                None, partial(mgr.fork, agent_name=agent_name, created_by=creator), ws_id
+            )
         except GroveError as exc:
             raise _grove_error_to_http(exc) from exc
         return WorkspaceStateView.from_state(state)
@@ -2862,6 +2900,10 @@ def build_app(  # noqa: PLR0915
                 kwargs["share_ttl_seconds"] = share_policy_store.get(mgr.repo_root).ttl_seconds
         if body.share_session_id is not None:
             kwargs["share_session_id"] = body.share_session_id
+        for name in ("worktree", "base", "session"):
+            value = getattr(body, name)
+            if value is not None:
+                kwargs[name] = value
         try:
             state = await asyncio.to_thread(lambda: mgr.update(ws_id, **kwargs))
         except GroveError as exc:
@@ -4285,6 +4327,7 @@ def build_app(  # noqa: PLR0915
                         kind=spec.kind, command=spec.command, configured=spec.models
                     ),
                     efforts=get_adapter(spec.kind).efforts,
+                    seedable=isinstance(get_adapter(spec.kind), SeedableAdapter),
                 )
                 for spec in agents
             ]
@@ -4701,6 +4744,34 @@ def build_app(  # noqa: PLR0915
         mgr = _manager_for(ws_id)
         try:
             content = await asyncio.to_thread(mgr.read_artifact, ws_id, artifact_id)
+        except GroveError as exc:
+            raise _grove_error_to_http(exc) from exc
+        return Response(
+            content=content.data,
+            media_type="application/octet-stream",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(content.name)}",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get(
+        "/workspaces/{ws_id}/attachments/{attachment_id}/content",
+        dependencies=auth_dep,
+        response_class=Response,
+        responses={200: {"content": {"application/octet-stream": {}}}},
+    )
+    async def read_attachment_content(ws_id: str, attachment_id: str) -> Response:
+        """The bytes of one file a person attached to a message.
+
+        Addressed by the upload's id, never a path. Octet-stream with
+        ``nosniff`` for the reason the artifact route states: an uploaded HTML
+        or SVG must download, never render on the dashboard's origin.
+        """
+        mgr = _manager_for(ws_id)
+        try:
+            content = await asyncio.to_thread(mgr.read_attachment, ws_id, attachment_id)
         except GroveError as exc:
             raise _grove_error_to_http(exc) from exc
         return Response(

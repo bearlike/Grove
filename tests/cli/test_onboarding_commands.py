@@ -88,23 +88,29 @@ def test_skills_install_target_all_skips_undetected_user_scope(
 
 
 @pytest.mark.parametrize("target", ["user", "project"])
-def test_skills_install_copies_every_packaged_skill_for_both_tools(
-    runner: CliRunner, project: Path, target: str
+def test_skills_install_copies_every_packaged_skill_for_every_tool(
+    runner: CliRunner, project: Path, target: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The install copies the packaged tree, so a newly added skill (here
-    `leading-in-grove`) reaches both tools at both scopes with no code change."""
+    `leading-in-grove`) reaches every tool at both scopes with no code change."""
     home = project.parent
-    (home / ".claude").mkdir()
-    (home / ".codex").mkdir()
-    base = home if target == "user" else project
+    opencode_home = home / "opencode-config"
+    for created in (home / ".claude", home / ".codex", opencode_home):
+        created.mkdir()
+    monkeypatch.setenv("OPENCODE_CONFIG_DIR", str(opencode_home))
+    dirs = (
+        (home / ".claude", home / ".codex", opencode_home)
+        if target == "user"
+        else (project / ".claude", project / ".codex", project / ".opencode")
+    )
 
     result = runner.invoke(app, ["skills", "install", "--target", target, "--agent", "all"])
 
     assert result.exit_code == 0, result.output
     assert "skipped" not in result.output
-    for tool in (".claude", ".codex"):
+    for base in dirs:
         for skill in ("using-grove", "leading-in-grove"):
-            assert (base / tool / "skills" / skill / "SKILL.md").exists(), (tool, skill)
+            assert (base / "skills" / skill / "SKILL.md").exists(), (base, skill)
 
 
 def test_skills_install_target_project_outside_repo_fails_cleanly(

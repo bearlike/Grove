@@ -9,12 +9,10 @@ import {
 } from "@/components/grove/workspace/user-message";
 
 describe("THREAD_WIDTH", () => {
-  it("lets a split column fill its pane — the pane IS the measure", () => {
-    // A reader who dragged the split handle has already chosen the measure;
-    // capping it again drew a 704px column between two 400px gutters on a
-    // 1531px pane, which is the "narrow centered third" this replaced.
-    expect(THREAD_WIDTH.split).toBe("100%");
-    expect(THREAD_WIDTH.split).not.toMatch(/rem/);
+  it("gives split and full one measure, so opening the work panel restyles nothing", () => {
+    // The value is an inherited custom property on the transcript root. A
+    // per-mode value restyled every transcript node on each panel toggle.
+    expect(THREAD_WIDTH.split).toBe(THREAD_WIDTH.full);
   });
 
   it("lets the lone transcript use the monitor, but still bounds it", () => {
@@ -22,7 +20,6 @@ describe("THREAD_WIDTH", () => {
     // the answer is not an unbounded measure, which is unreadable at 34 inches.
     expect(THREAD_WIDTH.full).toContain("100%");
     expect(THREAD_WIDTH.full).toMatch(/\d+rem/);
-    expect(THREAD_WIDTH.full).not.toBe(THREAD_WIDTH.split);
   });
 });
 
@@ -42,17 +39,24 @@ describe("THREAD_INSET", () => {
     }
   });
 
-  it("holds a filling split column to ONE small symmetric margin", () => {
-    // A column that fills has no gutters left over, so a container step would
-    // put 80px of padding either side of the text at ordinary split widths.
-    expect(THREAD_INSET.split).toBe("px-4");
+  it("gives BOTH modes the same gutter: about 15% of the pane each side", () => {
+    // The column is centred (`mx-auto`) and 70% wide, which IS 15% either side,
+    // and leaves the `full` cap bounding the text rather than the padding.
+    expect(THREAD_INSET.split).toBe(THREAD_INSET.full);
+    expect(THREAD_INSET.full).toContain("@2xl:w-[70%]");
+    expect(THREAD_INSET.full).not.toMatch(/px-\[\d+%\]/);
   });
 
-  it("widens monotonically, so a bigger pane never gets a smaller margin", () => {
-    const sizes = THREAD_INSET.full.split(" ").map((c) => Number(c.split("px-")[1]));
-    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
-    expect(sizes.length).toBeGreaterThan(1);
-    expect(sizes[0]).toBe(4);
+  it("keeps a flat 16px margin on a pane too narrow to give 30% away", () => {
+    expect(THREAD_INSET.full.split(" ")[0]).toBe("px-4");
+    expect(THREAD_INSET.full).toContain("@2xl:px-0");
+  });
+
+  it("puts the stream and the composer footer on that one column", async () => {
+    const { readFileSync } = await import("node:fs");
+    const thread = readFileSync("components/grove/workspace/thread.tsx", "utf8");
+    // Both column elements are centred, capped by the same variable and take `inset`.
+    expect(thread.match(/"mx-auto flex (?:min-h-0 )?w-full max-w-\(--thread-max-width\)[^"]*",\s*inset,/g)).toHaveLength(2);
   });
 });
 

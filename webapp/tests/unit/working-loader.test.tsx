@@ -59,7 +59,7 @@ describe("WorkingLoader", () => {
   it("is mounted only while the agent is working, carrying the native step", async () => {
     const transcript = await source(TRANSCRIPT);
 
-    expect(transcript).toMatch(/\{working && \(\s*<WorkingLoader operation=\{operation\}/);
+    expect(transcript).toMatch(/working \? \(\s*<WorkingLoader operation=\{operation\}/);
   });
 
   it("names a native step instead of the bare word, without a live region ticking", () => {
@@ -171,15 +171,14 @@ describe("WorkingLoader", () => {
     // effect at all, so an assertion here would pass against the broken code.
   });
 
-  it("reserves the rail header corner wide enough for the options button", async () => {
+  it("reserves the rail row's trailing column for the options button while it shows", async () => {
     const rail = await source("components/grove/fleet/fleet-tree.tsx");
 
-    // The button is 28px at `right-1.5` (6px) = the card's last 34px. The title
-    // line sits inside the link's `p-3`, which covers the first ~10px of that,
-    // so the line itself reserves `pr-9`; `sidebar-sessions.spec.ts` measures
-    // the clearance on the rendered row.
-    const header = rail.slice(rail.indexOf("<header"), rail.indexOf("</header>"));
-    expect(header).toMatch(/\bpr-9\b/);
+    // The trailing target is 28px at `right-0.5` (2px) = the row's last 30px;
+    // the link reserves `pr-10` (40px) so a long title never runs under it.
+    const link = rail.slice(rail.indexOf("<Link", rail.indexOf("function WorkspaceRow(")), rail.indexOf("</Link>", rail.indexOf("function WorkspaceRow(")));
+    expect(link).toMatch(/group-hover:pr-10\b/);
+    expect(rail).toContain('const TRAILING = "absolute inset-y-0 right-0.5 my-auto"');
   });
 
   it("drops the word in the rail but keeps the accessible name", () => {
@@ -196,11 +195,10 @@ describe("WorkingLoader", () => {
   it("marks a working row in the rail, and only a working one", async () => {
     const rail = await source("components/grove/fleet/fleet-tree.tsx");
 
-    // Inside the title band, gated on the row's own agent state. An absent
-    // claim takes no space — the rule the row already follows for its
-    // attention and phase marks.
-    expect(rail).toContain('agentState === "working" ? (');
-    expect(rail).toContain("<WorkingMark");
+    // The row's leading mark, gated on the row's own agent state: while it
+    // works the loader REPLACES the dot.
+    expect(rail).toContain('const working = agentState === "working";');
+    expect(rail).toMatch(/\{working \? \(\s*<WorkingMark \/>/);
   });
 });
 
@@ -210,7 +208,7 @@ describe("WorkingLoader live step", () => {
     // worker's publishing on. A terminal workspace has nothing to watch, and
     // the loader only mounts while the agent works.
     const transcript = await source(TRANSCRIPT);
-    expect(transcript).toMatch(/\{working && \(\s*<WorkingLoader[^>]*liveWorkspaceId=\{native \? workspaceId : null\}/);
+    expect(transcript).toMatch(/working \? \(\s*<WorkingLoader[^>]*liveWorkspaceId=\{native \? workspaceId : null\}/);
   });
 
   it("server-renders the plain word, never a step it has not received", () => {

@@ -81,9 +81,8 @@ describe("attachmentKind", () => {
     expect(attachmentKind("")).toBe("file");
   });
 
-  it("offers images and documents in the picker, and says so in one place", () => {
-    expect(ATTACHMENT_ACCEPT).toContain("image/*");
-    expect(ATTACHMENT_ACCEPT).toContain("text/*");
+  it("offers every file type in the picker, and says so in one place", () => {
+    expect(ATTACHMENT_ACCEPT).toBe("*");
   });
 });
 

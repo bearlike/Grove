@@ -146,7 +146,7 @@ export function PublicWorkspace(): React.ReactNode {
     // while a tool is running or a pane is actually scrollable, so an idle
     // workspace looked fine. `AppShell` has carried `relative` from the start;
     // this page rolled its own shell and dropped it. Measured 1118px -> 900px.
-    <div className="relative flex h-dvh w-full overflow-hidden bg-surface-sunken">
+    <div className="shell-canvas relative flex h-dvh w-full overflow-hidden">
       {/* Same measure as the app shell's rail, from the same export — see
           `rail-width.ts` for why it is not a literal here. This rail never
           collapses: there is no session to hold a preference for, and a
@@ -164,7 +164,7 @@ export function PublicWorkspace(): React.ReactNode {
           grove={grove}
         />
       </aside>
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base">
+      <PublicSurface>
         <PublicHeader title={title} sessionPinned={workspace.data.session_pinned} />
         {/* Paper needs its own chrome. On screen the rail carries the brand and
             the header carries the title, and print hides the rail entirely — so
@@ -203,13 +203,13 @@ export function PublicWorkspace(): React.ReactNode {
               </ResizablePanel>
               <ResizableHandle className="transition-colors after:w-3 hover:bg-ring focus-visible:bg-ring active:bg-ring" />
               <ResizablePanel defaultSize="45" minSize="25">
-                <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+                <div className="flex h-full min-h-0 min-w-0 flex-col">
                   <PrintSection>Workspace summary</PrintSection>
                   <WorkPanel
                     peek={peek}
                     activity={activity}
                     commits={commits}
-                    repoRoot={null}
+                    repo={null}
                     tab={workTab}
                     onTabChange={setWorkTab}
                   />
@@ -240,7 +240,7 @@ export function PublicWorkspace(): React.ReactNode {
                   peek={peek}
                   activity={activity}
                   commits={commits}
-                  repoRoot={null}
+                  repo={null}
                   tab={workTab}
                   onTabChange={setWorkTab}
                 />
@@ -249,7 +249,7 @@ export function PublicWorkspace(): React.ReactNode {
           )}
         </div>
         <PrintFooter grove={grove} />
-      </main>
+      </PublicSurface>
     </div>
   );
 }
@@ -267,7 +267,7 @@ function PublicHeader({
     // collapsible rail. A public rail is permanently visible on desktop and has
     // no mobile sheet, so that chrome is intentionally hidden rather than left
     // as a control that cannot affect this shell.
-    <div className="[&_header>button]:hidden" data-testid="public-shell-header">
+    <div className="[&_header>button]:hidden [&_[data-rail-toggle-slot]]:hidden" data-testid="public-shell-header">
       <ShellHeader
         title={title}
         actions={
@@ -354,7 +354,7 @@ function PublicUnlock({
   };
 
   return (
-    <div className="flex h-dvh w-full items-center justify-center bg-surface-sunken p-4">
+    <div className="shell-canvas flex h-dvh w-full items-center justify-center p-4">
       <SectionCard
         icon={<LockIcon />}
         title="This share is protected"
@@ -700,7 +700,7 @@ function PublicTranscript({
       <GroveDataParts />
       <ToolBodyProvider source={{ kind: "public", token }}>
         <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
           data-testid="public-transcript"
         >
           <Thread components={SUPPRESSED_WELCOME_COMPONENTS} />
@@ -714,7 +714,7 @@ function PublicTranscript({
 export function PublicWorkspaceSkeleton(): React.ReactNode {
   return (
     // Same shell as the real page, `relative` included — see the note above.
-    <div className="relative flex h-dvh w-full overflow-hidden bg-surface-sunken">
+    <div className="shell-canvas relative flex h-dvh w-full overflow-hidden">
       {/* Same measure as the app shell's rail, from the same export — see
           `rail-width.ts` for why it is not a literal here. This rail never
           collapses: there is no session to hold a preference for, and a
@@ -760,9 +760,10 @@ function PublicSurface({
 }: {
   children: React.ReactNode;
 }): React.ReactNode {
+  // The app shell's stage and page panel, from the same theme classes.
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base">
-      {children}
+    <main className="shell-stage flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="shell-panel flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </main>
   );
 }

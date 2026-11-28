@@ -8,10 +8,14 @@ import {
   useAuiState,
 } from "@assistant-ui/react";
 
+import { useState } from "react";
+import { usePathname } from "next/navigation";
+
 import { useAnnotationUi } from "@/components/grove/annotation";
 import { AttachmentFile } from "@/components/grove/attachment-file";
 import { ComposerAttachments } from "@/components/elements/composer";
 import { filePartSize } from "@/lib/grove/adapters";
+import { AttachmentViewer } from "./artifact-viewer";
 
 /**
  * The runtime's attachments — staged on the composer, or carried by a sent
@@ -68,13 +72,35 @@ function useAttachmentPartSize(): number | null {
   });
 }
 
+/** The upload id inside a sent attachment's path, `.grove/attachments/<id>/<name>`. */
+const ATTACHMENT_ID = /\.grove\/attachments\/([0-9a-f]+)\//;
+
 function MessageAttachmentRow() {
   const name = useAuiState((s) => s.attachment.name);
   const contentType = useAuiState((s) => s.attachment.contentType);
   const size = useAttachmentPartSize();
+  // The row's id is its path (see `messageAttachments`), and the page's own
+  // route names the workspace. A shared public page has neither an owner
+  // session nor a `/w/` route, so its cards stay plain.
+  const attachmentId = useAuiState((s) => ATTACHMENT_ID.exec(s.attachment.id)?.[1] ?? null);
+  const workspaceId = /^\/w\/([^/]+)/.exec(usePathname())?.[1] ?? null;
+  const [open, setOpen] = useState(false);
+  const viewable = attachmentId !== null && workspaceId !== null;
   return (
     <AttachmentPrimitive.Root>
-      <AttachmentFile name={name} contentType={contentType} size={size} />
+      <AttachmentFile
+        name={name}
+        contentType={contentType}
+        size={size}
+        onOpen={viewable ? () => setOpen(true) : undefined}
+      />
+      {viewable ? (
+        <AttachmentViewer
+          workspaceId={workspaceId}
+          attachment={open ? { id: attachmentId, name } : null}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
     </AttachmentPrimitive.Root>
   );
 }

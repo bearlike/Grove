@@ -528,3 +528,23 @@ def test_port_range_is_not_enforced_under_stdio() -> None:
     """stdio binds nothing, so the port field is inert — validating it there
     would reject a harmless leftover env var."""
     McpServerConfig.from_env({"GROVE_MCP_PORT": "0"}).validate()
+
+
+def test_the_feature_hint_is_lean_and_reaches_every_standing_context() -> None:
+    """Agents only offer what they were told exists, and this is spent per session."""
+    import json  # noqa: PLC0415
+    from importlib import resources  # noqa: PLC0415
+
+    from grove.core.instructions import FEATURE_HINT  # noqa: PLC0415
+    from grove.mcp.instructions import SERVER_INSTRUCTIONS  # noqa: PLC0415
+
+    assert len(FEATURE_HINT) <= 350
+    # Near the top: clients truncate long server instructions from the end.
+    assert SERVER_INSTRUCTIONS.index(FEATURE_HINT) < 1000
+    rules = json.loads(
+        resources.files("grove.core").joinpath("data", "triggers.json").read_text("utf-8")
+    )["rules"]
+    start = next(rule for rule in rules if rule["name"] == "start")
+    assert FEATURE_HINT in start["text"]
+    skill = resources.files("grove").joinpath("skills", "working-in-grove", "SKILL.md")
+    assert FEATURE_HINT in skill.read_text("utf-8")

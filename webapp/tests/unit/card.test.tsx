@@ -271,15 +271,16 @@ describe("every surface inherits the anatomy", () => {
     const html = renderToStaticMarkup(
       <ChangesTab peek={FIXTURE_PEEK} commits={[]} />,
     );
-    const headers = html.match(/data-slot="card-header"[^>]*/g) ?? [];
+    // The work panel is a stack of cards, each under one fold header, open here.
+    const sections = html.match(/<div data-slot="card"[^>]*panel-section[^>]*/g) ?? [];
 
-    expect(headers).toHaveLength(2);
-    for (const header of headers) expect(header).toContain("surface-header");
+    expect(sections).toHaveLength(2);
+    for (const section of sections) expect(section).toContain('data-open="true"');
     expect(html).toContain("Divergence");
     expect(html).toContain("Commits");
   });
 
-  it("Info gets the same header for every card", () => {
+  it("Info gets the same fold heading for every section, and folds the slow facts", () => {
     // Info's ticket card reaches for react-query's client; nothing here
     // fetches, the provider is only what lets the tab mount.
     const html = renderToStaticMarkup(
@@ -287,17 +288,17 @@ describe("every surface inherits the anatomy", () => {
         <InfoTab
           peek={FIXTURE_PEEK}
           activity={null}
-          repoRoot={FIXTURE_PEEK.state.repo_root}
+          repo={{ node: null, root: FIXTURE_PEEK.state.repo_root }}
           identity={FIXTURE_PEEK.state}
         />
       </QueryClientProvider>,
     );
-    const headers = html.match(/data-slot="card-header"[^>]*/g) ?? [];
-    const contents = html.match(/data-slot="card-content"[^>]*/g) ?? [];
+    const folds = [...html.matchAll(/aria-expanded="(true|false)"[^>]*>(.*?)<\/button>/g)];
+    const open = (title: string): boolean =>
+      folds.find(([, , body]) => body.includes(`>${title}<`))?.[1] === "true";
 
-    expect(headers.length).toBeGreaterThan(3);
-    expect(contents).toHaveLength(headers.length);
-    for (const header of headers) expect(header).toContain("surface-header");
-    for (const content of contents) expect(content).toContain("border-t");
+    expect((html.match(/data-testid="panel-section-toggle"/g) ?? []).length).toBeGreaterThan(3);
+    expect(open("Task")).toBe(true);
+    for (const title of ["Activity", "Tickets", "Timeline", "Identity"]) expect(open(title)).toBe(false);
   });
 });

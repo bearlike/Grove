@@ -198,16 +198,16 @@ export function PhaseMeter({
                     className={cn(
                       "max-w-full truncate text-[10px] leading-3 @min-[420px]/task:hidden",
                       tone,
-                      current && "font-bold",
+                      current && "font-medium",
                     )}
                   >
                     {PHASE_LABELS[name].short}
                   </span>
                   <span
                     className={cn(
-                      "hidden max-w-full truncate text-[12px] leading-4 @min-[420px]/task:block",
+                      "hidden max-w-full truncate text-xs @min-[420px]/task:block",
                       tone,
-                      current && "font-bold",
+                      current && "font-medium",
                     )}
                   >
                     {PHASE_LABELS[name].full}

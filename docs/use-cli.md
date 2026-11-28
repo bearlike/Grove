@@ -67,17 +67,29 @@ grove show a1b2 -l 5  # by id prefix, last 5 turns
 
 ### `grove edit`
 
-Changes a workspace title or description.
+Edits what Grove records about a workspace. Every edit is an option of this one command.
 
 ```bash
 grove edit [WORKSPACE] [--title TEXT] [--description TEXT]
+           [--worktree PATH] [--base REF] [--session ID]
 
 grove edit --title "quota gateway"    # from inside the worktree
 grove edit a1b2 -d "spike, do not merge"
 grove edit --description ""           # clear the description
+grove edit --worktree .               # my changes are in this worktree now
+grove edit --base origin/main         # compare the changes against main
+grove edit --worktree ""              # back to where the workspace was started
 ```
 
 A title is 1 to 120 characters, an empty description clears it, `--json` returns the record, and the TUI and web dashboard rename through [`grove edit`](#grove-edit) too.
+
+Three options correct what Grove recorded at create and cannot see change afterwards:
+
+- `--worktree` names the worktree the changes live in, for an agent that was started at the repo root and then moved its work into a worktree of its own. The changes tab, the branch and the commit list then read from there. It must be a worktree of the same repository. The workspace's own location, tmux session and phase file do not move.
+- `--base` sets the ref the changes are compared against, and re-anchors "since created" to the commit that ref points at now.
+- `--session` pins the agent session the workspace follows, as [`grove sessions remap`](#grove-sessions) does.
+
+Over MCP the same edits are the arguments of `grove_update_workspace`.
 
 ### `grove phase`
 
@@ -211,6 +223,7 @@ grove pause a1b2 --force        # drop worktree and session, keep the branch; --
 grove resume a1b2               # rebuild a paused workspace from its branch
 grove respawn a1b2              # recreate a vanished tmux session over the worktree
 grove fork a1b2                 # copy the conversation into a new workspace on its own worktree
+grove fork a1b2 --agent opencode   # the same copy, continued by another agent
 grove kill a1b2 --keep-branch -y   # remove the workspace; --delete-branch or --keep-branch override provenance, -y skips the prompt
 grove attach a1b2               # hand your terminal to the session
 grove shell a1b2                # an interactive shell inside the container
@@ -218,7 +231,9 @@ grove shell a1b2                # an interactive shell inside the container
 
 A native workspace attaches read only. Its pane is Grove's worker printing one protocol frame per line, so steer it with `grove message` or the dashboards.
 
-`grove fork` copies the conversation, not the files. The new workspace branches from the source's branch, so uncommitted changes stay behind, and the source keeps running. It works for Claude Code and Codex workspaces on the host. OpenCode is refused because its fork stays tied to the source directory. The web app offers the same action as **Fork conversation** in a workspace's options menu.
+`grove fork` copies the conversation, not the files. The new workspace branches from the source's branch, so uncommitted changes stay behind, and the source keeps running. It works for Claude Code, Codex and native OpenCode workspaces on the host. The web app offers the same action as **Fork conversation** in a workspace's options menu, where **Same agent** is this fork.
+
+`--agent` runs the copy on another agent. An agent of another kind takes the conversation only when its tool can start a session from a history it did not write, which today is OpenCode. See [Move a conversation into OpenCode](agents-opencode.md#move-a-conversation-into-opencode). The web app lists those agents in the same **Fork conversation** menu, under **Another agent**.
 
 ### `grove control`
 
@@ -374,7 +389,7 @@ grove config show | jq '.worktree.root_template'   # the resolved cascade for th
 grove config add-project /path/to/other-project    # register a repo for host wide views
 grove config init --with-onboarding                # write .grove/config.json, install skills, register MCP
 grove config schema --stdout                       # the JSON Schema, to disk without the flag
-grove skills install -t user --agent claude        # Grove skills for claude | codex | all
+grove skills install -t user --agent claude        # Grove skills for claude | codex | opencode | all
 grove mcp install --target project --agent claude  # this install as an MCP server
 grove init devcontainer --force                    # a default .devcontainer/devcontainer.json
 grove doctor --json                                # container requirements, as a table without the flag
@@ -384,9 +399,33 @@ grove debug                                        # every resolved path and whe
 
 `grove init devcontainer` and `grove doctor` serve [Container Workspaces](features-containers.md).
 
+### `grove setup`
+
+Takes a fresh install to a running Grove: the agent CLIs you have, background services, skills and your shell. It asks up to four questions, and each one is also a flag with a `GROVE_SETUP_*` environment twin. See [Setup](use-setup.md).
+
+```bash
+grove setup                              # the wizard
+grove setup --yes                        # every default, never prompts
+grove setup --agents claude,codex        # or all, or none
+grove setup --services lan               # local (default), lan or off
+grove setup --no-skills --no-shell       # skip the agents' skills, PATH and completion
+```
+
+Without a terminal it never prompts, so the same command runs unattended. It only adds agents to your roster and never removes one you declared.
+
+### `grove service`
+
+Runs the daemon and the dashboard under launchd on macOS or systemd on Linux, starting at every login.
+
+```bash
+grove service install          # start both now, loopback only
+grove service install --lan    # the dashboard reachable from your network
+grove service uninstall        # stop both and remove them
+```
+
 ### `grove daemon serve`
 
-Runs the daemon behind the [web dashboard](use-webapp.md). See the [systemd user service](use-webapp.md#always-on-with-systemd).
+Runs the daemon behind the [web dashboard](use-webapp.md). See the [user service](use-webapp.md#always-on-as-a-service).
 
 ```bash
 grove daemon serve              # 127.0.0.1:7421

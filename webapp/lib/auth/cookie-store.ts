@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 const COOKIE_ID_BYTES = 32;
 const FILE_VERSION = 1;
-export const COOKIE_NAME = "grove_session";
+export { sessionCookieName } from "./cookie-name";
 
 export interface CookieEntry {
   cookieId: string;

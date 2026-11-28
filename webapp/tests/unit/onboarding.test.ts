@@ -3,8 +3,10 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { buildSteps, DEMO_PROMPTS, DIAGRAM_TAB_SELECTOR, ISSUE_OPS_PROMPT } from "@/components/grove/onboarding/steps";
-import { DEMO_TURNS } from "@/components/grove/onboarding/demo-workspace";
+import { DEMO_PROMPTS, ISSUE_OPS_PROMPT, ONBOARDING_STEPS } from "@/components/grove/onboarding/steps";
+import { DEMO_STATE, DEMO_TURNS, demoBoardSnapshot } from "@/components/grove/onboarding/demo-workspace";
+import { columnOf } from "@/components/grove/fleet/kanban";
+import { fleetRows } from "@/components/grove/fleet/filter";
 import { code } from "./_source";
 
 /**
@@ -22,7 +24,7 @@ function walk(dir: string): string[] {
   });
 }
 
-const SOURCE = [...walk("components/grove"), ...walk("components/elements")]
+const SOURCE = [...walk("components/grove"), ...walk("components/elements"), ...walk("components/assistant-ui"), ...walk("components/ui")]
   .map((path) => readFileSync(path, "utf8"))
   .join("\n");
 
@@ -51,10 +53,9 @@ function keysOf(selector: string): string[] {
   ];
 }
 
-const WITHOUT_DIAGRAM = buildSteps({ workspaceId: "w", hasDiagram: false });
-const WITH_DIAGRAM = buildSteps({ workspaceId: "w", hasDiagram: true });
-const EMPTY_FLEET = buildSteps({ workspaceId: null, hasDiagram: false });
-const ALL = [...WITHOUT_DIAGRAM, ...WITH_DIAGRAM];
+const ALL = ONBOARDING_STEPS;
+/** Every selector a stop names: its anchor, what it highlights, what it opens. */
+const selectorsOf = (step: (typeof ALL)[number]): string[] => [step.selector, ...(step.highlight ?? []), ...(step.open ? [step.open] : [])];
 
 describe("onboarding steps", () => {
   it("examined the tree", () => {
@@ -62,7 +63,7 @@ describe("onboarding steps", () => {
     expect(WORK_PANEL_SOURCE).toContain("work-panel-tab-${value}");
   });
 
-  it.each(ALL.map((step) => [step.selector, step.title] as const))(
+  it.each(ALL.flatMap((step) => selectorsOf(step).map((selector) => [selector, step.title] as const)))(
     "%s anchors a real element (%s)",
     (selector) => {
       const keys = keysOf(selector);
@@ -75,7 +76,7 @@ describe("onboarding steps", () => {
 
   it("the tour walks the demo workspace, never a real one", () => {
     const tour = readFileSync("components/grove/onboarding/onboarding-tour.tsx", "utf8");
-    expect(tour).toContain("workspaceId: DEMO_WORKSPACE_ID, hasDiagram: true");
+    expect(tour).toContain("`/w/${DEMO_WORKSPACE_ID}`");
     expect(tour).not.toContain("sortedFleetRows");
   });
 
@@ -95,16 +96,40 @@ describe("onboarding steps", () => {
     expect(ISSUE_OPS_PROMPT).toContain("Grove diagram tools");
   });
 
-  it("is eighteen steps with a workspace, and the diagram step is one of them either way", () => {
-    expect(WITHOUT_DIAGRAM).toHaveLength(18);
-    expect(WITH_DIAGRAM).toHaveLength(18);
-    expect(WITH_DIAGRAM.some((step) => step.selector === DIAGRAM_TAB_SELECTOR)).toBe(true);
-    expect(WITHOUT_DIAGRAM.some((step) => step.demand?.kind === "workspace-prompt")).toBe(true);
+  it("is thirteen stops, and changes page once per subject", () => {
+    expect(ALL).toHaveLength(13);
+    // Landing, then the workspace, then the rail and the board: no route is
+    // returned to once left, so the reader never switches context twice.
+    const routes = ALL.map((step) => step.route).filter((route, index, all) => route !== all[index - 1]);
+    expect(routes).toEqual(["landing", "workspace", "any", "fleet"]);
   });
 
-  it("drops the workspace walk, not the closing step, when the fleet is empty", () => {
-    expect(EMPTY_FLEET.every((step) => step.route !== "workspace")).toBe(true);
-    expect(EMPTY_FLEET.at(-1)?.route).toBe("any");
+  it("highlights the thing a stop talks about, never the tab that leads to it", () => {
+    for (const step of ALL) expect(selectorsOf(step).join(" "), step.title).not.toContain("work-panel-tab-");
+    // A stop about a menu opens that menu and cuts the hole around both.
+    for (const step of ALL.filter((candidate) => candidate.open)) {
+      expect(step.highlight, step.title).toContain(step.open);
+      expect(step.highlight!.join(" "), step.title).toContain("popover-content");
+    }
+  });
+
+  it("the sample workspace has artifacts to show, so its section opens", () => {
+    expect(DEMO_STATE.artifact_refs!.length).toBeGreaterThan(2);
+    expect(new Set(DEMO_STATE.artifact_refs!.map((ref) => ref.kind))).toEqual(new Set(["file", "link"]));
+  });
+
+  it("the board stop shows samples only and moves exactly one card a beat", () => {
+    const real = { projects: [{ repo_root: "/real", repo_name: "real", cwd: "/real", workspaces: [] }] } as never;
+    const columns = (beat: number): string[] => fleetRows(demoBoardSnapshot(real, beat)).map((row) => `${row.workspace.state.id}:${columnOf(row)}`);
+    expect(demoBoardSnapshot(real, 0).projects.map((project) => project.repo_name)).toEqual(["sample-healthd"]);
+    for (let beat = 0; beat < 20; beat += 1) {
+      const before = columns(beat);
+      const after = columns(beat + 1);
+      expect(after.filter((cell, index) => cell !== before[index])).toHaveLength(1);
+    }
+    const tour = readFileSync("components/grove/fleet/fleet-board.tsx", "utf8");
+    expect(tour).toContain("startViewTransition");
+    expect(tour).toContain("prefers-reduced-motion");
   });
 
   it("reads standing up: one-line titles, bodies under 300 characters", () => {
@@ -120,9 +145,10 @@ describe("onboarding steps", () => {
     for (const text of written) expect(DEMO_PROMPTS).toContain(text);
   });
 
-  it("the account menu and the landing page both offer the tour", () => {
-    expect(readFileSync("components/grove/account/index.tsx", "utf8")).toContain("account-take-tour");
-    expect(readFileSync("components/grove/launch/launch-surface.tsx", "utf8")).toContain("launch-take-tour");
+  it("runs the tour only on first visit, with no manual triggers in the launch page or account menu", () => {
+    expect(readFileSync("components/grove/onboarding/onboarding-tour.tsx", "utf8")).toContain("hasSeen()");
+    expect(readFileSync("components/grove/account/index.tsx", "utf8")).not.toContain("account-take-tour");
+    expect(readFileSync("components/grove/launch/launch-surface.tsx", "utf8")).not.toContain("launch-take-tour");
   });
 });
 

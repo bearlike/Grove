@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -42,6 +42,10 @@ class PlacementRefused(GroveError):
 
 class OwnerUnreachable(GroveError):
     """The workspace belongs to a node the hub cannot currently reach."""
+
+
+class UnknownNode(GroveError):
+    """A request names a node this hub has never admitted."""
 
 
 class Hub:
@@ -134,9 +138,73 @@ class Hub:
             raise OwnerUnreachable(f"workspace {workspace_id} is on node {name}, last seen {seen}")
         return None
 
+    def named(self, name: str) -> NodeRecord:
+        """The reachable node listed under ``name``, for a request addressed to it.
+
+        Args:
+            name: The node's listed name, as a client read it off the fleet.
+
+        Returns:
+            The node's record.
+
+        Raises:
+            UnknownNode: No admitted node carries the name.
+            OwnerUnreachable: The node exists and is out of sight.
+        """
+        records = [record for record in self.catalog.nodes() if record.name == name]
+        if not records:
+            raise UnknownNode(f"no node is named {name}")
+        with self._lock:
+            reachable = [
+                record
+                for record in records
+                if (live := self._live.get(record.node_id)) and self._reachable(live)
+            ]
+        if not reachable:
+            raise OwnerUnreachable(f"node {name} is out of sight")
+        return reachable[0]
+
+    def claim(self, node_id: str, workspace_ids: Iterable[str]) -> None:
+        """Record workspaces a node was just seen to own, ahead of its next beat.
+
+        The fleet relay reads a node's rows the moment they change, while the
+        owner index otherwise waits for a heartbeat. Without this a workspace
+        created on the node is listed on the hub and answers 404 when opened.
+
+        Args:
+            node_id: The owning node.
+            workspace_ids: Every workspace the node just reported.
+        """
+        with self._lock:
+            live = self._live.get(node_id)
+            if live is not None:
+                live.workspaces = live.workspaces | frozenset(workspace_ids)
+
+    def owned(self) -> frozenset[str]:
+        """Every workspace a reachable node owns; empty when none does."""
+        with self._lock:
+            return frozenset(
+                workspace
+                for live in self._live.values()
+                if self._reachable(live)
+                for workspace in live.workspaces
+            )
+
+    def reachable(self, node_id: str) -> NodeRecord | None:
+        """``node_id``'s current record while it is in sight, else ``None``.
+
+        Read afresh on every reconnect of a long-lived link to the node, since
+        a registration may have moved its address.
+        """
+        with self._lock:
+            live = self._live.get(node_id)
+            if live is None or not self._reachable(live):
+                return None
+        return self.catalog.node(node_id)
+
     def place(
         self,
-        project: str,
+        project: str | None,
         selector: Mapping[str, str],
         *,
         node: str | None = None,
@@ -152,7 +220,8 @@ class Hub:
         evenly; an undeclared capacity counts as unbounded.
 
         Args:
-            project: The project's cross-node name.
+            project: The project's cross-node name, or ``None`` for a create
+                addressed to a named node, which answers for its own checkout.
             selector: Labels the node must carry.
             node: The one node name the create may land on, or any.
             runtime: The resident ``runtimes.<name>`` the node must configure,
@@ -166,7 +235,10 @@ class Hub:
             ),
             ("no reachable node", lambda _, live: self._reachable(live)),
             ("every reachable node is draining", lambda _, live: not live.draining),
-            (f"no node holds project {project}", lambda _, live: project in live.projects),
+            (
+                f"no node holds project {project}",
+                lambda _, live: project is None or project in live.projects,
+            ),
             (
                 f"no node configures runtime {runtime}",
                 lambda _, live: runtime is None or runtime in live.runtimes,

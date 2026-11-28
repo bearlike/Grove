@@ -44,6 +44,7 @@ def test_agents_omits_command_and_env(daemon: TestClient, tmp_repo: Path) -> Non
     # command / env can carry host-private paths + secrets — they must not cross
     # the wire. Exhaustive on purpose, so a new summary field needs a decision:
     # launch_modes / runtimes are closed enums derived from the kind, never config.
+    # seedable is a bool read off the kind's adapter, never config either.
     resp = daemon.get(f"/agents?repo={tmp_repo}")
     assert resp.status_code == 200, resp.text
     for item in resp.json():
@@ -56,7 +57,10 @@ def test_agents_omits_command_and_env(daemon: TestClient, tmp_repo: Path) -> Non
             "efforts",
             "launch_modes",
             "runtimes",
+            "seedable",
         }
+        # Only OpenCode has a supported way to start from another agent's history.
+        assert item["seedable"] is (item["kind"] == "opencode")
 
 
 @pytest.mark.usefixtures("native_roster")

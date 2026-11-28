@@ -9,14 +9,17 @@ from grove.core.federation.keys import (
     NodeRecord,
 )
 from grove.core.federation.link import HubClient, LinkStatus, PeerLink
+from grove.core.federation.node_client import FORWARD_PREFIX, NodeClient
 
 __all__ = [
+    "FORWARD_PREFIX",
     "Hub",
     "HubClient",
     "LinkStatus",
     "NodeAuthRefused",
     "NodeBearer",
     "NodeCatalogFile",
+    "NodeClient",
     "NodeKey",
     "NodeRecord",
     "PeerLink",

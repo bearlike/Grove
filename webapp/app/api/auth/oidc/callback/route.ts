@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE_NAME, isSecureRequest, sharedCookieStore } from "@/lib/auth/cookie-store";
+import { sessionCookieName, isSecureRequest, sharedCookieStore } from "@/lib/auth/cookie-store";
 import { OIDC_COOKIE, OidcClient, callbackUrl, oidcConfig, publicOrigin, type PendingLogin } from "@/lib/auth/oidc";
 
 const daemonUrl = process.env.GROVE_DAEMON_URL ?? "http://127.0.0.1:7421";
@@ -61,7 +61,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   });
   const response = finish(request, pending.next);
   response.cookies.set({
-    name: COOKIE_NAME,
+    name: sessionCookieName(request.headers),
     value: cookieId,
     httpOnly: true,
     sameSite: "lax",

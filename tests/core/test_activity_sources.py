@@ -63,10 +63,26 @@ class _Source:
         self.callback = callback
         self.kwargs = kwargs
         self.closed = False
+        self.stopped = False
+        self.started = False
         self.created.append(self)
 
+    @property
+    def arming(self) -> tuple[object, ...]:
+        # Linux shape by default: every root is armed, so any root change re-arms.
+        # `covering` is the macOS shape, where the armed paths outlive root changes.
+        recursive = self.kwargs.get("recursive", False)
+        if self.covering:
+            return (self.callback, recursive)
+        return (self.callback, recursive, frozenset(self.roots))
+
+    covering: ClassVar[bool] = False
+
+    def retarget(self, other: _Source) -> None:
+        self.roots = other.roots
+
     async def start(self) -> None:
-        return None
+        self.started = True
 
     async def wait_ready(self, timeout: float = 2.0) -> None:
         del timeout
@@ -119,6 +135,7 @@ def _state(tmp_path: Path, **changes: object) -> WorkspaceState:
 @pytest.fixture(autouse=True)
 def _reset_sources() -> None:
     _Source.created.clear()
+    _Source.covering = False
 
 
 @pytest.mark.asyncio
@@ -390,6 +407,80 @@ async def test_worktree_watches_tracked_parents_nonrecursively(
         source for source in _Source.created if nested.parent.resolve() in source.roots
     )
     assert worktree_source.kwargs["recursive"] is False
+    assert runtime.invalidations == [
+        WorkspaceInvalidated(
+            state.repo_root, state.id, reason="filesystem", domains=RefreshDomain.WORKTREE
+        )
+    ]
+
+    await sources.close()
+
+
+@pytest.mark.asyncio
+async def test_a_new_directory_keeps_every_armed_watcher_and_only_widens_what_is_admitted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """ARMING IS THE EXPENSIVE STEP, SO A CHANGE THAT MOVES NO ARMED PATH MUST NOT REPEAT IT.
+
+    Measured 2026-11-20: re-arming the whole group froze the daemon for 54 s
+    each time an agent created one directory.
+    """
+    _Source.covering = True
+    state = _state(tmp_path)
+    tracked = ["src/app.py"]
+    (Path(state.worktree_path) / "src").mkdir()
+    store = _Store(tmp_path / "state.json", [state])
+    runtime = _Runtime()
+    monkeypatch.setattr("grove.core.activity_sources.FileEventSource", _Source)
+    monkeypatch.setattr("grove.core.activity_sources.GitRepo.list_files", lambda *_: tuple(tracked))
+    sources = ActivitySources(runtime, store)  # type: ignore[arg-type]
+    await sources.start()
+    running = list(sources._sources)
+    reconciles = runtime.recoveries
+
+    added = Path(state.worktree_path) / "docs"
+    added.mkdir()
+    tracked.append("docs/readme.md")
+    sources._worktree_events(FileEventBatch((FileEvent(FileEventKind.ADDED, added.resolve()),)))
+    await _wait_for(lambda: runtime.recoveries > reconciles)
+
+    assert sources._sources == running
+    assert not any(source.closed for source in running)
+    rebuilt = [source for source in _Source.created if source not in running]
+    assert rebuilt and not any(source.started for source in rebuilt)
+    assert any(added.resolve() in source.roots for source in running)
+
+    await sources.close()
+
+
+@pytest.mark.asyncio
+async def test_a_batch_that_arrives_mid_rebuild_is_routed_through_the_finished_tables(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _Source.covering = True
+    state = _state(tmp_path)
+    tracked: list[str] = []
+    store = _Store(tmp_path / "state.json", [state])
+    runtime = _Runtime()
+    monkeypatch.setattr("grove.core.activity_sources.FileEventSource", _Source)
+    monkeypatch.setattr("grove.core.activity_sources.GitRepo.list_files", lambda *_: tuple(tracked))
+    sources = ActivitySources(runtime, store)  # type: ignore[arg-type]
+    await sources.start()
+
+    added = Path(state.worktree_path) / "docs"
+    added.mkdir()
+    tracked.append("docs/readme.md")
+    late = FileEventBatch((FileEvent(FileEventKind.ADDED, (added / "readme.md").resolve()),))
+    build = sources._build_sources
+
+    def build_with_an_event_in_flight(states: tuple[WorkspaceState, ...]) -> list[Any]:
+        # Only the FINISHED table knows `docs/`, so this is routable solely on replay.
+        sources._worktree_events(late)
+        return build(states)
+
+    monkeypatch.setattr(sources, "_build_sources", build_with_an_event_in_flight)
+    await sources._restart_sources([state])
+
     assert runtime.invalidations == [
         WorkspaceInvalidated(
             state.repo_root, state.id, reason="filesystem", domains=RefreshDomain.WORKTREE

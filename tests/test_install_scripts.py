@@ -52,10 +52,16 @@ def test_install_sh_is_valid_bash() -> None:
     subprocess.run(["bash", "-n", str(_REPO_ROOT / "tools" / "install.sh")], check=True, timeout=10)
 
 
-def test_install_sh_defaults_to_git_source() -> None:
-    assert "git+https://github.com/${REPO}@${REF}" in _INSTALL_SH
+def test_install_sh_installs_the_grove_factory_distribution() -> None:
+    """Measured 2026-12-01: the default spec was ``grove[daemon] @ git+...``, and
+    uv refuses it, "Package metadata name `grove-factory` does not match given
+    name `grove`". Every spec the script can build must name the distribution.
+    """
+    assert 'SOURCE="grove-factory"' in _INSTALL_SH
+    assert 'SOURCE="grove-factory @ git+https://github.com/${REPO}@${REF}"' in _INSTALL_SH
     # A bare-name default would resolve from PyPI to the unrelated package.
     assert 'SOURCE="grove"' not in _INSTALL_SH
+    assert '"grove[' not in _INSTALL_SH
     assert "--stable" not in _INSTALL_SH
 
 
@@ -64,15 +70,33 @@ def test_install_sh_verification_is_not_masked() -> None:
     assert "grove version" in _INSTALL_SH
 
 
+def test_both_installers_end_on_grove_setup() -> None:
+    # The shell script prints the full path: a fresh install is not on every PATH.
+    assert 'echo "next:  $(command -v grove) setup' in _INSTALL_SH
+    assert 'Write-Host "next:  grove setup' in _INSTALL_PS1
+
+
 def test_reinstall_fails_when_the_restarted_daemon_never_becomes_healthy() -> None:
     assert 'wait_for_http "$daemon/healthz" 180 200' in _REINSTALL_SH
     assert 'die "daemon /healthz did not answer 200 within 180s' in _REINSTALL_SH
     assert 'warn "daemon /healthz answered' not in _REINSTALL_SH
 
 
-def test_install_ps1_defaults_to_git_source() -> None:
-    assert "git+https://github.com/$Repo@$Ref" in _INSTALL_PS1
+def test_reinstall_restarts_launchd_agents_and_never_ends_green_on_a_skipped_restart() -> None:
+    """Measured 2026-12-01 on macOS: the script knew only systemd, swapped the
+    dashboard bundle under two live launchd agents, restarted neither, and
+    printed a green "done" over a dashboard serving a deleted directory.
+    """
+    assert 'launchctl kickstart -k "$LAUNCHD_DOMAIN/$1"' in _REINSTALL_SH
+    assert 'UNRESTARTED="$UNRESTARTED $2"' in _REINSTALL_SH
+    assert _REINSTALL_SH.index('if [ -n "$UNRESTARTED" ]') < _REINSTALL_SH.index("✓ done")
+
+
+def test_install_ps1_installs_the_grove_factory_distribution() -> None:
+    assert "$Source = 'grove-factory'" in _INSTALL_PS1
+    assert '"grove-factory @ git+https://github.com/$Repo@$Ref"' in _INSTALL_PS1
     assert "$Source = 'grove'" not in _INSTALL_PS1
+    assert '"grove[' not in _INSTALL_PS1
     assert "'canary'" not in _INSTALL_PS1
 
 

@@ -35,6 +35,7 @@ vi.mock("@/components/assistant-ui/model-selector", () => {
         variant: _v,
         size: _s,
         align: _a,
+        side: _si,
         searchable: _se,
         ...props
       } = rest as Record<string, unknown>;
@@ -66,25 +67,32 @@ vi.mock("@/components/assistant-ui/model-selector", () => {
 
 describe("ComposerEffort", () => {
   it("offers exactly the levels the session reports, each with its own mark", () => {
-    const html = renderToStaticMarkup(<ComposerEffort workspaceId="ws-1" />);
+    const html = renderToStaticMarkup(<ComposerEffort workspaceId="ws-1" requested={null} onRequested={() => {}} />);
     expect(html).toContain('data-testid="composer-effort-trigger"');
     for (const label of ["Low", "Medium", "High", "Extra high", "Max"]) {
       expect(html).toContain(`<span>${label}</span>`);
     }
-    // Five rows plus the trigger's own resting mark (the control's brain).
-    expect(html.match(/data-testid="effort-mark"/g)?.length).toBe(6);
+    // Five rows; the row's trigger wears a mark only for a requested level.
+    expect(html.match(/data-testid="effort-mark"/g)?.length).toBe(5);
     expect(html.match(/data-level="(low|medium|high|xhigh|max)"/g)).toHaveLength(5);
   });
 
   it("claims no active level before one is requested", () => {
-    const html = renderToStaticMarkup(<ComposerEffort workspaceId="ws-1" />);
+    const html = renderToStaticMarkup(<ComposerEffort workspaceId="ws-1" requested={null} onRequested={() => {}} />);
     expect(html).toContain("The agent has not been asked to change it");
     expect(html).toContain(">Effort<");
   });
 
+  it("names the requested level on its row, with that level's mark", () => {
+    const html = renderToStaticMarkup(<ComposerEffort workspaceId="ws-1" requested="high" onRequested={() => {}} />);
+    const trigger = html.slice(html.indexOf('data-testid="composer-effort-trigger"'), html.indexOf('data-slot="content"'));
+    expect(trigger).toContain(">High<");
+    expect(trigger).toContain('data-level="high"');
+  });
+
   it("renders nothing when the session lists no levels", () => {
     controls.data = { efforts: [] };
-    expect(renderToStaticMarkup(<ComposerEffort workspaceId="ws-1" />)).toBe("");
+    expect(renderToStaticMarkup(<ComposerEffort workspaceId="ws-1" requested={null} onRequested={() => {}} />)).toBe("");
     controls.data = { efforts: ["low", "medium", "high", "xhigh", "max"] };
   });
 });
@@ -100,13 +108,13 @@ describe("EffortMark", () => {
 });
 
 describe("where the control is mounted", () => {
-  it("is composed into the workspace composer's action group, next to the model", () => {
-    const source = readFileSync("components/grove/workspace/composer.tsx", "utf8");
-    expect(source.length).toBeGreaterThan(500);
-    const model = source.indexOf("<ComposerModel ");
-    const effort = source.indexOf("<ComposerEffort ");
-    expect(model).toBeGreaterThan(-1);
-    expect(effort).toBeGreaterThan(model);
+  it("is a row of the model control's menu, not a second control in the composer", () => {
+    const composer = readFileSync("components/grove/workspace/composer.tsx", "utf8");
+    expect(composer).toContain("<ComposerModel ");
+    expect(composer).not.toContain("<ComposerEffort");
+    const model = readFileSync("components/grove/workspace/composer-model.tsx", "utf8");
+    expect(model.indexOf("<ComposerEffort")).toBeGreaterThan(model.indexOf("<ModelMenuCurrent"));
+    expect(model.indexOf("<ComposerEffort")).toBeLessThan(model.indexOf('data-testid="composer-more-models"'));
   });
 
   it("claims nothing about the effect: the toast says delivered and carries no description", () => {

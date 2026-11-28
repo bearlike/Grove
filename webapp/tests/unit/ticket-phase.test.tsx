@@ -57,7 +57,7 @@ function card({
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <TicketRefsCard repoRoot={REPO} refs={refs} phase={phase} />
+        <TicketRefsCard repo={{ node: null, root: REPO }} refs={refs} phase={phase} />
       </TooltipProvider>
     </QueryClientProvider>,
   );

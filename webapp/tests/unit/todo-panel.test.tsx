@@ -24,11 +24,11 @@ const TODO: TodoListView = {
 };
 
 describe("TodoPanel", () => {
-  it("renders collapsed with the label, a decorative glyph and the progress count", () => {
+  it("folds to a bubble with the label, a decorative glyph and the progress count", () => {
     const html = render(TODO);
 
-    expect(html).toContain('data-testid="todo-card"');
-    expect(html).toContain('data-collapsed="true"');
+    expect(html).toContain('data-testid="todo-pill"');
+    expect(html).not.toContain('data-testid="todo-card"');
     expect(html).toContain("Plan");
     expect(html).toContain("1/3");
     // The glyph carries no name of its own — the "Plan" label already says
@@ -38,7 +38,7 @@ describe("TodoPanel", () => {
   });
 
   it("draws its trigger as a header — tint plus a rule at the boundary", () => {
-    const html = render(TODO);
+    const html = renderToStaticMarkup(<TodoPanel todo={TODO} open onOpenChange={() => {}} />);
     const trigger = html.match(/<button[^>]*data-slot="collapsible-trigger"[^>]*>/)?.[0];
 
     expect(trigger).toBeTruthy();

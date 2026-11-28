@@ -33,11 +33,10 @@ describe("the footer spans the whole app, beneath the rail and the page", () => 
     expect(shell).not.toMatch(/relative flex h-dvh w-full flex-col/);
   });
 
-  it("renders the band outside the page panel, so no page can scroll it away", () => {
-    const panelAt = shell.indexOf("shell-panel");
-    const footerAt = shell.indexOf("<StatusFooter");
-    expect(panelAt).toBeGreaterThan(-1);
-    expect(footerAt).toBeGreaterThan(panelAt);
+  it("replaces the constant bottom band with attention-only badges on the rail nav", () => {
+    expect(shell).not.toContain("<StatusFooter");
+    expect(shell).toContain("fleetAttention={footer.attention}");
+    expect(shell).toContain("usageAttention={footer.usageAttention}");
   });
 });
 

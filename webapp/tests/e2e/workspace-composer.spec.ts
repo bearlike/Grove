@@ -53,6 +53,8 @@ test("composer reports the model, delivers catalog choices, and does not claim a
   // The reported model is the trigger's accessible description (and its tooltip).
   await expect(trigger).toHaveAttribute("aria-description", `Reported current model: ${reported}`);
   await trigger.click();
+  await expect(page.getByTestId("model-menu-current")).toBeVisible();
+  await page.getByTestId("composer-more-models").click();
   await expect(page.getByRole("dialog", { name: "Choose model" }).getByRole("combobox")).toBeVisible();
   await page.getByTestId("composer-model-item").click();
   expect(requests).toEqual([{ model: "catalog-model" }]);
@@ -66,6 +68,42 @@ test("composer reports the model, delivers catalog choices, and does not claim a
   await trigger.click();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("composer-model-menu")).not.toBeVisible();
+});
+
+test("effort is a row of the model menu: choosing a level delivers it, closes the menu and shows on the row", async ({ page }) => {
+  await page.route("**/api/grove/workspaces/*/controls", (route) =>
+    route.fulfill({
+      json: {
+        current_model: "vendor-model-fast",
+        models: ["vendor-model-fast", "vendor-model-deep"],
+        efforts: ["low", "medium", "high"],
+        commands: [],
+        skills: [],
+        mcp_servers: [],
+        permission_mode: "default",
+      },
+    }),
+  );
+  const requests: unknown[] = [];
+  await page.route("**/api/grove/workspaces/*/controls/effort", async (route) => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ status: 204 });
+  });
+  await openSharpSurface(page, "info", 540, "light");
+  await expect(page.getByTestId("composer-effort-trigger")).toHaveCount(0);
+  const trigger = page.getByTestId("composer-model-trigger");
+  await trigger.click();
+  const row = page.getByTestId("composer-effort-trigger");
+  await expect(row).toContainText("Default");
+  // The model's own mark stays on the current row.
+  await expect(page.getByTestId("model-menu-current").getByTestId("model-mark")).toBeVisible();
+  await row.click();
+  await page.getByTestId("composer-effort-item").filter({ hasText: "High" }).click();
+  expect(requests).toHaveLength(1);
+  await expect(page.getByTestId("composer-model-menu")).not.toBeVisible();
+  await trigger.click();
+  await expect(page.getByTestId("composer-effort-trigger")).toContainText("High");
+  await page.screenshot({ path: "test-results/model-effort-menu.png" });
 });
 
 test("composer marks only an exact reported catalog model as selected", async ({ page }) => {
@@ -88,6 +126,7 @@ test("composer marks only an exact reported catalog model as selected", async ({
   // The visible label folds the shared namespace away; the id is in the description.
   await expect(trigger).toHaveAttribute("aria-description", `Reported current model: ${currentModel}`);
   await trigger.click();
+  await page.getByTestId("composer-more-models").click();
 
   const selected = page.getByTestId("composer-model-item").filter({ hasText: "fast" });
   await expect(selected).toHaveAttribute("aria-selected", "true");
@@ -130,6 +169,7 @@ test("one model request raises exactly one toast, at the app's own text size", a
 
   await openSharpSurface(page, "info", 540, "dark");
   await page.getByTestId("composer-model-trigger").click();
+  await page.getByTestId("composer-more-models").click();
   await page.getByTestId("composer-model-item").filter({ hasText: "deep" }).click();
   await expect.poll(() => requests).toBe(1);
 

@@ -6,7 +6,7 @@ template: app.html
 # they warm the cache for the docs pages instead of competing with this one.
 defer_vendor_scripts: true
 extra_css:
-  - stylesheets/grove-landing.css?v=25
+  - stylesheets/grove-landing.css?v=26
 ---
 
 <div class="grove-landing" data-grove-landing>
@@ -35,8 +35,8 @@ extra_css:
         <li><a href="https://linear.app" title="Linear" style="--support-surface: #3d48bb"><span class="grove-landing__support-window"><img src="logos/support/linear.png" alt="Linear" width="44" height="44" loading="lazy"></span></a></li>
         <li><a href="https://github.com" title="GitHub" style="--support-surface: #0f1218"><span class="grove-landing__support-window"><img src="logos/support/github.png" alt="GitHub" width="44" height="44" loading="lazy"></span></a></li>
         <li><a href="https://about.gitea.com/" title="Gitea" style="--support-surface: #609926"><span class="grove-landing__support-window"><img src="logos/support/gitea.png" alt="Gitea" width="44" height="44" loading="lazy"></span></a></li>
-        <li><a href="https://slack.com" title="Slack" style="--support-surface: #f7f4f8"><span class="grove-landing__support-window"><img src="logos/support/slack.png" alt="Slack" width="44" height="44" loading="lazy"></span></a></li>
-        <li><a href="https://langfuse.com" title="Langfuse" style="--support-surface: #f1f3f8"><span class="grove-landing__support-window"><img src="logos/support/langfuse.png" alt="Langfuse" width="44" height="44" loading="lazy"></span></a></li>
+        <li><a href="https://slack.com" title="Slack" style="--support-surface: #ffffff"><span class="grove-landing__support-window"><img src="logos/support/slack.png" alt="Slack" width="44" height="44" loading="lazy"></span></a></li>
+        <li><a href="https://langfuse.com" title="Langfuse" style="--support-surface: #ffffff"><span class="grove-landing__support-window"><img src="logos/support/langfuse.png" alt="Langfuse" width="44" height="44" loading="lazy"></span></a></li>
       </ul>
       <p>
         Bring your own coding agents. Give each task a workspace and the tools to guide it. Follow delivery from ticket to trace.
@@ -52,11 +52,11 @@ extra_css:
         </div>
         <div class="grove-landing__install-card">
           <pre class="grove-landing__install-panel" data-install="uv"><code><span class="grove-landing__install-tool">uv</span> tool install grove-factory</code><span class="grove-landing__install-note"># recommended</span>
-<code><span class="grove-landing__install-tool">uvx</span> --from grove-factory grove</code><span class="grove-landing__install-note"># try it once</span></pre>
+<code><span class="grove-landing__install-tool">uvx</span> --from grove-factory grove setup</code><span class="grove-landing__install-note"># set it up</span></pre>
           <pre class="grove-landing__install-panel" data-install="pipx"><code><span class="grove-landing__install-tool">pipx</span> install grove-factory</code><span class="grove-landing__install-note"># isolated</span>
-<code><span class="grove-landing__install-tool">pipx</span> upgrade grove-factory</code><span class="grove-landing__install-note"># update later</span></pre>
+<code><span class="grove-landing__install-tool">~/.local/bin/grove</span> setup</code><span class="grove-landing__install-note"># set it up</span></pre>
           <pre class="grove-landing__install-panel" data-install="pip"><code><span class="grove-landing__install-tool">pip</span> install --user grove-factory</code><span class="grove-landing__install-note"># Python 3.12+</span>
-<code><span class="grove-landing__install-tool">pip</span> install -U grove-factory</code><span class="grove-landing__install-note"># update later</span></pre>
+<code><span class="grove-landing__install-tool">python3</span> -m grove setup</code><span class="grove-landing__install-note"># set it up</span></pre>
           <div class="grove-landing__install-footer">
             <span>Works on macOS, Linux and WSL2.</span>
             <a href="getting-started/#install">Learn more <span aria-hidden="true">↗</span></a>

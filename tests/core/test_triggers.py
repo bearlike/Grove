@@ -11,14 +11,15 @@ how a guard goes vacuous.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from grove.core.activity import WorkspaceActivity
-from grove.core.agents.model import AgentActivityState
+from grove.core.activity import SessionActivity, WorkspaceActivity
+from grove.core.agents.model import AgentActivity, AgentActivityState, AgentSession
 from grove.core.config import TriggerRule, TriggersConfig, load_config
 from grove.core.contracts.mailboxes import MailboxAddress
 from grove.core.contracts.watches import (
@@ -230,6 +231,23 @@ def test_the_start_rule_does_not_brief_a_session_already_deep_in_its_task() -> N
     )
 
 
+def test_the_start_rule_briefs_a_new_workspace_inside_an_old_conversation() -> None:
+    """A fork or a moved conversation begins weeks ago and is a workspace minutes old.
+
+    Measured on a real fork: its trigger log held no ``start`` send, so the
+    agent kept the facts of the workspace it was copied from.
+    """
+    weeks_ago = NOW - timedelta(days=16)
+    forked = _seen(
+        state=_state(created_at=NOW - timedelta(minutes=3)), session_started_at=weeks_ago
+    )
+    firing = _decide(("start",), _watched(), forked)
+    assert firing is not None and firing.predicate.sent == {"start": 1}
+    # An old workspace that only resumed the same old conversation is not briefed again.
+    resumed = _seen(state=_state(created_at=weeks_ago), session_started_at=weeks_ago)
+    assert _decide(("start",), _watched(), resumed) is None
+
+
 def _row(state: WorkspaceState) -> WorkspaceActivity:
     return WorkspaceActivity(
         state=state,
@@ -301,6 +319,77 @@ def test_a_named_workspace_is_never_asked() -> None:
     assert _decide(("unnamed",), _watched(), _seen()) is None
 
 
+# ─── worktree_moved ─────────────────────────────────────────────────────────
+
+ROOT = Path("/repos/grove")
+FAMILY = (ROOT, ROOT / ".worktrees/parser", ROOT / ".worktrees/agent-wt")
+
+
+def _editing(
+    path: str | None, *, family: tuple[Path, ...] = FAMILY, **state: Any
+) -> TriggerEvidence:
+    """Evidence for a workspace whose primary session last edited *path*."""
+    session = SessionActivity(
+        session=AgentSession(
+            session_id="s1",
+            transcript_path=None,
+            adapter_kind="claude_code",
+            provenance="grove_launched",  # type: ignore[arg-type]
+        ),
+        activity=AgentActivity.empty("claude"),
+        last_edit_path=path,
+    )
+    row = replace(_row(_state(**state)), sessions=(session,))
+    return TriggerEvidence.of(row, (CATALOG["moved"],), family)
+
+
+@pytest.mark.parametrize(
+    ("path", "state", "moved_to"),
+    [
+        # The observed pattern: started at the repo root, then edited a worktree it made.
+        ("/repos/grove/.worktrees/agent-wt/a.py", {"worktree_path": str(ROOT)}, FAMILY[2]),
+        ("/repos/grove/.worktrees/agent-wt/a.py", {}, FAMILY[2]),
+        # Its own checkout, including a root workspace whose path contains the others.
+        ("/repos/grove/src/a.py", {"worktree_path": str(ROOT)}, None),
+        ("/repos/grove/.worktrees/parser/a.py", {}, None),
+        # Already recorded with `grove edit --worktree`.
+        ("/repos/grove/.worktrees/agent-wt/a.py", {"work_path": str(FAMILY[2])}, None),
+        # Another repository, a scratch file, a relative path, no edit at all:
+        # nothing `grove edit --worktree` could record.
+        ("/repos/other/a.py", {}, None),
+        ("/tmp/notes.md", {}, None),
+        ("src/a.py", {}, None),
+        (None, {}, None),
+        # A workspace Grove cannot place among the worktrees is never called moved.
+        ("/repos/grove/.worktrees/agent-wt/a.py", {"worktree_path": "/workspace"}, None),
+    ],
+)
+def test_moved_means_the_last_edit_is_in_another_worktree_of_the_same_repo(
+    path: str | None, state: dict[str, Any], moved_to: Path | None
+) -> None:
+    assert _editing(path, **state).moved_to == (str(moved_to) if moved_to else None)
+
+
+def test_an_unknown_worktree_list_is_never_a_move() -> None:
+    path = "/repos/grove/.worktrees/agent-wt/a.py"
+    assert _editing(path, family=()).moved_to is None
+
+
+def test_a_move_is_reported_once_per_session_and_names_both_worktrees() -> None:
+    seen = _seen(moved_to=str(FAMILY[2]))
+    firing = _decide(("moved",), _watched(), seen)
+    assert firing is not None and firing.rule.name == "moved"
+    assert _decide(("moved",), _settled(firing), seen) is None  # capped at one
+
+    text = firing.rule.render(TriggerWatcher.values(seen, NOW))
+    assert str(FAMILY[2]) in text and str(FAMILY[1]) in text
+    assert "grove edit --worktree ." in text and "once" in text
+
+
+def test_a_session_in_its_own_checkout_is_not_told_it_moved() -> None:
+    assert _decide(("moved",), _watched(), _seen()) is None
+
+
 def test_a_new_session_starts_its_counts_over() -> None:
     """A cap is a promise about one conversation's context window."""
     switched = _seen(session_id="s2")
@@ -364,12 +453,13 @@ def test_every_selector_field_narrows(target: TriggerTarget, hit: bool) -> None:
 # ─── the catalog and its cascade ────────────────────────────────────────────
 
 
-def test_the_packaged_catalog_ships_the_four_rules_in_order() -> None:
+def test_the_packaged_catalog_ships_the_five_rules_in_order() -> None:
     assert [(r.name, r.when) for r in CATALOG.values()] == [
         ("start", "session_start"),
         ("compaction", "compaction"),
         ("phase", "phase_stale"),
         ("unnamed", "unnamed"),
+        ("moved", "worktree_moved"),
     ]
 
 
@@ -425,9 +515,9 @@ def test_rendering_fills_known_placeholders_and_leaves_any_other_brace() -> None
 
 
 def test_the_reminders_are_firm_and_name_the_command() -> None:
-    for name in ("compaction", "phase", "unnamed"):
+    for name in ("compaction", "phase", "unnamed", "moved"):
         assert "grove " in CATALOG[name].text  # names the exact command to run
-    assert "NOW" in CATALOG["phase"].text and "NOW" in CATALOG["unnamed"].text
+    assert all("NOW" in CATALOG[name].text for name in ("phase", "unnamed", "moved"))
     assert "twice" in CATALOG["unnamed"].text
 
 
@@ -438,7 +528,9 @@ def test_the_start_rule_points_at_the_skill_and_reads_placement_rather_than_infe
     start = CATALOG["start"]
     assert "working-in-grove" in start.text
     assert "repository root itself" in start.text and "rather than inferring" in start.text
-    assert len(start.text.split()) < 230  # spent on the first turn of every session
+    # Spent on the first turn of every session. The last ~60 words are the
+    # feature hint, which carries its own 350-character cap.
+    assert len(start.text.split()) < 290
     assert start.include_instructions
 
 

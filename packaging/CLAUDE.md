@@ -1,12 +1,12 @@
-# packaging — systemd-user service units + clean-install smoke
+# packaging — user services (systemd, launchd) + clean-install smoke
 
 > ↑ [root](../CLAUDE.md)
 
-systemd-user service units for the Grove daemon and the optional webapp, plus the Makefile machinery that renders and installs them, and the Docker clean-install smoke harness.
+User services for the Grove daemon and the optional webapp, as systemd units on Linux and launchd agents on macOS, plus the Makefile machinery that renders and installs them, and the Docker clean-install smoke harness.
 
 ## Templates & targets
 
-**Ship units as `*.service.in` templates; render them with Makefile sed substitution.** `packaging/systemd/` holds the templates. The root `Makefile` carries the operator targets: `systemd`, `systemd-enable`, `systemd-disable`, `systemd-uninstall`, `systemd-status`, `systemd-print`.
+**Ship units as `*.in` templates with `@TOKEN@` placeholders.** `src/grove/core/data/services/` holds them. The root `Makefile` carries the operator targets: `systemd`, `systemd-enable`, `systemd-disable`, `systemd-uninstall`, `systemd-status`, `systemd-print`.
 
 **Flow all ports/hosts/paths through Make variables, auto-detected via `command -v`.** Never hard-code an install path or port in a template.
 
@@ -19,6 +19,12 @@ systemd-user service units for the Grove daemon and the optional webapp, plus th
 **A unit whose service needs a secret takes it via `EnvironmentFile=-%h/.config/grove/<name>.env` (mode 0600), never `Environment=`.** The leading `-` is deliberate: a missing file must not be a *unit load* error, so an absent secret surfaces as the service's own fail-closed exit in the journal — a message that names the fix — rather than a systemd error that names only the file. `grove-mcp.service` sources `GROVE_MCP_TOKEN` this way, matching how the Gotify and LangFuse tokens already reach the daemon.
 
 **Only the daemon needs `@DAEMON_PATH@`.** Bake a PATH into a unit *only* if that service executes user-authored commands (see the session lesson below). `grove-mcp` shells out to nothing, so a PATH line there would be cargo-culted surface that silently goes stale.
+
+## Who installs a service
+
+**`grove setup` and `grove service` install the daemon and dashboard on both platforms, from `core/service.py`.** The templates live in `src/grove/core/data/services`, inside the wheel, so an install from PyPI needs no checkout. The Makefile's `systemd*` targets render the same systemd templates with sed and remain for custom ports and the networked MCP unit. A unit is `grove-<name>.service` or the LaunchAgent `com.grove.<name>`, and `reinstall.sh` finds either by that name. The engine rules are in [core](../src/grove/core/CLAUDE.md).
+
+**A `make launchd*` family and a `make service*` front door existed for three hours on 2026-12-01 and were deleted.** They were a second renderer of the same templates, reachable only from a checkout, which is not where the users are. One Python implementation serves the wizard, the command and both platforms.
 
 ## Adding a new unit
 
@@ -61,6 +67,8 @@ systemd-user service units for the Grove daemon and the optional webapp, plus th
 **A remote runtime image bakes the worker, so a worker-side fix is deployed by rebuilding and retagging the image, and a daemon deploy alone proves nothing about it.** The reinstall rule names three surfaces (CLI/TUI, daemon, webapp); for a remote workspace this image is a fourth, and the configured `runtimes.<name>.image` tag decides which worker every new create runs. **The tell is a worker that dials back and works normally but never exhibits the new behaviour**: measured 2026-10-22 (#1032), a daemon on the #1030 fix and an image built before it gave a remote that booted, answered and ran turns, while its agent axis stayed `starting` with no sidecar, which reads exactly like the bug the fix closed. The check is one line, run before blaming the code: `git merge-base --is-ancestor <fix sha> <image's source sha>`, where the tag names the source commit. **A retag needs a daemon restart**: the daemon resolves each repo's config cascade once and caches it with that repo's Manager (only the `projects` list reloads live), so an edited `runtimes.<name>.image` is invisible until restart. A create after the edit still launched the old tag (measured, #1032). A workspace already running keeps its old worker until it is recreated either way.
 
 ## Session lessons
+
+- **A reinstaller that cannot restart a surface must not end green.** Measured 2026-12-01 on macOS: `reinstall.sh` knew only systemd, swapped the dashboard bundle and the tool venv under two live launchd agents, printed `no dashboard service installed` as a dim warning, and closed on `✓ done`. The dashboard process kept its cwd in the deleted `_webapp.old` and answered HTTP 500 for one stylesheet, which reads as a broken build. The script now speaks to both managers through `unit_named` / `unit_command` / `unit_logs` / `restart`, and a surface it could not restart is named again on a yellow last line. `grove service install` is what gives such a host a service to restart. **The tell is `lsof -a -p <pid> -d cwd` naming a directory that no longer exists.**
 
 - **The daemon unit sets `KillMode=process`.** libtmux's default `Server()` forks the shared user tmux server into the daemon's cgroup, so the systemd default (`control-group`) makes every `systemctl restart grove-daemon` — i.e. every Grove update — SIGTERM/SIGKILL the whole cgroup, killing the tmux server and all its sessions, external ones included. `process` signals only the daemon's main PID: the daemon is a control plane and sessions outlive it. `mixed` is wrong (its final SIGKILL still hits the cgroup). Not a socket problem — a custom tmux socket would break `grove attach`/`switch-client` and still wouldn't save Grove's own sessions.
 - **The daemon unit bakes an install-time PATH via `@DAEMON_PATH@`.** `systemd --user` never sources shell rc files, so without `Environment=PATH=` the daemon runs user init scripts against a bare PATH and pyenv/nvm/asdf toolchains resolve to stale system binaries. `DAEMON_PATH` defaults to the PATH of the shell running `make systemd` — snapshot semantics, so toolchain moves (e.g. an nvm default bump) need a `make systemd` re-run, not a hand-edited drop-in. Any future unit that executes user-authored commands needs the same line.

@@ -11,6 +11,8 @@ import type { SubagentRun } from "@/components/grove/fleet/tokens";
 import type { AgentState } from "@/components/grove/fleet/types";
 import type { SubagentFleetData } from "@/lib/grove/hooks";
 
+import { SHELF_OPEN, ShelfPill } from "./shelf-pill";
+
 export type FleetSummary = { running: number; finished: number; stopped: number };
 
 /** One child, whichever source described it. */
@@ -110,7 +112,11 @@ export function SubagentFleetPanel({
   defaultOpen = false,
   stale = false,
   onOpenTranscript,
+  open: openProp,
+  onOpenChange,
 }: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   fleet: SubagentFleetData;
   workspaceId: string;
   /** Whether the ROOT session is working; `null` when it is not known. */
@@ -119,7 +125,10 @@ export function SubagentFleetPanel({
   stale?: boolean;
   onOpenTranscript: (sessionId: string, label: string) => void;
 }): React.ReactNode {
-  const [open, setOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  // The shelf passes both so only one of its cards is open at a time.
+  const open = openProp ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
 
   if (fleet.error) {
     return <FleetState icon={<TriangleAlertIcon />} label={fleet.error} testId="subagent-fleet-error" />;
@@ -132,8 +141,23 @@ export function SubagentFleetPanel({
   // Nothing to roster, nothing drawn: an absence needs no card narrating it.
   if (rows.length === 0) return null;
 
+  if (!open) {
+    const summary = fleetSummary(rows);
+    return (
+      <ShelfPill
+        icon={<BotIcon aria-hidden />}
+        label="Subagents"
+        summary={stale ? "Updates disconnected" : countLabels(summary).join(" · ")}
+        active={summary.running}
+        total={rows.length}
+        onOpen={() => setOpen(true)}
+        data-testid="subagent-fleet-pill"
+      />
+    );
+  }
+
   return (
-    <CardShell data-testid="subagent-fleet-card">
+    <CardShell className={SHELF_OPEN} data-testid="subagent-fleet-card">
       <CardDisclosure
         open={open}
         onOpenChange={setOpen}
@@ -167,12 +191,16 @@ function FleetState({ icon, label, testId }: { icon: React.ReactNode; label: str
   );
 }
 
-function FleetCounts({ summary, stale }: { summary: FleetSummary; stale: boolean }): React.ReactNode {
-  const labels = [
+function countLabels(summary: FleetSummary): string[] {
+  return [
     summary.running > 0 ? `${summary.running} running` : null,
     summary.finished > 0 ? `${summary.finished} finished` : null,
     summary.stopped > 0 ? `${summary.stopped} stopped` : null,
   ].filter((label): label is string => label !== null);
+}
+
+function FleetCounts({ summary, stale }: { summary: FleetSummary; stale: boolean }): React.ReactNode {
+  const labels = countLabels(summary);
   return (
     <span className="shrink-0 text-xs text-content-tertiary" data-testid="subagent-fleet-summary">
       {stale ? "Updates disconnected" : labels.join(" · ")}

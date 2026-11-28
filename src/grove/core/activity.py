@@ -42,8 +42,7 @@ from grove.core.agents import (
     get_adapter,
     tool_outcomes,
 )
-from grove.core.agents.base import AgentAdapter
-from grove.core.agents.claude_code import ClaudeCodeAdapter
+from grove.core.agents.base import AgentAdapter, FleetActivityAdapter
 from grove.core.agents.hook import (
     DEFAULT_SIDECAR_MAX_AGE_SECONDS,
     ClaudeHook,
@@ -143,6 +142,9 @@ class SessionActivity:
     #: Main-thread compactions so far, off the same spine read; ``None`` when unread.
     #: Not on the wire: the trigger watcher is its one reader.
     compactions: int | None = None
+    #: The file the main thread last edited, off the same spine read; ``None`` when
+    #: unread or nothing was edited. Not on the wire: the trigger watcher reads it.
+    last_edit_path: str | None = None
     # The adapter's immutable answer before runtime/sidecar evidence changes its
     # displayed state. It lets a runtime-only edge reblend without a re-parse.
     polled_activity: AgentActivity | None = None
@@ -506,6 +508,7 @@ class _SpineFacts:
     tokens: TokenClassesView
     latency: GenerationLatencyView
     compactions: int
+    last_edit_path: str | None
 
 
 class ActivityService:
@@ -1338,7 +1341,7 @@ class ActivityService:
             logger.debug("activity diff_stats({}) failed: {}", state.id, exc)
             added = removed = 0
         try:
-            dirty = git.dirty_file_count(Path(state.worktree_path))
+            dirty = git.dirty_file_count(state.changes_root)
         except Exception as exc:
             if remote:
                 raise
@@ -1582,18 +1585,20 @@ class ActivityService:
         untouched — it stays derived inside ``parse_activity`` — this only adds
         the itemized detail alongside it.
 
-        Claude-only by construction (the in-session sidechain fleet is a Claude
-        Code transcript concept, like ``build_answer_keys``'s direct
-        ``ClaudeCodeAdapter`` reference in ``manager.py``); every other kind is
-        a cheap no-op. A CLI ``--bg`` background run is a separate top-level
-        session, not a sub-agent thread, so it is out of scope here.
+        Answered by any adapter that records a structural child relation
+        (``FleetActivityAdapter``: Claude Code's sidechain threads, OpenCode's
+        child sessions); every other kind is a cheap no-op. This runs on the
+        activity poll, so an adapter lists only children that are still live.
+        A CLI ``--bg`` background run is a separate top-level session, not a
+        sub-agent thread, so it is out of scope here.
         """
-        if kind != "claude_code":
+        adapter = get_adapter(kind)
+        if not isinstance(adapter, FleetActivityAdapter):
             return []
         with mgr.transcript_scope(state):
             return [
                 SessionActivity(session=session, activity=fleet_activity)
-                for session, fleet_activity in ClaudeCodeAdapter().fleet_activity(cwd, session_id)
+                for session, fleet_activity in adapter.fleet_activity(cwd, session_id)
             ]
 
     def _adopted_candidates(
@@ -1813,6 +1818,7 @@ class ActivityService:
             tokens=spine.tokens if spine else None,
             latency=spine.latency if spine else None,
             compactions=spine.compactions if spine else None,
+            last_edit_path=spine.last_edit_path if spine else None,
             polled_activity=transcript,
         )
 
@@ -1865,6 +1871,7 @@ class ActivityService:
                 tokens=current.token_classes,
                 latency=current.generation_latency,
                 compactions=current.compactions,
+                last_edit_path=current.last_edit_path,
             )
             self._spine_cache[session_id] = (identity, reducer, facts)
             return facts
@@ -2259,7 +2266,7 @@ class ActivityService:
                 else (
                     self._git_of(state)
                     if state.runtime is Runtime.REMOTE
-                    else self._git_for(Path(state.worktree_path))
+                    else self._git_for(state.changes_root)
                 )
             ).current_branch()
         except Exception as exc:  # best-effort, exactly like the reads around it

@@ -3,4 +3,4 @@
  * container so the desktop width never leaks into the mobile sheet. Rem units
  * preserve the user's font scaling without shrinking text or pointer targets.
  */
-export const RAIL_WIDTH = "w-[23.8rem]";
+export const RAIL_WIDTH = "w-[20.944rem]";

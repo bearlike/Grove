@@ -108,12 +108,10 @@ test.describe("native help and compact chrome", () => {
       );
 
     const title = await size('[data-testid="shell-header"] > [data-testid="looping-text"]');
-    const paneTab = await size('[data-testid="pane-transcript"]');
     const workTab = await size('[data-testid="work-panel-tab-terminal"]');
     const metadata = await size('[data-testid="terminal-capture-source"]');
 
-    expect(title).toBeGreaterThan(paneTab);
-    expect(paneTab).toBe(workTab);
+    expect(title).toBeGreaterThan(workTab);
     expect(workTab).toBeGreaterThan(metadata);
     // Every band still sits on the ramp rather than under it.
     expect(metadata).toBeGreaterThanOrEqual(dp(12));

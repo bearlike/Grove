@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { LaunchPill, type LaunchPillOption } from "../control-pill";
-import { type BranchMode, useLaunchControls, useLaunchProblem } from "../launch-state";
+import { type BranchMode, useLaunchControls, useLaunchRepo, useLaunchProblem } from "../launch-state";
 import { currentPreview } from "@/lib/grove/adapters/launch";
 import { runtimeKindOf } from "@/lib/grove/adapters/launch-flow";
 import { useBranches } from "@/lib/grove/hooks";
@@ -80,7 +80,7 @@ function BranchField({
  * already have. The rest are the ways to get an isolated worktree, grouped
  * under their own heading so the two kinds of answer never read as one list.
  */
-const PLACEMENTS: Readonly<Record<BranchMode, BranchModeDefinition & { readonly group: string }>> = {
+export const PLACEMENTS: Readonly<Record<BranchMode, BranchModeDefinition & { readonly group: string }>> = {
   root: {
     label: "Current checkout",
     glyph: GitCommitHorizontalIcon,
@@ -143,13 +143,15 @@ function localAvailabilityReason(
  * the current checkout: the script is written for a fresh worktree. The
  * Project menu used to carry both, which buried its own list under two forms.
  */
-export function BranchPill(): ReactNode {
+/** `row`: render as the Placement row of the project menu rather than a pill. */
+export function BranchPill({ row = false }: { readonly row?: boolean } = {}): ReactNode {
   const state = useLaunchControls();
+  const repo = useLaunchRepo();
   const { values, set } = state;
   const preview = currentPreview(state);
   const problem = useLaunchProblem("branchMode");
-  const localBranches = useBranches(values.repoRoot, "local");
-  const remoteBranches = useBranches(values.repoRoot, "remote");
+  const localBranches = useBranches(repo, "local");
+  const remoteBranches = useBranches(repo, "remote");
   const availableLocalBranches = useMemo(
     () =>
       (localBranches.data ?? []).filter(
@@ -208,6 +210,7 @@ export function BranchPill(): ReactNode {
 
   return (
     <LaunchPill
+      {...(row ? { row: "Placement" } : {})}
       kind="branch"
       ariaLabel="Placement"
       value={effectiveBranchMode}

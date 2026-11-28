@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE_NAME, sharedCookieStore } from "@/lib/auth/cookie-store";
+import { sessionCookieName, sharedCookieStore } from "@/lib/auth/cookie-store";
 
 const daemonUrl = process.env.GROVE_DAEMON_URL ?? "http://127.0.0.1:7421";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const cookieId = request.cookies.get(COOKIE_NAME)?.value;
+  const cookieId = request.cookies.get(sessionCookieName(request.headers))?.value;
   if (cookieId) {
     const entry = await sharedCookieStore().lookup(cookieId);
     if (entry?.sessionId) {
@@ -15,6 +15,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     await sharedCookieStore().revoke(cookieId);
   }
   const response = NextResponse.json({ ok: true });
-  response.cookies.delete(COOKIE_NAME);
+  response.cookies.delete(sessionCookieName(request.headers));
   return response;
 }

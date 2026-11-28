@@ -29,43 +29,31 @@ describe("sidebar overview integration", () => {
     expect(html).not.toContain("42 ahead");
     expect(html).not.toContain("17 behind");
   });
-  it("stays a glance: the dense type step and a narrow measure", () => {
+  it("stays a glance: a narrow measure, one type step above the caption", () => {
     const tooltip = css.slice(css.indexOf(".session-overview-tooltip {"));
-    expect(tooltip.slice(0, tooltip.indexOf("}"))).toContain("width: min(24rem");
-    expect(css).toMatch(/\.session-overview \{ font-size: var\(--text-xs\)/);
+    expect(tooltip.slice(0, tooltip.indexOf("}"))).toContain("width: min(22rem");
+    expect(css).toMatch(/\.session-overview \{ font-size: var\(--text-sm\); line-height: 1\.\d+;/);
+    expect(css).toMatch(/\.session-overview-heading \{ font-size: var\(--text-xs\);/);
   });
-  it("inverts the panel against the page, swapping the whole palette not just the fill", () => {
-    const rule = (selector: string): string => {
-      const start = css.indexOf(`${selector} {`);
-      expect(start, `${selector} must have a rule`).toBeGreaterThan(-1);
-      return css.slice(start, css.indexOf("}", start));
-    };
-    // Dark page, white panel; light page, dark panel.
-    expect(rule(".session-overview-tooltip")).toContain("--overview-fill: oklch(0.2");
-    expect(rule(".dark .session-overview-tooltip")).toContain("--overview-fill: oklch(1 0 0)");
-    // A fill swap alone leaves each theme's state hues tuned for the OTHER
-    // background: pale success-green on a white panel. Every token the panel
-    // reads is re-declared from the opposite theme.
-    for (const selector of [".session-overview-tooltip", ".dark .session-overview-tooltip"]) {
-      for (const token of ["--content-primary", "--content-tertiary", "--success", "--warning", "--destructive", "--info", "--primary", "--border-source"]) {
-        expect(rule(selector), `${selector} must re-declare ${token}`).toContain(`${token}:`);
-      }
-    }
+  it("sits on the theme's own popover surface, never inverted against the page", () => {
+    // The inverted panel (white on the dark theme) read as a glare and was
+    // removed on request. Nothing may re-declare the theme's tokens in here.
+    const start = css.indexOf(".session-overview-tooltip {");
+    const rule = css.slice(start, css.indexOf("}", start));
+    expect(rule).toContain("--overview-fill: var(--popover);");
+    expect(rule).not.toMatch(/--(?:content-primary|foreground|success|warning|destructive|info|primary):/);
+    expect(css).not.toContain(".dark .session-overview-tooltip");
   });
-  it("loosens the reading line height above the dense step's own", () => {
-    expect(css).toMatch(/\.session-overview \{ font-size: var\(--text-xs\); line-height: 1\.\d+;/);
-  });
-  it("keeps metric gutters independent of conditional full-width rows", () => {
-    const overview = css.slice(
-      css.indexOf(".session-overview-fields {"),
-      css.indexOf("/* A rail row's fill"),
-    );
-    expect(overview).not.toContain("nth-child");
-    expect(overview).toContain("column-gap: 0.75rem");
+  it("puts ONE fact on a row, every label in the same column", () => {
+    expect(css).toMatch(/\.session-overview-field \{ display: grid; grid-template-columns: 4\.75rem minmax\(0, 1fr\); column-gap: 0\.75rem;/);
+    expect(css).toContain(".session-overview-fields { display: flex; flex-direction: column;");
+    expect(css).not.toContain(".session-overview-wide");
+    const overview = readFileSync(new URL("../../components/grove/fleet/session-overview.tsx", import.meta.url), "utf8");
+    expect(overview).not.toMatch(/\bwide\b/);
   });
   it("replaces the raw row tooltip with the session overview", () => {
     expect(tree).toContain(
-      "<SessionOverview workspace={row.workspace} unread={unread}",
+      "<SessionOverview workspace={row.workspace} project={row.repoName} unread={unread}",
     );
     const tooltip = tree.slice(
       tree.indexOf('<TooltipContent side="left"'),

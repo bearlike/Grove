@@ -35,6 +35,36 @@ describe("compact action targets", () => {
   });
 });
 
+describe("OpenCode's native tools", () => {
+  it("reads each one with the verb, mark and target of its counterpart", () => {
+    // Inputs are OpenCode 2.4.3's own argument names, which differ from Claude Code's.
+    const cases: [string, Record<string, unknown>, string, string][] = [
+      ["shell", { command: "bun test" }, "Bash", "bun test"],
+      ["read", { path: "/repo/src/app.ts" }, "Read", "/repo/src/app.ts"],
+      ["write", { path: "/repo/notes.md", content: "x" }, "Write", "/repo/notes.md"],
+      ["edit", { path: "/repo/src/app.ts", oldString: "a", newString: "b" }, "Edit", "/repo/src/app.ts"],
+      ["glob", { pattern: "**/*.ts" }, "Glob", "**/*.ts"],
+      ["grep", { pattern: "TODO" }, "Grep", "TODO"],
+      ["websearch", { query: "opencode" }, "WebSearch", "opencode"],
+      ["webfetch", { url: "https://example.com" }, "WebFetch", "https://example.com"],
+      ["subagent", { agent: "explore", description: "Map the routes", prompt: "p" }, "Agent", "Map the routes"],
+      ["skill", { id: "working-in-grove" }, "Skill", "working-in-grove"],
+      ["execute", { code: "return 1" }, "REPL", "return 1"],
+    ];
+    for (const [name, input, counterpart, chip] of cases) {
+      const step = toolPresentation(name, input);
+      const twin = toolPresentation(counterpart);
+      expect([name, step.verb, step.icon, step.kind]).toEqual([name, twin.verb, twin.icon, twin.kind]);
+      expect(step.icon).not.toBe(UNKNOWN_TOOL_ICON);
+      expect(step.chip).toBe(chip);
+    }
+    for (const [name, counterpart] of [["todowrite", "TodoWrite"], ["question", "AskUserQuestion"]]) {
+      expect(toolPresentation(name).verb).toBe(toolPresentation(counterpart).verb);
+      expect(toolPresentation(name).icon).toBe(toolPresentation(counterpart).icon);
+    }
+  });
+});
+
 describe("zero-free timeline summaries", () => {
   it("omits file counts for command-only groups", () => {
     expect(toolTimelineSummary([toolPresentation("Bash", { command: "pwd" })]).label)

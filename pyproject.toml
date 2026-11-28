@@ -4,7 +4,7 @@
 # we do not own, so publishing under it is impossible and a bare
 # `uv tool install grove` fetches the wrong product entirely.
 name = "grove-factory"
-version = "0.0.13"
+version = "0.0.14"
 description = "Run your coding agents as a software factory, each task in its own workspace and tracked from ticket to trace."
 # Built from README.md by the fancy-pypi-readme hook at the end of this file.
 dynamic = ["readme"]

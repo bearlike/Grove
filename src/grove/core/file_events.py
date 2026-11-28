@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -143,6 +144,22 @@ class FileEventSource:
         self._closed = False
         self._stopped = False
         self._ready = asyncio.Event()
+        self._arming = self._plan_arming()
+
+    @property
+    def arming(self) -> tuple[object, ...]:
+        """What the native watcher is armed with. Sources with equal keys can share one."""
+        return (*self._arming, self._include_ignored, self._on_event)
+
+    def retarget(self, other: FileEventSource) -> None:
+        """Admit ``other``'s roots through this watcher, which stays armed.
+
+        Only for an ``other`` with an equal ``arming``: the same paths are
+        observed, so only what is ADMITTED changes and no edge is lost.
+        """
+        self._roots = other._roots
+        self._file_roots = other._file_roots
+        self._directory_roots = other._directory_roots
 
     @property
     def roots(self) -> tuple[Path, ...]:
@@ -193,10 +210,12 @@ class FileEventSource:
         reconnects_remaining = self._max_reconnects
         while not self._closed:
             try:
+                self._arming = self._plan_arming()
+                paths, recursive = self._arming
                 async for changes in self._watcher(
-                    *(str(path) for path in self._watch_paths),
+                    *sorted(str(path) for path in paths),
                     force_polling=False,
-                    recursive=self._recursive,
+                    recursive=recursive,
                     step=self._debounce_ms,
                     debounce=self._max_age_ms,
                     yield_on_timeout=True,
@@ -286,6 +305,33 @@ class FileEventSource:
                 candidate = candidate.parent
             paths.add(candidate)
         return tuple(paths)
+
+    def _plan_arming(self) -> tuple[frozenset[Path], bool]:
+        """The paths to hand the native watcher, and whether it recurses.
+
+        ARMING BLOCKS THE EVENT LOOP AND HOLDS THE GIL, AND ON MACOS IT IS
+        QUADRATIC IN PATHS: the FSEvents backend rebuilds its whole stream for
+        each path added. Measured 2026-11-20 on a 9-workspace host whose
+        non-recursive worktree source held 3,684 directories: 250 paths armed
+        in 4.8 s, 1,000 in 37.7 s, all of them in 126 s, and another thread
+        was starved for the full duration. In the daemon that was a 54 s
+        freeze of every route each time an agent created one directory.
+
+        FSEvents observes a whole subtree per path whatever is asked, and the
+        non-recursive filter runs in the backend. So on macOS a non-recursive
+        set is armed as its topmost paths, recursively, and ``_contains`` does
+        the same filtering here. What is ADMITTED is unchanged. Not on Linux,
+        where a recursive inotify watch would attach to every ignored tree.
+        """
+        paths = frozenset(self._watch_paths)
+        if sys.platform == "darwin" and not self._recursive:
+            covering = frozenset(path for path in paths if paths.isdisjoint(path.parents))
+            if len(covering) < len(paths):
+                # shortcut: an untracked build tree's events now reach `_admit_changes`
+                # and cost a resolve() each before being dropped (~26 us); filter by
+                # raw prefix if a build burst ever shows up as loop lag.
+                return covering, True
+        return paths, self._recursive
 
     def _contains(self, path: Path) -> bool:
         if path in self._file_roots or path in self._directory_roots:

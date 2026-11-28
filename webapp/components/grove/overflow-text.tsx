@@ -4,14 +4,10 @@ import {
   createContext,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { PauseIcon, PlayIcon } from "lucide-react";
-import { create } from "zustand";
 
-import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { cn } from "@/lib/utils";
 
 /**
@@ -117,85 +113,31 @@ function observe(element: Element, onChange: () => void): () => void {
 interface ScannedText {
   /** Whether overflow in this subtree loops rather than clipping. */
   readonly scanned: boolean;
-  /** The reader has asked every loop in this subtree to hold still. */
-  readonly paused: boolean;
-  readonly setPaused: (paused: boolean) => void;
 }
 
-const ScannedTextContext = createContext<ScannedText>({
-  scanned: false,
-  paused: false,
-  setPaused: () => {},
-});
+const ScannedTextContext = createContext<ScannedText>({ scanned: false });
+const SCANNED: ScannedText = { scanned: true };
 
 export function useScannedText(): ScannedText {
   return useContext(ScannedTextContext);
 }
 
 /**
- * The one pause switch for every scope on the page.
+ * The subtree whose overflowing text loops rather than clipping.
  *
- * A store, not scope-local state: the rail's two renderings and the page
- * header's title are separate scopes with no common parent below the shell
- * (the same reason `useSidebarUi` is a store), and a reader who presses Pause
- * is asking for the PAGE to hold still — a header title still looping after
- * the rail stopped would leave WCAG 2.2.2's control only half working. It is
- * deliberately not persisted — `prefers-reduced-motion` is the durable
- * preference and this is the in-the-moment override.
+ * There is no pause control: a label only moves while the reader points at it
+ * or focuses it, so moving the pointer away IS the stop (WCAG 2.2.2 concerns
+ * motion that starts on its own).
  */
-const useMarqueePause = create<{ paused: boolean; setPaused(paused: boolean): void }>((set) => ({
-  paused: false,
-  setPaused: (paused) => set({ paused }),
-}));
-
-/** The subtree whose overflowing text loops rather than clipping. */
 export function ScannedTextScope({
   children,
 }: {
   children: React.ReactNode;
 }): React.ReactNode {
-  const paused = useMarqueePause((state) => state.paused);
-  const setPaused = useMarqueePause((state) => state.setPaused);
-  const value = useMemo<ScannedText>(
-    () => ({ scanned: true, paused, setPaused }),
-    [paused, setPaused],
-  );
   return (
-    <ScannedTextContext.Provider value={value}>
+    <ScannedTextContext.Provider value={SCANNED}>
       {children}
     </ScannedTextContext.Provider>
-  );
-}
-
-/**
- * The shared pause/resume control.
- *
- * Automatic movement that a user cannot stop fails WCAG 2.2.2 outright, so this
- * is a requirement rather than a courtesy — and it has to be *discoverable*,
- * which is why it sits in the rail's own control row beside the filter menu
- * instead of behind a keyboard shortcut or a settings page. `aria-pressed`
- * carries the state; the label states the ACTION, so it reads correctly whether
- * a screen reader announces the name or the pressed state.
- */
-export function MarqueePauseButton({
-  className,
-}: {
-  className?: string;
-}): React.ReactNode {
-  const { paused, setPaused } = useScannedText();
-  const label = paused ? "Resume scrolling text" : "Pause scrolling text";
-  return (
-    <TooltipIconButton
-      variant="outline"
-      tooltip={label}
-      aria-label={label}
-      aria-pressed={paused}
-      className={cn("bg-transparent dark:bg-transparent border-edge-control size-7", className)}
-      data-testid="marquee-pause"
-      onClick={() => setPaused(!paused)}
-    >
-      {paused ? <PlayIcon /> : <PauseIcon />}
-    </TooltipIconButton>
   );
 }
 
@@ -223,7 +165,9 @@ export function MarqueePauseButton({
  * the work stays off the main thread and off the layout path.
  *
  * WHEN IT DOES NOT ANIMATE — each of these is a requirement, not a fallback:
- * outside a `ScannedTextScope`; when the text fits; under
+ * outside a `ScannedTextScope`; until its host is hovered or holds keyboard
+ * focus (motion is asked for, never ambient; at rest the label truncates);
+ * when the text fits; under
  * `prefers-reduced-motion`; while the row is scrolled out of view; while the
  * document is hidden (NOT merely blurred — an unfocused window is still being
  * read); and while the shared pause control is engaged.
@@ -235,7 +179,7 @@ export function LoopingText({
   children: string;
   className?: string;
 }): React.ReactNode {
-  const { scanned, paused } = useScannedText();
+  const { scanned } = useScannedText();
   const viewport = useRef<HTMLSpanElement>(null);
   const track = useRef<HTMLSpanElement>(null);
   const copy = useRef<HTMLSpanElement>(null);
@@ -243,8 +187,12 @@ export function LoopingText({
   const animation = useRef<Animation | null>(null);
 
   const [looping, setLooping] = useState(false);
+  /** Wider than its box, motion or not: the at-rest line fades out instead of an ellipsis. */
+  const [overflowing, setOverflowing] = useState(false);
   /** In view AND the document is visible — the two gates that are not preferences. */
   const [live, setLive] = useState(false);
+  /** The pointer is over the label's host, or keyboard focus is inside it. */
+  const [engaged, setEngaged] = useState(false);
   /**
    * The last measured width of one copy. Not rendered: it exists so a font
    * swap or a text change re-derives the PERIOD, which no other dependency
@@ -253,6 +201,9 @@ export function LoopingText({
    */
   const [measured, setMeasured] = useState(0);
 
+  /** Overflowing AND asked for: the only state that renders clones and moves. */
+  const active = looping && engaged;
+
   useEffect(() => {
     const box = viewport.current;
     const first = copy.current;
@@ -260,6 +211,7 @@ export function LoopingText({
     if (!scanned) {
       setLooping(false);
       setLive(false);
+      setOverflowing(false);
       return;
     }
 
@@ -267,6 +219,7 @@ export function LoopingText({
     const sync = (): void => {
       const width = first.scrollWidth;
       setMeasured(width);
+      setOverflowing(box.clientWidth > 0 && width - box.clientWidth > 1);
       setLooping(
         !reduced.matches && box.clientWidth > 0 && width - box.clientWidth > 1,
       );
@@ -287,13 +240,38 @@ export function LoopingText({
     };
   }, [scanned, children]);
 
+  // The host is the nearest ancestor that says it is one (a rail row), so the
+  // whole row starts its title; elsewhere the label itself is the hover target.
+  useEffect(() => {
+    const box = viewport.current;
+    if (!box || !scanned) return;
+    const host = box.closest<HTMLElement>("[data-marquee-host]") ?? box;
+    // `:focus-visible`, not `:focus`: a clicked row keeps focus after the
+    // pointer leaves, and that must not keep its title moving.
+    let hovered = false;
+    const sync = (): void => setEngaged(hovered || host.querySelector(":focus-visible") !== null);
+    const enter = (): void => { hovered = true; sync(); };
+    const leave = (): void => { hovered = false; sync(); };
+    host.addEventListener("pointerenter", enter);
+    host.addEventListener("pointerleave", leave);
+    host.addEventListener("focusin", sync);
+    host.addEventListener("focusout", sync);
+    return () => {
+      host.removeEventListener("pointerenter", enter);
+      host.removeEventListener("pointerleave", leave);
+      host.removeEventListener("focusin", sync);
+      host.removeEventListener("focusout", sync);
+      setEngaged(false);
+    };
+  }, [scanned]);
+
   // Build the animation. Separate from the gate below so pausing RESUMES where
   // it stopped instead of snapping the label back to its first character.
   useEffect(() => {
     const rail = track.current;
     const first = copy.current;
     const second = clone.current;
-    if (!looping || !rail || !first || !second) return;
+    if (!active || !rail || !first || !second) return;
 
     // The distance between the two copies' left edges IS the period — one copy
     // plus one separator — measured rather than assembled from two widths, so a
@@ -315,33 +293,34 @@ export function LoopingText({
       running.cancel();
       animation.current = null;
     };
-  }, [looping, measured]);
+  }, [active, measured]);
 
   useEffect(() => {
     const running = animation.current;
     if (!running) return;
-    if (paused || !live) running.pause();
+    if (!live) running.pause();
     else running.play();
-  }, [paused, live, looping, measured]);
+  }, [live, active, measured]);
 
   return (
     <span
       ref={viewport}
       data-testid="looping-text"
-      data-looping={looping ? "true" : "false"}
-      className={cn("block min-w-0 overflow-hidden", className)}
+      data-looping={active ? "true" : "false"}
+      data-overflowing={overflowing && !active ? "true" : undefined}
+      className={cn("looping-text block min-w-0 overflow-hidden", className)}
     >
-      <span ref={track} className={cn("flex", looping ? "w-max" : "w-full")}>
+      <span ref={track} className={cn("flex", active ? "w-max" : "w-full")}>
         <span
           ref={copy}
           className={cn(
             "whitespace-nowrap",
-            !looping && "min-w-0 flex-1 truncate",
+            !active && "min-w-0 flex-1 overflow-hidden",
           )}
         >
           {children}
         </span>
-        {looping ? (
+        {active ? (
           // Every clone is `aria-hidden`: the label is announced once, by the
           // copy above, and a screen reader must never hear the branch name
           // three times because the sighted reading needed three copies.

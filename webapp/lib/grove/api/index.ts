@@ -15,6 +15,8 @@ export type {
 } from "./diagrams";
 export { PublicClient, publicClient } from "./public-client";
 export type { PublicWorkspaceView } from "./public-client";
+export { nodeKey, nodeSuffix, repoKey, repoQuery, repoRef } from "./repo-ref";
+export type { RepoRef } from "./repo-ref";
 export { subscribeToEventStream } from "./sse";
 export type { EventStream, EventStreamHandlers, GroveStreamEvent, LivePulseEvent } from "./sse";
 

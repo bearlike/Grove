@@ -60,13 +60,14 @@ Attach an issue or pull request to a running workspace, and Grove tells the agen
 
 - A new title, a close, reopen or merge, a draft marked ready, an edited description, or a new comment arrives as one message listing each change.
 - Nobody registers this, and it lasts exactly as long as the workspace runs. Detaching the ticket, or pausing or killing the workspace, stops it.
-- Grove's own writes never count. Its status comment, its badge footer, its assignment and anything its bot account posts are left out of what is compared, so its progress updates cannot wake the agent in a loop.
+- Grove's own writes never count. Its status comment, its badge footer, its assignment and its signed replies are left out of what is compared, so its progress updates cannot wake the agent in a loop.
+- Every other comment is reported with its author. The account behind Grove's token is shared by you and every agent, so the message marks it and the agent reads who a comment answers before acting. A review on a pull request is followed by its inline comments, each with its file and line.
 - Each ticket is read at most once a minute, however many workspaces are attached to it. The status comment reuses the same read.
 - The Watches card in the web dashboard lists each ticket watch as "Watching while the workspace runs", and `grove watch ls` shows them too.
 
 ## Instructions Grove sends on its own
 
-Every running workspace also holds one trigger watch. It puts a short instruction from Grove into the agent's session when a rule's condition holds. Four rules ship:
+Every running workspace also holds one trigger watch. It puts a short instruction from Grove into the agent's session when a rule's condition holds. Five rules ship:
 
 | Rule | Fires when | Cap |
 |---|---|---|
@@ -74,6 +75,7 @@ Every running workspace also holds one trigger watch. It puts a short instructio
 | `compaction` | The agent's context was just compacted | Once per compaction |
 | `phase` | A phase the agent reported has stood for 10 minutes while it kept working | Once per phase report |
 | `unnamed` | The title is still a generated `wk-…` name, or there is no description | Twice per session |
+| `moved` | The agent's latest file edit is in another worktree of the same repository than the one the workspace shows. It names `grove edit --worktree .` | Once per session |
 
 - A rule reaches only a session that is running **and working right now**, with replies or tool calls moving since the last check. A paused, idle, waiting, blocked, errored or handed-off session is never contacted, and neither is one stuck in a single long tool call.
 - It never wakes or revives a session. One that has stopped is skipped.

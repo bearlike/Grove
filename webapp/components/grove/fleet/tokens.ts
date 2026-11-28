@@ -298,26 +298,52 @@ export function subagentRunAccent(run: SubagentRun): string | undefined {
 }
 
 /**
- * The rail's state pills: a SOFT tint of the claim's own hue, never a solid fill.
+ * ONE hue per claim, for every place the rail states it: the row's dot and the
+ * hover overview's Status and Phase marks read these tables, so a dot can never
+ * be one colour and the row it summarises another.
  *
- * A rail lists a dozen rows, and a solid destructive badge on each waiting one
- * turns the column into a wall of red that no single row can rise above. The
- * tint keeps the hue as the carrier (shape and word still lead, §4.7) while the
- * fleet card, a surface you stop on, keeps the solid `AGENT_TONE` badge. The
- * four keys are the rail's only claims: attention, and phase in its three
- * readings — in progress, handed off, and blocked.
+ *   attention  red    the agent is stuck (`blocked`) or failed (`error`)
+ *   blocked    amber  the phase reports blocked
+ *   done       green  the phase is `handoff`
+ *   progress   blue   any other phase, or none reported
+ *
+ * "Waiting for you" is deliberately not red: it is nearly always a finished turn.
  */
-const RAIL_PILL_ACCENT = {
-  attention: "border-transparent bg-destructive/15 text-destructive",
-  progress: "border-transparent bg-muted text-content-secondary",
-  done: "border-transparent bg-success/15 text-success",
-  blocked: "border-transparent bg-warning/15 text-warning",
+const RAIL_DOT_TONE = {
+  attention: "fill-destructive text-destructive",
+  progress: "fill-info text-info",
+  done: "fill-success text-success",
+  blocked: "fill-warning text-warning",
 } as const;
 
-export type RailPillTone = keyof typeof RAIL_PILL_ACCENT;
+export type RailDotTone = keyof typeof RAIL_DOT_TONE;
 
-export function railPillAccent(tone: RailPillTone): string {
-  return RAIL_PILL_ACCENT[tone];
+const RAIL_TEXT_TONE = {
+  attention: "text-destructive",
+  progress: "text-info",
+  done: "text-success",
+  blocked: "text-warning",
+} as const satisfies Record<RailDotTone, string>;
+
+type PhaseClaim = { readonly phase: TaskPhase; readonly blocked: boolean };
+
+/** The hue a phase claim wears wherever it is shown. */
+export function phaseTone(phase: PhaseClaim | null | undefined): Exclude<RailDotTone, "attention"> {
+  if (phase?.blocked) return "blocked";
+  return phase?.phase === "handoff" ? "done" : "progress";
+}
+
+/** The hue of the row as a whole: a stuck or failed agent outranks its phase. */
+export function railTone(agent: AgentState, phase: PhaseClaim | null | undefined): RailDotTone {
+  return agent === "blocked" || agent === "error" ? "attention" : phaseTone(phase);
+}
+
+export function railDotTone(tone: RailDotTone): string {
+  return RAIL_DOT_TONE[tone];
+}
+
+export function railTextTone(tone: RailDotTone): string {
+  return RAIL_TEXT_TONE[tone];
 }
 
 export function statusTone(status: WorkspaceStatus): BadgeVariant {

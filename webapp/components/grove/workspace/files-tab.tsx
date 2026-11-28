@@ -17,7 +17,7 @@ import {
   type FileDiffEntry,
   type FilesSource,
 } from "./files-source";
-import { CardGrid, SectionCard } from "@/components/grove/card";
+import { CardGrid, PanelSection, PanelSections } from "@/components/grove/card";
 import type { PanelTab } from "./selectors";
 
 /**
@@ -77,25 +77,25 @@ export function FilesTab({
  */
 export function FilesSkeleton() {
   return (
-    <CardGrid data-testid="files-tab" data-source="loading">
-      <SectionCard
+    <PanelSections data-testid="files-tab" data-source="loading">
+      <PanelSection
         icon={<FileDiffIcon />}
         title={<Skeleton className="h-3.5 w-32" />}
         description={<Skeleton className="h-3 w-64" />}
-        action={<Skeleton className="h-3.5 w-16" />}
+        summary={<Skeleton className="h-3.5 w-16" />}
         flush
       >
         <div className="divide-y divide-border" aria-hidden>
           {Array.from({ length: 5 }, (_, index) => (
-            <div key={index} className="flex items-center gap-2 px-3 py-2">
+            <div key={index} className="flex items-center gap-2 px-3 py-2.5">
               <Skeleton className="size-3.5 shrink-0" />
               <Skeleton className="h-3.5 min-w-0 flex-1" />
               <Skeleton className="h-3 w-12 shrink-0" />
             </div>
           ))}
         </div>
-      </SectionCard>
-    </CardGrid>
+      </PanelSection>
+    </PanelSections>
   );
 }
 
@@ -123,16 +123,13 @@ export function FilesView({
   const count = source.entries.length;
 
   return (
-    <CardGrid data-testid="files-tab" data-source="diff">
-      <SectionCard
+    <PanelSections data-testid="files-tab" data-source="diff">
+      <PanelSection
         icon={<FileDiffIcon />}
         title={`${count} changed file${count === 1 ? "" : "s"}`}
         description="Uncommitted changes in the working tree, as git reports them."
-        action={
-          <span
-            className="font-mono text-xs tabular-nums"
-            data-testid="file-edit-totals"
-          >
+        summary={
+          <span className="font-mono" data-testid="file-edit-totals">
             <span className="text-success">+{totals.additions}</span>{" "}
             <span className="text-destructive">−{totals.deletions}</span>
           </span>
@@ -144,7 +141,7 @@ export function FilesView({
             not — silence here would read as "this is everything". */}
         {source.truncated && (
           <p
-            className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground"
+            className="flex items-center gap-2 border-b border-border px-3 py-2.5 text-xs text-muted-foreground"
             data-testid="diff-truncated"
           >
             <ScissorsIcon className="size-3.5 shrink-0" aria-hidden />
@@ -155,14 +152,14 @@ export function FilesView({
 
         {/* No inner scroll: this card IS the tab, so bounding it would strand
             dead space under a clipped row and put a second scrollbar inside the
-            panel's own. `CardGrid` already scrolls. */}
-        <div className="divide-y divide-border">
+            panel's own. `PanelSections` already scrolls. */}
+        <div className="divide-y divide-border [&_[data-slot=collapsible-trigger]]:px-3 [&_[data-slot=collapsible-trigger]]:py-2.5">
           {source.entries.map((entry) => (
             <FileDiffRow key={entry.path} entry={entry} />
           ))}
         </div>
-      </SectionCard>
-    </CardGrid>
+      </PanelSection>
+    </PanelSections>
   );
 }
 

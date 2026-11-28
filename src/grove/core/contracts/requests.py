@@ -207,9 +207,14 @@ class CreateWorkspaceRequest(BaseModel):
     The source session is left untouched and keeps running; the new workspace
     gets its own session id (``claude --resume <id> --fork-session``, ``codex
     fork <id>`` or Codex ``thread/fork``). Unlike a plain resume this works for a
-    native session too. An agent whose tool cannot fork (OpenCode, mewbo
-    or generic) is refused with ``ResumeNotSupported`` (422) before any side
-    effect. Requires ``resume_session_id``. Create-only, never persisted."""
+    native session too. An agent whose tool cannot fork (a terminal OpenCode,
+    mewbo or generic) is refused with ``ResumeNotSupported`` (422) before any
+    side effect. Requires ``resume_session_id``. Create-only, never persisted.
+
+    A source session of ANOTHER agent kind makes the copy a migration. It is
+    accepted only where the agent's summary says ``seedable``, host runtime
+    only, and the new session is written from the source's messages before the
+    launch. ``SessionSeedError`` (502) when the target tool refuses them."""
 
     @model_validator(mode="after")
     def _fork_needs_source(self) -> CreateWorkspaceRequest:
@@ -328,10 +333,40 @@ class UpdateWorkspaceRequest(BaseModel):
     is rejected as ``agent_session_not_found`` rather than stored as a dead
     pointer that answers 200."""
 
+    worktree: str | None = Field(default=None, max_length=4096)
+    """The worktree the workspace's changes now live in, for an agent that moved
+    its work out of the checkout it was started in. Any path inside a worktree
+    of the same repository. ``None`` / omitted leaves it unchanged; ``""``
+    clears the correction. It moves what the changes, branch and commit reads
+    look at and nothing else: ``worktree_path`` is identity and stays."""
+
+    base: str | None = Field(default=None, min_length=1, max_length=512)
+    """The ref "since created" is measured from. Sets ``base_branch`` to it and
+    ``base_commit`` to the commit it resolves to now. ``None`` / omitted leaves
+    both unchanged."""
+
+    session: str | None = Field(default=None, min_length=1)
+    """The agent session to pin as this workspace's primary, as a unique
+    id-prefix. ``None`` / omitted leaves it unchanged. The same operation as
+    ``PUT /workspaces/{id}/session``, offered here so one request can carry
+    every correction."""
+
     @model_validator(mode="after")
     def _at_least_one_field(self) -> UpdateWorkspaceRequest:
-        if self.title is None and self.description is None and self.share is None:
-            raise ValueError("provide at least one of title, description, share")
+        if all(
+            value is None
+            for value in (
+                self.title,
+                self.description,
+                self.share,
+                self.worktree,
+                self.base,
+                self.session,
+            )
+        ):
+            raise ValueError(
+                "provide at least one of title, description, share, worktree, base, session"
+            )
         return self
 
     @model_validator(mode="after")

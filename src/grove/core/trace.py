@@ -1987,14 +1987,16 @@ class TraceInstrumentor:
                     trace_id=trace_id,
                     span_id=generation_span_id,
                     parent_span_id=agent_span_id,
-                    # Zero duration is the honest width, not a placeholder: the
-                    # transcript stamps a message once, when it was written, and
-                    # carries no request-start or first-token time. Generation
-                    # LATENCY is owned by the tiers that watch the call happen —
-                    # the agent's own native OTel spans and the wire-level proxy
-                    # — and this tier would have to invent it.
+                    # A harness that MEASURED the call (OpenCode stamps its
+                    # start, first token and end) gives the span its real
+                    # width. For one that stamps a message once, when it was
+                    # written, zero duration is the honest width and not a
+                    # placeholder: latency there is owned by the tiers that
+                    # watch the call happen, and this tier would have to
+                    # invent it.
                     start_time=message.timestamp,
-                    end_time=message.timestamp,
+                    end_time=max(message.completed_at or message.timestamp, message.timestamp),
+                    completion_start_time=message.first_token_at,
                     model=message.model,
                     usage=message.usage,
                     cost=self._estimate_cost(message.usage, message.model),

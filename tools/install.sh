@@ -7,28 +7,26 @@
 #
 # What it does:
 #   1. Installs `uv` if it's not already on PATH (via Astral's official script).
-#   2. Installs Grove as a uv tool, straight from the repo.
-#   3. Verifies the install and prints where Grove keeps its files.
+#   2. Installs Grove as a uv tool: the published release, which carries the
+#      prebuilt web dashboard.
+#   3. Verifies the install and names the next command, `grove setup`.
 #
 # Grove's distribution name is `grove-factory`: the name `grove` on PyPI
 # belongs to an unrelated log-collection framework, so a bare
-# `uv tool install grove` installs the wrong product. This script always
-# installs from the repo; use --git=<spec> or the env knobs to point
-# elsewhere.
+# `uv tool install grove` installs the wrong product.
 #
-# Env knobs: GROVE_REPO (owner/name), GROVE_REF (branch/tag),
-#            GROVE_EXTRAS (daemon|mcp|all|none)
+# Env knobs: GROVE_REF (a branch or tag to install from git instead of the
+#            release; a git install has no prebuilt dashboard),
+#            GROVE_REPO (owner/name, with GROVE_REF)
 
 set -euo pipefail
 
 REPO="${GROVE_REPO:-bearlike/Grove}"
-REF="${GROVE_REF:-current}"        # the public mirror's snapshot branch
-EXTRAS="${GROVE_EXTRAS:-daemon}"   # daemon = TUI + web-dashboard backend
+REF="${GROVE_REF:-}"
 
-if [ "${EXTRAS}" = "none" ]; then
-  SOURCE="grove @ git+https://github.com/${REPO}@${REF}"
-else
-  SOURCE="grove[${EXTRAS}] @ git+https://github.com/${REPO}@${REF}"
+SOURCE="grove-factory"
+if [ -n "${REF}" ]; then
+  SOURCE="grove-factory @ git+https://github.com/${REPO}@${REF}"
 fi
 
 for arg in "${@:-}"; do
@@ -37,7 +35,7 @@ for arg in "${@:-}"; do
     "" )       ;;
     *)
       echo "unknown flag: $arg" >&2
-      echo "usage: install.sh [--git=<spec>]   (env: GROVE_REPO, GROVE_REF, GROVE_EXTRAS)" >&2
+      echo "usage: install.sh [--git=<spec>]   (env: GROVE_REF, GROVE_REPO)" >&2
       exit 2
       ;;
   esac
@@ -67,7 +65,9 @@ if ! grove version; then
 fi
 
 echo
-echo "grove keeps its files here (created on first use):"
-grove debug
-echo
-echo "next:  cd <your git repo> && grove"
+# A release from before `grove setup` existed still installs; point it at the TUI.
+if grove setup --help >/dev/null 2>&1; then
+  echo "next:  $(command -v grove) setup     # agents, background services, skills, your shell"
+else
+  echo "next:  cd <your git repo> && grove"
+fi

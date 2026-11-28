@@ -60,15 +60,17 @@ export function AnnotationHost({ children }: { children: ReactNode }): ReactNode
       >
         {/* `h-full` is load-bearing (see the workspace split): the panel wraps
             its child in its own `overflow:auto` box, and a height-less child
-            grows to its full content and hands that box the scroll. */}
+            grows to its full content and hands that box the scroll.
+            This div IS the shell's page panel; a page that splits itself draws
+            its own panels inside and this one steps aside (`shell-panel`). */}
         <ResizablePanel id={PANELS[0]} defaultSize="55" minSize="30">
-          <div className="flex h-full min-h-0 min-w-0 flex-col">{children}</div>
+          <div className="shell-panel flex h-full min-h-0 min-w-0 flex-col" data-shell-pane="main">{children}</div>
         </ResizablePanel>
         {inPane ? (
           <>
             <SplitHandle />
             <ResizablePanel id={PANELS[1]} defaultSize="45" minSize="25">
-              <div className="flex h-full min-h-0 min-w-0 flex-col" data-testid="annotation-pane">
+              <div className="shell-panel flex h-full min-h-0 min-w-0 flex-col" data-shell-pane="aside" data-testid="annotation-pane">
                 <AnnotationChrome request={request} />
               </div>
             </ResizablePanel>

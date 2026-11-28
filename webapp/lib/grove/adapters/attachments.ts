@@ -34,8 +34,7 @@ export const MAX_ATTACHMENTS = 20;
  * the picker, never a guarantee — a drag-and-drop can carry anything, which is
  * why the size check below is a real check rather than a second hint.
  */
-export const ATTACHMENT_ACCEPT =
-  "image/*,text/*,application/pdf,application/json,application/xml,.md,.log,.diff,.patch,.yaml,.yml,.toml,.csv";
+export const ATTACHMENT_ACCEPT = "*";
 
 /** Why this file cannot be attached, or null when it can. */
 export function attachmentError(file: { name: string; size: number }): string | null {

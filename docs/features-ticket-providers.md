@@ -51,8 +51,10 @@ Grove keeps one comment on every ticket a workspace is working, and rewrites it 
 While a workspace runs, Grove watches every ticket attached to it and mails the agent when a person changes one.
 
 - A new title, a close, reopen or merge, a draft marked ready, an edited description, or a new comment arrives as one message listing each change.
+- Every comment is reported with its author, whoever wrote it. A pull request review is followed by what the reviewer wrote on each line.
+- The account Grove's token belongs to is marked as shared, because you and every agent comment through it and Grove cannot tell you apart.
 - Attaching starts it and detaching, pausing or killing stops it. There is nothing to register.
-- Grove's own writes never count, so its status comment cannot wake the agent in a loop.
+- Grove's own status comment and signed replies never count, so its progress updates cannot wake the agent in a loop.
 - Each ticket is read at most once a minute however many workspaces hold it, and the status comment shares that read.
 
 [Watches](features-watches.md#changes-to-your-attached-tickets) covers how it is built on the callback backbone.

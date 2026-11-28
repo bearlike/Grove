@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -18,13 +19,12 @@ import { SendKeysCard } from "@/components/grove/workspace/send-keys";
  * once through the button's own worded name. A chord rendered as two controls
  * would be two sequential sends, which is a different key.
  */
-function render(props?: { canInterrupt?: boolean; status?: "active" | "paused" }): string {
+function render(props?: { status?: "active" | "paused" }): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
       <SendKeysCard
         workspaceId="w1"
         status={props?.status ?? "active"}
-        canInterrupt={props?.canInterrupt ?? false}
       />
     </QueryClientProvider>,
   );
@@ -36,7 +36,7 @@ function buttons(html: string): string[] {
 }
 
 describe("Send keys buttons", () => {
-  it("draws each key as a bounded button, never a keycap on a transparent hit area", () => {
+  it("draws each key as one pressable button holding a keyboard cap", () => {
     const html = render();
     const keys = buttons(html).filter((tag) => tag.includes("send-key-"));
 
@@ -44,11 +44,13 @@ describe("Send keys buttons", () => {
     // are not keys, so this census deliberately identifies controls by their
     // stable delivery test id.
     expect(keys).toHaveLength(8);
-    // `outline` is the vendored variant that carries a border and a shadow;
-    // `ghost` carries neither, which was the defect.
-    expect(keys.every((tag) => tag.includes("border"))).toBe(true);
-    expect(keys.every((tag) => tag.includes('data-size="xs"'))).toBe(true);
-    expect(keys.every((tag) => tag.includes("min-h-[24px]"))).toBe(true);
+    // The button owns the press, the focus ring and the 24px floor
+    // (`.keyboard-press`); the cap inside is the picture (`.keyboard-key`).
+    expect(keys.every((tag) => tag.includes("keyboard-press"))).toBe(true);
+    const css = readFileSync("app/globals.css", "utf8");
+    expect(css).toMatch(/\.keyboard-press \{[^}]*min-height: 24px;/);
+    // A real key travels: the face moves down onto its skirt when pressed.
+    expect(css).toMatch(/\.keyboard-press:active \.keyboard-key \{\s*transform: translateY\(3px\);/);
   });
 
   it("puts a chord in ONE button with a separator that is not a third key", () => {
@@ -61,7 +63,7 @@ describe("Send keys buttons", () => {
     expect(chord).toContain(">+<");
     // Two caps and one separator — the `+` is a plain span, so a screen reader
     // and a hit test both see one control.
-    expect(chord?.match(/data-slot="kbd"/g)).toHaveLength(2);
+    expect(chord?.match(/class="keyboard-key"/g)).toHaveLength(2);
     expect(buttons(chord ?? "")).toHaveLength(1);
     expect(chord).toContain('aria-label="Send Ctrl+C"');
   });
@@ -80,21 +82,17 @@ describe("Send keys buttons", () => {
     }
     // The decorative caps are announced by nothing; the name above is the whole
     // announcement, so `Ctrl C` never reads as a second label after it.
-    expect(html.match(/aria-hidden="true"[^>]*data-slot="kbd-group"|data-slot="kbd-group"[^>]*aria-hidden="true"/g))
-      .toHaveLength(8);
+    // Nine caps for eight keys: the chord has two.
+    expect(html.match(/<kbd aria-hidden="true" class="keyboard-key"/g)).toHaveLength(9);
   });
 
-  it("inverts the keycap against the theme through the token pair, not a branch", () => {
+  it("colours the cap from its own per-theme tokens, never a call-site class", () => {
     const html = render();
+    const css = readFileSync("app/globals.css", "utf8");
 
-    // `bg-foreground`/`text-background` ARE the theme's maximum-contrast pair
-    // and they swap with it, so a dark cap on light and a light cap on dark is
-    // one class each rather than a `dark:` fork that could disagree with itself.
-    expect(html).toContain("bg-foreground");
-    expect(html).toContain("text-background");
-    // Scoped to this card: the vendored default must still be overridden here
-    // and left alone everywhere else.
-    expect(html).not.toContain("bg-muted text-muted-foreground");
+    expect(html).not.toContain("bg-foreground");
+    expect(css).toMatch(/:root \{\s*--key-top:/);
+    expect(css).toMatch(/\.dark \{\s*--key-top:/);
   });
 
   it("keeps the arrows as a directional cluster and the commands as a list", () => {
@@ -118,26 +116,14 @@ describe("Send keys buttons", () => {
     }
   });
 
-  it("keeps Cancel turn a separate provider action, never a ninth keycap", () => {
-    const html = render({ canInterrupt: true });
-    const cancel = html.match(/<button[^>]*data-testid="chat-interrupt"[\s\S]*?<\/button>/)?.[0];
+  it("leaves Cancel turn to the Session section's lifecycle, never a ninth keycap", () => {
+    const html = render();
 
-    expect(cancel).toBeDefined();
-    expect(cancel).toContain("Cancel turn");
-    // No keycap inside it: Cancel turn reaches the provider's own cancellation
-    // channel and is neither Ctrl+C nor Escape under another name.
-    expect(cancel).not.toContain('data-slot="kbd"');
-    expect(buttons(html).filter((tag) => tag.includes("send-key-") || tag.includes("chat-interrupt"))).toHaveLength(9);
+    expect(html).not.toContain('data-testid="chat-interrupt"');
+    expect(buttons(html).filter((tag) => tag.includes("send-key-"))).toHaveLength(8);
   });
 
-  it("disables every key when the workspace cannot take terminal input", () => {
-    const html = render({ status: "paused", canInterrupt: true });
-
-    // The card still mounts for the interrupt, and every KEY is disabled — the
-    // capability gate is unchanged by the restyle.
-    for (const tag of buttons(html)) {
-      if (tag.includes("chat-interrupt")) continue;
-      expect(tag).toContain("disabled");
-    }
+  it("is not mounted when the workspace cannot take terminal input", () => {
+    expect(render({ status: "paused" })).toBe("");
   });
 });

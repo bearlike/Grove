@@ -81,6 +81,10 @@ class WorkspaceStateView(BaseModel):
     # than as a zero baseline. Defaulted, so an older client decodes unchanged.
     base_commit: str | None = None
     worktree_path: str
+    # The worktree the changes are read from when the agent moved its work out
+    # of `worktree_path`; null means `worktree_path` itself. Defaulted, so an
+    # older client decodes unchanged.
+    work_path: str | None = None
     tmux_session: str
     agent_name: str
     status: WorkspaceStatus
@@ -186,6 +190,7 @@ class WorkspaceStateView(BaseModel):
             base_branch=s.base_branch,
             base_commit=s.base_commit,
             worktree_path=s.worktree_path,
+            work_path=s.work_path,
             tmux_session=s.tmux_session,
             agent_name=s.agent_name,
             status=s.status,

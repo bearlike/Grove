@@ -17,6 +17,7 @@ import pytest
 
 from grove.core import paths, tmux
 from grove.core.agents.hook import ClaudeHook, PendingQuestion
+from grove.core.agents.opencode import OpencodeAdapter
 from grove.core.config import GroveConfig
 from grove.core.contracts.branch_plan import RootBranch
 from grove.core.contracts.questions import QuestionAnswerItem, QuestionAnswerRequest
@@ -106,7 +107,12 @@ def manager(tmp_repo: Path, tmp_path: Path, steer: FakeNativeSteer) -> Workspace
                 "compact-fast": {
                     "description": "Compact on the fast model",
                     "steps": ["/model flash", "/compact", "/model {model}"],
-                }
+                },
+                "compact-here": {
+                    "description": "Compact, for OpenCode only",
+                    "steps": ["/compact"],
+                    "kinds": ["opencode"],
+                },
             },
         }
     )
@@ -186,6 +192,27 @@ def test_steer_verbs_take_the_control_channel_and_never_the_pane(
     # A named key is terminal input, and a native pane shows the worker's log.
     with pytest.raises(SteeringUnsupported, match="live terminal"):
         manager.send_keys(state.id, tmux.SendKey.TAB)
+
+
+def test_an_opencode_model_switch_takes_the_native_channel_and_never_a_typed_line(
+    manager: WorkspaceManager, fake_tmux: FakeTmux, steer: FakeNativeSteer
+) -> None:
+    """OpenCode's TUI sends a typed ``/model <id>`` to the model as a prompt.
+
+    Measured 2.4.3: the line costs a turn and changes nothing. So a native
+    session switches over its control channel, and a terminal one is refused
+    rather than typed into. A named command does work typed, so it is delivered.
+    """
+    native = manager.create(CreateWorkspaceRequest(agent_name="opencode", title="n"))
+    manager.switch_model(native.id, "litellm/haiku")
+    assert steer.models == [(native.id, "litellm/haiku")]
+
+    terminal = manager.create(CreateWorkspaceRequest(agent_name="opencode-terminal", title="t"))
+    with pytest.raises(CapabilityUnavailable, match="inside the agent's own UI"):
+        manager.switch_model(terminal.id, "litellm/haiku")
+    assert fake_tmux.sent_texts == []
+    manager.invoke_control(terminal.id, "review")
+    assert [text for _, text in fake_tmux.sent_texts] == ["/review"]
 
 
 def test_switch_effort_reaches_the_native_channel_with_a_listed_level_only(
@@ -483,6 +510,90 @@ def test_respawn_continues_the_native_session_rather_than_minting_a_new_one(
     # Nothing to re-deliver: the resumed conversation already holds the task.
     assert worker["initial_prompt"] == ""
     assert worker["resume"] is True
+
+
+def test_a_native_opencode_session_runs_under_grove_s_id_and_respawn_continues_it(
+    manager: WorkspaceManager, fake_tmux: FakeTmux, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OpenCode accepts a caller's session id, so the session is known by construction.
+
+    The owner creates the session under the id on its command, and creating an
+    id that exists returns it unchanged. So the same ``--session`` tokens mint
+    the launch's session and let a respawn pick the conversation back up.
+    """
+    state = manager.create(
+        CreateWorkspaceRequest(agent_name="opencode", title="n", initial_prompt="go")
+    )
+    pinned = state.agent_session_id
+    assert pinned is not None and pinned.startswith("ses_")
+    [(_, decoration)] = fake_tmux.launch_decorations
+    created = json.loads(Path(decoration[1]).read_text(encoding="utf-8"))
+    # The owner names the session after the workspace, so OpenCode's own apps
+    # do not list it under Grove's greeting.
+    assert created["command"] == ["opencode", "--session", pinned, "--title", "n"]
+    assert created["resume"] is False
+
+    monkeypatch.setattr(
+        WorkspaceManager, "_pinned_session_materialized", lambda self, agent, state: True
+    )
+    fake_tmux.sessions.discard(state.tmux_session)
+    fake_tmux.launch_decorations.clear()
+    respawned = manager.respawn(state.id)
+
+    assert respawned.agent_session_id == pinned
+    [(_, decoration)] = fake_tmux.launch_decorations
+    worker = json.loads(Path(decoration[1]).read_text(encoding="utf-8"))
+    assert worker["command"] == ["opencode", "--session", pinned, "--title", "n"]
+    assert (worker["resume"], worker["initial_prompt"]) == (True, "")
+
+
+def test_renaming_a_workspace_renames_its_opencode_session(
+    manager: WorkspaceManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A workspace starts under a generated id and is named later, usually by its agent."""
+    renames: list[tuple[str, str, str]] = []
+
+    def rename(_adapter: OpencodeAdapter, session_id: str, title: str, *, command: str) -> bool:
+        renames.append((session_id, title, command))
+        return True
+
+    monkeypatch.setattr(OpencodeAdapter, "rename_session", rename)
+    opencode = manager.create(CreateWorkspaceRequest(agent_name="opencode", title="wk-1a2b3c"))
+    claude = manager.create(CreateWorkspaceRequest(agent_name="claude", title="wk-4d5e6f"))
+
+    manager.update(opencode.id, title="parser validation")
+    manager.update(opencode.id, description="unrelated edit")
+    manager.update(claude.id, title="tokenizer fix")
+
+    # Only the title change, and only for the tool whose sessions have names.
+    assert renames == [(opencode.agent_session_id, "parser validation", "opencode")]
+
+
+def test_a_rename_opencode_refuses_still_renames_the_workspace(
+    manager: WorkspaceManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_adapter: OpencodeAdapter, session_id: str, title: str, *, command: str) -> bool:
+        raise OSError("opencode is not installed")
+
+    monkeypatch.setattr(OpencodeAdapter, "rename_session", fail)
+    state = manager.create(CreateWorkspaceRequest(agent_name="opencode", title="wk-1a2b3c"))
+
+    assert manager.update(state.id, title="parser validation").title == "parser validation"
+
+
+def test_a_terminal_opencode_launch_names_its_session_and_starts_on_the_task(
+    manager: WorkspaceManager, fake_tmux: FakeTmux
+) -> None:
+    """The TUI takes the session id and the first prompt as flags, and no model flag."""
+    state = manager.create(
+        CreateWorkspaceRequest(
+            agent_name="opencode-terminal", title="t", initial_prompt="go", model="litellm/haiku"
+        )
+    )
+
+    assert state.agent_session_id is not None
+    [(_, decoration)] = fake_tmux.launch_decorations
+    assert decoration == ["--session", state.agent_session_id, "--prompt", "go"]
 
 
 def test_respawn_mints_when_the_pinned_session_never_materialized(
@@ -792,9 +903,47 @@ def test_a_terminal_workspace_refuses_a_grove_command_rather_than_typing_it(
     back would switch the model back before the compaction ran."""
     state = manager.create(CreateWorkspaceRequest(agent_name="claude-terminal", title="tui"))
 
-    with pytest.raises(CapabilityUnavailable, match="native Claude Code"):
+    with pytest.raises(CapabilityUnavailable, match="native Claude Code and OpenCode"):
         manager.send_message(state.id, "/grove:compact-fast")
     assert fake_tmux.sent_texts == []
+    assert steer.macros == []
+
+
+def test_a_native_opencode_session_runs_a_grove_command(
+    manager: WorkspaceManager, steer: FakeNativeSteer
+) -> None:
+    """OpenCode's owner waits on the server for each step, as Claude Code's does."""
+    state = manager.create(CreateWorkspaceRequest(agent_name="opencode", title="oc", native=True))
+
+    manager.invoke_control(state.id, "grove:compact-here")
+
+    assert steer.macros == [(state.id, {"name": "compact-here", "steps": ["/compact"]})]
+    names = [c.name for c in manager.session_controls(state.id).commands if c.scope == "grove"]
+    # Offered: the unscoped command and the one scoped to this kind.
+    assert names == ["grove:compact-fast", "grove:compact-here"]
+
+
+def test_a_grove_command_scoped_to_other_kinds_is_neither_offered_nor_run(
+    manager: WorkspaceManager, steer: FakeNativeSteer
+) -> None:
+    """A step names a model in one tool's vocabulary, so a command can be kept to that tool."""
+    state = manager.create(CreateWorkspaceRequest(agent_name="claude", title="native"))
+
+    names = [c.name for c in manager.session_controls(state.id).commands if c.scope == "grove"]
+    assert names == ["grove:compact-fast"]
+    with pytest.raises(CapabilityUnavailable, match="declared for opencode sessions"):
+        manager.invoke_control(state.id, "grove:compact-here")
+    assert steer.macros == []
+
+
+def test_a_native_codex_session_still_refuses_a_grove_command(
+    manager: WorkspaceManager, steer: FakeNativeSteer
+) -> None:
+    """Codex's app server has no command to wait on, so its steps could not be ordered."""
+    state = manager.create(CreateWorkspaceRequest(agent_name="codex", title="cx", native=True))
+
+    with pytest.raises(CapabilityUnavailable, match="report when each step finishes"):
+        manager.invoke_control(state.id, "grove:compact-fast")
     assert steer.macros == []
 
 

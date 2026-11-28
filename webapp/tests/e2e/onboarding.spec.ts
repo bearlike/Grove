@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { DEMO_WORKSPACE_ID } from "../../components/grove/onboarding/demo-workspace";
-import { buildSteps } from "../../components/grove/onboarding/steps";
+import { ONBOARDING_STEPS } from "../../components/grove/onboarding/steps";
 
 /**
  * The tour is a browser-only artifact: a mask cut over a live rectangle and a
@@ -63,7 +63,7 @@ async function expectHoleOver(page: Page, anchor: Locator): Promise<void> {
   expect(card!.y + card!.height).toBeLessThanOrEqual(viewport.height);
 }
 
-const STEPS = buildSteps({ workspaceId: DEMO_WORKSPACE_ID, hasDiagram: true });
+const STEPS = ONBOARDING_STEPS;
 
 test.describe("onboarding tour", () => {
   test("opens once on a first visit, and never again", async ({ page }) => {
@@ -80,7 +80,7 @@ test.describe("onboarding tour", () => {
     await expect(card).toBeHidden();
   });
 
-  test("walks all eighteen steps across both routes with the hole on the anchor", async ({ page }) => {
+  test("walks all thirteen stops across the three routes with the hole on the anchor", async ({ page }) => {
     await seen(page);
     // The demo workspace's Diagram tab embeds the hosted draw.io editor; the
     // tour only needs the TAB, so the editor is stubbed the way diagram.spec
@@ -92,36 +92,51 @@ test.describe("onboarding tour", () => {
     await openTour(page);
 
     const card = page.getByTestId("onboarding-card");
-    expect(STEPS).toHaveLength(18);
+    expect(STEPS).toHaveLength(13);
     for (const [index, step] of STEPS.entries()) {
       await expect(card).toHaveAttribute("data-step", String(index), { timeout: 15_000 });
       await expect(card.getByRole("heading", { name: step.title })).toBeVisible();
       const anchor = page.locator(step.selector).first();
       await expect(anchor, `${step.title} anchor`).toBeVisible({ timeout: 15_000 });
-      if (step.position !== "center") await expectHoleOver(page, anchor);
+      // A stop with its own padding or a union hole is not the padded anchor.
+      if (step.position !== "center" && !step.highlight && !step.padding) await expectHoleOver(page, anchor);
+      // A stop about a menu shows the menu, open.
+      if (step.open) await expect(page.locator(step.open)).toHaveAttribute("aria-expanded", "true");
       // The transcript step must show the SAMPLE'S turns, promptly: the demo
       // is written into the activity cache on open, so the page resolves a
       // session immediately instead of waiting for a stream reconnect.
-      if (step.title === "The transcript") {
+      if (step.title === "Transcript and steering") {
         await expect(page.getByTestId("transcript").first()).toContainText("Add a health endpoint", { timeout: 5_000 });
         await expect(page.getByText("Pick a session to follow")).toHaveCount(0);
       }
       // The Info step is where the demo's populated state is on screen: two
       // tickets, a phase claim with a checklist, runtime facts and identity.
-      if (step.title === "Task, tickets and lifecycle") {
+      if (step.title === "The work panel") {
+        await expect(page).toHaveURL(new RegExp(`/w/${DEMO_WORKSPACE_ID}`));
+        await expect(page.getByTestId("shell-header")).toContainText("Sample ·");
+        await expect(page.getByTestId("queue-card")).toBeVisible();
+      }
+      if (step.title === "Draw with the agent") {
+        await expect(page.getByTestId("work-panel-tab-diagram")).toHaveAttribute("data-state", "active");
+      }
+      // The board stop is samples only, and its cards change column by themselves.
+      if (step.title === "The board") {
+        const cards = page.getByTestId("fleet-board-card");
+        await expect(cards).toHaveCount(7);
+        const counts = (): Promise<string> =>
+          page.getByTestId("fleet-board-column").evaluateAll((columns) => columns.map((column) => column.getAttribute("data-count")).join(","));
+        const before = await counts();
+        await expect.poll(counts, { timeout: 6_000 }).not.toBe(before);
+      }
+      if (step.title === "Task, tickets and artifacts") {
+        await expect(page.getByTestId("artifact-refs")).toContainText("Implementation plan");
         await expect(page.getByTestId("ticket-refs")).toContainText("412");
         await expect(page.getByTestId("ticket-refs")).toContainText("418");
         await expect(page.getByTestId("task-phase-summary")).toBeVisible();
       }
       if (index < STEPS.length - 1) await page.getByTestId("onboarding-next").click();
     }
-    // The workspace walk ran on the DEMO workspace — populated Info, two
-    // tickets, a queued follow-up and an open Diagram tab — and the demo is
-    // torn down with the tour: the route leaves it and nothing invented stays.
-    await expect(page).toHaveURL(new RegExp(`/w/${DEMO_WORKSPACE_ID}`));
-    await expect(page.getByTestId("shell-header")).toContainText("Sample ·");
-    await expect(page.getByTestId("queue-card")).toBeVisible();
-    await expect(page.getByTestId("work-panel-tab-diagram")).toHaveAttribute("data-state", "active");
+    // The demo is torn down with the tour: the route leaves it and nothing invented stays.
     await page.getByTestId("onboarding-next").click();
     await expect(card).toBeHidden();
     await expect(page).toHaveURL(/\/$/);
@@ -138,15 +153,11 @@ test.describe("onboarding tour", () => {
     await page.goto("/");
     await openTour(page);
     const card = page.getByTestId("onboarding-card");
-    // Step 8 (index 7) stages the sample image; the chip row pushes the
-    // toolbar down AFTER the step has been measured.
-    for (let i = 0; i < 7; i += 1) await page.getByTestId("onboarding-next").click();
-    await expect(card).toHaveAttribute("data-step", "7");
+    // Stop 6 (index 5) stages the sample image and opens the annotation pane
+    // beside the page, which re-flows everything AFTER the stop was measured.
+    for (let i = 0; i < 5; i += 1) await page.getByTestId("onboarding-next").click();
+    await expect(card).toHaveAttribute("data-step", "5");
     await expect(page.getByTestId("launch-attachments")).toContainText("tour-sample-annotated-photo.webp", { timeout: 15_000 });
-    await expectHoleOver(page, page.getByTestId("launch-attach"));
-    // Step 9 (index 8) opens the annotation pane beside the page, which
-    // re-flows everything; the popover must stay in the viewport.
-    await page.getByTestId("onboarding-next").click();
     await expect(page.getByTestId("annotation-pane")).toBeVisible({ timeout: 15_000 });
     await expectHoleOver(page, page.getByTestId("annotation-pane"));
   });

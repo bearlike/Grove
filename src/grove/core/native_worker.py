@@ -88,6 +88,9 @@ _SPOOL_RETRY_STATUSES: Final = frozenset({404, 409, *range(500, 600)})
 # growth after a provider frame arrived and nothing had landed yet: a provider
 # flushes its transcript line shortly after it emits the frame, not before.
 _MIRROR_SETTLE_SECONDS: Final = 0.5
+# What the agent's own Grove MCP server needs to reach this daemon, for a
+# provider whose MCP entry takes an explicit environment.
+_MCP_ENV: Final = ("GROVE_MAILBOX_URL", "GROVE_MAILBOX_SOCKET", "GROVE_API_URL", "GROVE_API_TOKEN")
 
 
 def _read_at(path: Path, offset: int, limit: int) -> bytes:
@@ -507,27 +510,30 @@ class NativeWorker:
                 fork_from=fork_from,
             )
         if self.config.provider == "opencode":
-            # `opencode serve` owns an HTTP control plane, not the terminal CLI
-            # grammar. Carry the create-time model into the owner so every prompt
-            # uses OpenCode's per-message `{providerID, modelID}` resource.
-            command = list(self.config.command)
-            model: str | None = None
-            try:
-                index = command.index("--model")
-                model = command[index + 1]
-                del command[index : index + 2]
-            except (ValueError, IndexError):
-                pass
-            if model:
-                env["GROVE_OPENCODE_MODEL"] = model
+            # `opencode serve` takes no MCP flag, so Grove's server entry rides the
+            # launch's inline config: for this owned launch only, leaving the
+            # user's own config intact.
+            grove_env = (
+                "GROVE_MAILBOX_URL",
+                "GROVE_MAILBOX_SOCKET",
+                "GROVE_API_URL",
+                "GROVE_API_TOKEN",
+            )
+            grove_mcp = {
+                "type": "local",
+                "command": [sys.executable, "-m", "grove.mcp"],
+                "environment": {name: env[name] for name in grove_env if name in env},
+            }
             return OpencodeNativeOwner(
-                command,
+                self.config.command,
                 Path.cwd(),
                 env=env,
                 timeout_seconds=self.config.timeout_seconds,
                 emit=self.emit,
                 asks=self._asks,
-                trace=self.trace,
+                # Observed, not only printed: the live step is folded from these.
+                trace=self._observe,
+                mcp_servers={"grove": grove_mcp},
             )
         raise ValueError("mailbox native worker supports Claude Code, Codex and OpenCode only")
 

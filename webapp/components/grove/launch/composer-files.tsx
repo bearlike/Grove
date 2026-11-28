@@ -30,18 +30,16 @@ import { LAUNCH_TESTIDS } from "./launch-state";
  */
 export function LaunchAttachmentChips({
   files,
-  pendingReAdd = [],
   onRemove,
   onReplace,
 }: {
   readonly files: readonly StagedAttachment[];
-  readonly pendingReAdd?: readonly string[];
   readonly onRemove: (index: number) => void;
   /** Overwrite the row at `index` — what an annotation save hands back. */
   readonly onReplace: (index: number, file: File) => void;
 }): ReactNode {
   const openAnnotator = useAnnotationUi((state) => state.open);
-  if (files.length === 0 && pendingReAdd.length === 0) return null;
+  if (files.length === 0) return null;
   return (
     <ComposerAttachments data-testid={LAUNCH_TESTIDS.attachments}>
       {files.map((file, index) => (
@@ -73,12 +71,6 @@ export function LaunchAttachmentChips({
             })
           }
         />
-      ))}
-      {pendingReAdd.map((name) => (
-        // Metadata survived navigation, not file bytes. No upload was attempted.
-        <p key={`re-add-${name}`} role="status" className="text-content-tertiary text-xs">
-          <span>Re-add file</span>: <span className="text-content-secondary">{name}</span>
-        </p>
       ))}
     </ComposerAttachments>
   );

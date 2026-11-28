@@ -153,8 +153,15 @@ class _ReadySource:
 
     def __init__(self, roots: object, callback: Callable[..., object], **kwargs: Any) -> None:
         self.roots, self.callback, self.kwargs = tuple(roots), callback, kwargs
-        self.started = self.ready = self.closed = False
+        self.started = self.ready = self.closed = self.stopped = False
         self.created.append(self)
+
+    @property
+    def arming(self) -> tuple[object, ...]:
+        return (self.callback, self.kwargs.get("recursive", False), frozenset(self.roots))
+
+    def retarget(self, other: _ReadySource) -> None:
+        self.roots = other.roots
 
     async def start(self) -> None:
         self.started = True

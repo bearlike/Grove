@@ -1272,6 +1272,11 @@ export interface paths {
          *     Returns the NEW workspace once it is provisioned, like ``POST /workspaces``.
          *     Unkeyed on the lifecycle runner for the same reason create is: the
          *     serializing id is minted by the call, and the source is only read.
+         *
+         *     The body is optional, so a client that sends none still forks onto the
+         *     same agent. Naming an agent of another kind moves the conversation to
+         *     it: 422 ``resume_not_supported`` when that tool has no way in, 502
+         *     ``session_seed_failed`` when it refused the conversation.
          */
         post: operations["fork_workspace_workspaces__ws_id__fork_post"];
         delete?: never;
@@ -2920,6 +2925,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{ws_id}/attachments/{attachment_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Attachment Content
+         * @description The bytes of one file a person attached to a message.
+         *
+         *     Addressed by the upload's id, never a path. Octet-stream with
+         *     ``nosniff`` for the reason the artifact route states: an uploaded HTML
+         *     or SVG must download, never render on the dashboard's origin.
+         */
+        get: operations["read_attachment_content_workspaces__ws_id__attachments__attachment_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3136,6 +3165,11 @@ export interface components {
              *     ]
              */
             runtimes: ("host" | "container" | "remote")[];
+            /**
+             * Seedable
+             * @default false
+             */
+            seedable: boolean;
         };
         /**
          * ArtifactAttachRequest
@@ -3743,6 +3777,8 @@ export interface components {
             total_workspaces: number;
             /** Needs Attention */
             needs_attention: number;
+            /** Node */
+            node?: string | null;
         };
         /**
          * DefaultsScope
@@ -3866,7 +3902,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "user" | "assistant" | "tool" | "summary" | "status" | "notification" | "question" | "file_edit" | "todo" | "compaction";
+            role: "user" | "assistant" | "reasoning" | "tool" | "summary" | "status" | "notification" | "question" | "file_edit" | "todo" | "compaction";
             /** Text */
             text: string;
             question?: components["schemas"]["AgentQuestionView"] | null;
@@ -4710,6 +4746,12 @@ export interface components {
             name?: string | null;
             /** Context Window */
             context_window?: number | null;
+            /** Score */
+            score?: number | null;
+            /** Output Cost */
+            output_cost?: number | null;
+            /** Speed */
+            speed?: number | null;
         };
         /**
          * MoneyView
@@ -5010,6 +5052,8 @@ export interface components {
             workspaces: components["schemas"]["WorkspaceActivityView"][];
             /** Error */
             error?: string | null;
+            /** Node */
+            node?: string | null;
         };
         /**
          * ProjectIdentity
@@ -6655,6 +6699,12 @@ export interface components {
             share?: boolean | null;
             /** Share Session Id */
             share_session_id?: string | null;
+            /** Worktree */
+            worktree?: string | null;
+            /** Base */
+            base?: string | null;
+            /** Session */
+            session?: string | null;
         };
         /**
          * UsageActivityBucketView
@@ -7647,6 +7697,8 @@ export interface components {
             fleet?: components["schemas"]["FleetProgressView"] | null;
             /** Branch */
             branch?: string;
+            /** Node */
+            node?: string | null;
         };
         /**
          * WorkspaceDefaults
@@ -7932,6 +7984,8 @@ export interface components {
             base_commit?: string | null;
             /** Worktree Path */
             worktree_path: string;
+            /** Work Path */
+            work_path?: string | null;
             /** Tmux Session */
             tmux_session: string;
             /** Agent Name */
@@ -8050,6 +8104,18 @@ export interface components {
          * @enum {string}
          */
         WorkspaceStatus: "running" | "paused" | "error" | "active" | "idle" | "offline" | "orphaned" | "provisioning";
+        /**
+         * _ForkBody
+         * @description Fork request body. ``agent_name`` names the agent the copy runs.
+         *
+         *     ``None`` keeps the source's own agent. An agent of another kind moves the
+         *     conversation to that tool. Module-scope for the same reason as
+         *     ``_PauseBody`` above.
+         */
+        _ForkBody: {
+            /** Agent Name */
+            agent_name?: string | null;
+        };
         /**
          * _HookIngestBody
          * @description Native Claude Code http-hook payload — permissive by design.
@@ -10220,7 +10286,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["_ForkBody"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -12255,6 +12325,38 @@ export interface operations {
             path: {
                 ws_id: string;
                 artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_attachment_content_workspaces__ws_id__attachments__attachment_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ws_id: string;
+                attachment_id: string;
             };
             cookie?: never;
         };

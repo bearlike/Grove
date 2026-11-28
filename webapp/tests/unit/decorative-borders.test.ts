@@ -12,23 +12,20 @@ const token = (selector: string, name: string): string => {
 };
 
 describe("decorative border tokens", () => {
-  it("makes decorative edge output an exact 30:70 source-to-surface mix", () => {
+  it("draws decorative edges opaque, straight from their source", () => {
     for (const selector of [":root", ".dark"]) {
-      expect(token(selector, "--border")).toBe(
-        "color-mix(in srgb, var(--border-source) 30%, transparent)",
-      );
-      expect(token(selector, "--surface-edge")).toBe(
-        "color-mix(in srgb, var(--surface-edge-source) 30%, transparent)",
-      );
+      expect(token(selector, "--border")).toBe("var(--border-source)");
+      expect(token(selector, "--surface-edge")).toBe("var(--surface-edge-source)");
       expect(token(selector, "--sidebar-border")).toBe("var(--border)");
     }
   });
 
-  it("keeps decorative source colors outside the transparent output", () => {
-    expect(css).toContain("--border-source: oklch(0.83 0.006 286);");
-    expect(css).toContain("--surface-edge-source: oklch(0.82 0.007 286);");
-    expect(css).toContain("--border-source: oklch(0.36 0.008 286);");
-    expect(css).toContain("--surface-edge-source: oklch(0.36 0.008 286);");
+  it("keeps the source colours the fills derive from", () => {
+    // #e0e0e0 light (firmer, for the Linear-style planes) and #303030 dark.
+    expect(token(":root", "--border-source")).toBe("oklch(0.9067 0 0)");
+    expect(token(":root", "--surface-edge-source")).toBe("oklch(0.9067 0 0)");
+    expect(token(".dark", "--border-source")).toBe("oklch(0.3092 0 0)");
+    expect(token(".dark", "--surface-edge-source")).toBe("oklch(0.3092 0 0)");
     expect(token(":root", "--attachment-card-end")).toBe(
       "color-mix(in oklab, var(--surface-edge-source) 28%, var(--surface-raised))",
     );
@@ -39,8 +36,9 @@ describe("decorative border tokens", () => {
   });
 
   it("gives every interactive control the one resting control tier", () => {
-    expect(token(":root", "--edge-control")).toBe("oklch(0.88 0.009 286)");
-    expect(token(".dark", "--edge-control")).toBe("oklch(0.28 0.009 286)");
+    // One step past the divider in each theme, so a control's edge outranks it.
+    expect(token(":root", "--edge-control")).toBe("oklch(0.8699 0 0)");
+    expect(token(".dark", "--edge-control")).toBe("oklch(0.36 0 0)");
     expect(token(":root", "--input")).toBe("oklch(0.594 0.008 286)");
     expect(token(".dark", "--input")).toBe("oklch(0.56 0.008 286)");
     expect(token(":root", "--ring")).toBe("oklch(0.594 0.008 286)");

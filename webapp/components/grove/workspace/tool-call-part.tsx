@@ -48,6 +48,41 @@ function carriedFileEdit(props: ToolCallMessagePartProps): FileEditPartData | nu
   return carried && typeof carried.displayPath === "string" ? carried : null;
 }
 
+/** The reasoning the adapter folded into this run, read the same defensive way. */
+function carriedThought(part: unknown): string | null {
+  const carried = (part as { groveThought?: unknown } | undefined)?.groveThought;
+  return typeof carried === "string" && carried.trim() ? carried : null;
+}
+
+/** The mark a thought row and a run of thoughts wear. */
+const THOUGHT_ICON = "fluent-color:chat-more-24";
+
+/**
+ * One block of the model's reasoning, closed until a reader opens it.
+ *
+ * It rides the run as a step because that is where it happened: between two
+ * calls. Its first line is the row, the way a call's target is.
+ */
+function ThoughtStep({ text }: { text: string }): ReactNode {
+  const first = text.trim().split("\n", 1)[0] ?? "";
+  return (
+    <ToolTimelineStep
+      verb="Thought"
+      chip={first}
+      summary={first}
+      icon={THOUGHT_ICON}
+      running={false}
+      status="ok"
+      name="Thought"
+      metadata={null}
+    >
+      <p className="text-content-secondary text-sm leading-relaxed whitespace-pre-wrap" data-testid="thought-body">
+        {text.trim()}
+      </p>
+    </ToolTimelineStep>
+  );
+}
+
 /** Cataloged actions retain the provider request/response and native per-call identity. */
 export function ToolCallPart(props: ToolCallMessagePartProps): ReactNode {
   const call = asToolCall(props.artifact);
@@ -65,6 +100,8 @@ export function ToolCallPart(props: ToolCallMessagePartProps): ReactNode {
   // sent something it received.
   const incoming = incomingMailbox(props);
   if (incoming) return <AgentMessage message={incoming} />;
+  const thought = carriedThought(props);
+  if (thought) return <ThoughtStep text={thought} />;
 
   const message = call ? outgoingAgentMessage(call) : null;
   if (message && call) return (
@@ -303,9 +340,11 @@ export function ToolCallGroup({
   const parts = useAuiState(state => state.message.parts);
   const serverIcons = useToolIcons();
   const { summary, stats } = useMemo(() => {
+    // A thought is not a step the agent took, so it is left out of the tally.
+    const thoughts = indices.filter(index => carriedThought(parts[index]) !== null).length;
     const steps = indices.flatMap(index => {
       const part = parts[index];
-      if (part?.type !== "tool-call") return [];
+      if (part?.type !== "tool-call" || carriedThought(part) !== null) return [];
       const call = asToolCall(part.artifact);
       const step = toolPresentation(call?.name || part.toolName, call?.input, part.argsText, serverIcons);
       // The diff is the only honest source for a change count — the tool name
@@ -315,7 +354,12 @@ export function ToolCallGroup({
       if (!edit) return [step];
       return [{ ...step, fileStat: { file: edit.path, ...fileEditCounts(edit) } }];
     });
-    return { summary: toolTimelineSummary(steps), stats: toolTimelineStats(steps) };
+    // A run of thoughts alone has no step to name, and "Tool activity" would
+    // claim work that did not happen.
+    const summary = steps.length === 0 && thoughts > 0
+      ? { label: thoughts === 1 ? "Thought" : `${thoughts} thoughts`, icons: [THOUGHT_ICON] }
+      : toolTimelineSummary(steps);
+    return { summary, stats: toolTimelineStats(steps) };
   }, [parts, indices, serverIcons]);
   const running = countStatus(parts, indices, "running");
   const failed = countStatus(parts, indices, "error");

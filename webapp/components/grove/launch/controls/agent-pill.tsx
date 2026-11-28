@@ -10,9 +10,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { LaunchPill, type LaunchPillOption } from "../control-pill";
+import { ModelMenuCurrent, ModelMenuRule } from "@/components/grove/model-menu";
+import { LaunchPill, LaunchPillMenu, type LaunchPillOption } from "../control-pill";
+import { ProfilePill, profileLabels } from "./profile-pill";
+import { currentPreview } from "@/lib/grove/adapters/launch";
 import { agentTools } from "@/lib/grove/adapters/launch-flow";
-import { LAUNCH_TESTIDS, useLaunchControls, useLaunchProblem } from "../launch-state";
+import { LAUNCH_TESTIDS, useLaunchControls, useLaunchRepo, useLaunchProblem } from "../launch-state";
 import { useWorkspaceDefaults } from "@/lib/grove/hooks/launch";
 import { useAgents } from "@/lib/grove/hooks/queries";
 import type { AgentSummaryView } from "@/lib/grove/api";
@@ -41,10 +44,13 @@ export function agentDescription(agent: AgentSummaryView): string | undefined {
  * because the default belongs to the entry (`launch-state` RULE 1b).
  */
 export function AgentPill(): ReactNode {
-  const { values, set } = useLaunchControls();
+  const state = useLaunchControls();
+  const repo = useLaunchRepo();
+  const { values, set } = state;
+  const preview = currentPreview(state);
   const problem = useLaunchProblem("agentName");
-  const agents = useAgents(values.repoRoot);
-  const defaults = useWorkspaceDefaults(values.repoRoot);
+  const agents = useAgents(repo);
+  const defaults = useWorkspaceDefaults(repo);
   const offered = useMemo(() => agents.data ?? [], [agents.data]);
   // One row per TOOL, grouped from the roster the engine returned; the entry
   // (profile) within a tool is the ProfilePill's question, and only appears
@@ -89,8 +95,41 @@ export function AgentPill(): ReactNode {
         ? "No agents configured for this project"
         : undefined;
 
+  // The closed pill names tool AND profile, the way the project pill names
+  // project and placement; a tool with one entry has no profile to name.
+  const profiles = selectedTool?.profiles ?? [];
+  const profileName = preview?.agent_name ?? selectedAgent;
+  const profileLabel =
+    profiles.length < 2
+      ? null
+      : profileLabels(profiles.map((profile) => profile.name))[
+          profiles.findIndex((profile) => profile.name === profileName)
+        ] ?? null;
+  const toolLabel = selectedTool?.label ?? selectedAgent ?? null;
+  const label = toolLabel === null ? "Agent" : [toolLabel, profileLabel].filter(Boolean).join(" · ");
+
   return (
+    <LaunchPillMenu
+      kind="agent"
+      ariaLabel="Agent"
+      label={label}
+      leading={selectedAgent ? <AgentMark agentName={selectedAgent} /> : undefined}
+      disabledReason={disabledReason}
+      error={problem}
+      current={
+        <ModelMenuCurrent
+          mark={selectedAgent ? <AgentMark agentName={selectedAgent} /> : undefined}
+          name={toolLabel ?? "No agent"}
+          description={
+            profileLabel ??
+            (nativeResolved === null ? "Choose an agent to start" : sessionModeLabel(nativeResolved))
+          }
+        />
+      }
+    >
+    <ModelMenuRule />
     <LaunchPill
+      row="Agent"
       kind="agent"
       ariaLabel="Agent"
       value={selectedTool?.kind ?? null}
@@ -139,5 +178,7 @@ export function AgentPill(): ReactNode {
         </div>
       ) : null}
     </LaunchPill>
+    <ProfilePill row />
+    </LaunchPillMenu>
   );
 }

@@ -100,7 +100,10 @@ describe("the workspace composer model menu", () => {
     // crushed the two together. Spacing lives at the theme boundary so all
     // three pickers agree — see `model-selector-group` in globals.css.
     expect(text).not.toContain("h-[26px]");
-    expect(text).toContain("<ModelSelector.Group heading={namespace || undefined}>");
+    // The namespace is still printed once, as the heading `modelRows` gives the
+    // catalog-ordered group (a provider sort heads each group by vendor instead).
+    expect(text).toContain("modelRows(models, prefs, namespace || undefined)");
+    expect(text).toContain("<ModelSelector.Group key={group.heading ?? \"\"} heading={group.heading}>");
     expect(text).toContain("data-testid=\"composer-model-pending\"");
   });
 

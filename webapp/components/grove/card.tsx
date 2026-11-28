@@ -1,7 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { ChevronRightIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
 import {
   Card,
@@ -27,6 +27,10 @@ import { cn } from "@/lib/utils";
  *   card title  `text-sm font-medium`     · body       `text-sm`
  *   secondary   `text-xs text-content-tertiary`
  *   identifiers `font-mono text-xs`       · numbers add `tabular-nums`
+ *
+ * The work panel's sections are cards too (`PanelSection`), on the same scale:
+ * `p-3` inside a body, `gap-3` between a body's groups, `gap-2` between a
+ * group's label and its content. Rows inside a flush list carry `px-3`.
  *
  * The spacing scale is equally short: `p-3` inside a card body, `gap-2` between
  * a body's own rows, `gap-3` between cards. Three values, no others.
@@ -140,6 +144,117 @@ export function SectionCard({
 }
 
 /**
+ * The work panel's column: a stack of `PanelSection` cards on the panel,
+ * scrolling inside the pane. It pads and spaces exactly as `CardGrid` does,
+ * so a tab does not shift when it swaps one for the other.
+ */
+export function PanelSections({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      className={cn("@container flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-background p-3", className)}
+      {...props}
+    />
+  );
+}
+
+/**
+ * One foldable group in the work panel: a card whose header band is the whole
+ * fold target, and a body under it. Folded, the card is its header alone.
+ *
+ * `summary` stays visible folded or not, so a closed section still answers
+ * "what is in here". `action` holds real controls and sits outside the fold
+ * button, because a button cannot contain one.
+ *
+ * `defaultOpen` may change after mount (tickets arrive late); it applies until
+ * the reader folds the section themselves, and their choice then wins.
+ * shortcut: the choice lives in memory only, persist it if a fold must survive a tab switch.
+ */
+export function PanelSection({
+  icon,
+  title,
+  summary,
+  description,
+  action,
+  defaultOpen = true,
+  flush = false,
+  children,
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof Card>, "title"> & {
+  icon?: ReactNode;
+  title: ReactNode;
+  summary?: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  defaultOpen?: boolean;
+  /** Drops the body's gutter for a list whose rows pad themselves. */
+  flush?: boolean;
+}) {
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? defaultOpen;
+  return (
+    <CardShell className={cn("panel-section", className)} data-open={open} {...props}>
+      <CardHeader className="surface-header flex min-h-10 items-center justify-between gap-2 px-3 py-0">
+        <h3 className="flex min-w-0 flex-1 self-stretch">
+          {/* The ring is inset: the card clips, so an outset one loses its top edge. */}
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setChosen(!open)}
+            className="flex min-w-0 flex-1 items-center gap-2 text-start text-sm font-medium text-content-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            data-testid="panel-section-toggle"
+          >
+            {icon && (
+              <span className="flex size-4 shrink-0 items-center justify-center text-content-tertiary [&_svg]:size-4">
+                {icon}
+              </span>
+            )}
+            <span className="min-w-0 shrink-0 truncate">{title}</span>
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-3.5 shrink-0 text-content-tertiary transition-transform", !open && "-rotate-90")}
+            />
+            {summary && (
+              <span className="ms-auto min-w-0 truncate ps-2 text-xs font-normal text-content-tertiary tabular-nums">
+                {summary}
+              </span>
+            )}
+          </button>
+        </h3>
+        {action && <CardAction className="flex shrink-0 items-center self-center">{action}</CardAction>}
+      </CardHeader>
+      {/* Folded, not unmounted: a form keeps what was typed into it, and the
+          body can animate both ways. `inert` takes it out of the tab order.
+          The bare div is the fold's row: it can reach zero height, which the
+          padded body under it cannot. */}
+      <div className="fold min-w-0" data-open={open} inert={!open}>
+        <div>
+          <CardContent
+            className={cn("flex min-w-0 flex-col gap-3 border-t border-border text-sm", flush ? "p-0" : "p-3")}
+          >
+            {description && (
+              <CardDescription className={cn("min-w-0 text-xs text-content-tertiary", flush && "px-3 pt-3")}>
+                {description}
+              </CardDescription>
+            )}
+            {children}
+          </CardContent>
+        </div>
+      </div>
+    </CardShell>
+  );
+}
+
+/**
+ * A labelled group inside a `PanelSection` body: a label over its content,
+ * separated from its siblings by the body's gap alone. No perimeter of its
+ * own: the section's card is the enclosure.
+ */
+export function PanelGroup({ className, ...props }: React.ComponentProps<"div">) {
+  return <div className={cn("flex min-w-0 flex-col gap-2", className)} {...props} />;
+}
+
+/**
  * A row that hides its detail until asked — the shape three surfaces had each
  * open-coded: the transcript's file edits, the composer's plan, and the Files
  * tab's diffs.
@@ -150,9 +265,8 @@ export function SectionCard({
  *
  * Content mounts only while open, which is the whole point — an expanded
  * unified diff is thousands of DOM nodes, and rendering every one on mount is
- * what froze both surfaces. Radix already unmounts closed content; the explicit
- * `open &&` here states the requirement where a reader can see it, so a later
- * `forceMount` for an exit animation cannot silently restore the cost.
+ * what froze both surfaces. Radix unmounts closed content once its closing
+ * animation ends; never pass `forceMount`, which would restore the cost.
  *
  * Controlled rather than self-owning its state: every caller needs `open` for
  * something else — a `data-collapsed` attribute, or a count shown only while
@@ -209,7 +323,7 @@ export function CardDisclosure({
         {summary}
       </CollapsibleTrigger>
       <CollapsibleContent className={cn(header && "border-t border-border", contentClassName)}>
-        {open && children}
+        {children}
       </CollapsibleContent>
     </Collapsible>
   );

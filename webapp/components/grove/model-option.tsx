@@ -2,16 +2,34 @@
 
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { CircleDotIcon, CircleIcon, DiscIcon, OrbitIcon } from "lucide-react";
+import { ArrowDownUpIcon, CircleDotIcon, CircleIcon, DiscIcon, OrbitIcon } from "lucide-react";
+import { create } from "zustand";
 
 import type { ModelOption } from "@/components/assistant-ui/model-selector";
 import type { ModelOptionView } from "@/lib/grove/api/types";
 import { AppIcon } from "@/components/grove/app-icon";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   contextWindowLabel,
+  isProviderCatalog,
   modelIconSlug,
   modelLabel,
   modelNamespace,
+  modelProvider,
   modelTier,
   type ModelTier,
 } from "@/lib/grove/adapters/model";
@@ -102,15 +120,25 @@ export function enrichedCatalog(
  */
 export function modelOptions(catalog: readonly ModelCatalogEntry[]): {
   readonly namespace: string;
-  readonly options: readonly ModelOption[];
+  readonly options: readonly ScoredModelOption[];
 } {
-  const namespace = modelNamespace(catalog.map(entryId));
+  const ids = catalog.map(entryId);
+  // A `provider/model` catalog has one namespace per provider, so none is folded
+  // here: `modelRows` heads a group per provider and folds it there instead.
+  const sectioned = isProviderCatalog(ids);
+  const namespace = sectioned ? "" : modelNamespace(ids);
   return {
     namespace,
     options: catalog.map((entry) => {
       const id = entryId(entry);
       const declared = typeof entry === "string" ? null : entry.name;
       const window = typeof entry === "string" ? null : contextWindowLabel(entry.context_window);
+      const stats: Partial<Record<ModelStat, number>> = {};
+      if (typeof entry !== "string") {
+        if (entry.score != null) stats.score = entry.score;
+        if (entry.output_cost != null) stats.cost = entry.output_cost;
+        if (entry.speed != null) stats.speed = entry.speed;
+      }
       return {
         id,
         name: declared ?? modelLabel(id, namespace),
@@ -120,7 +148,333 @@ export function modelOptions(catalog: readonly ModelCatalogEntry[]): {
         // a canonical name, and the namespace fold has hidden part of it too.
         keywords: [id],
         ...(window ? { description: window } : {}),
+        stats,
+        provider: modelProvider(id),
+        ...(sectioned ? { section: id.slice(0, id.indexOf("/")) } : {}),
       };
     }),
   };
+}
+
+/** The operator-declared figures a picker row can badge, sort and hide. */
+export type ModelStat = "score" | "cost" | "speed";
+export const MODEL_STATS: readonly ModelStat[] = ["score", "cost", "speed"];
+export const MODEL_STAT_LABEL: Readonly<Record<ModelStat, string>> = {
+  score: "Score",
+  cost: "Output cost",
+  speed: "Speed",
+};
+
+/** What the list is ordered by. The direction is a second, separate choice. */
+export const MODEL_SORTS = {
+  catalog: "Catalog order",
+  score: "Score",
+  cost: "Output cost",
+  speed: "Speed",
+  provider: "Provider",
+} as const;
+export type ModelSort = keyof typeof MODEL_SORTS;
+
+/** Applies to every sort but the catalog's own order; a provider sort reads it as Z→A / A→Z. */
+export const MODEL_SORT_DIRECTIONS = { desc: "Descending", asc: "Ascending" } as const;
+export type ModelSortDirection = keyof typeof MODEL_SORT_DIRECTIONS;
+
+/** A picker row: the vendored option plus its declared stats, vendor, and the badges drawn from them. */
+export type ScoredModelOption = ModelOption & {
+  readonly stats?: Partial<Record<ModelStat, number>>;
+  readonly provider?: string | null;
+  /** The provider an id is addressed through (`litellm` in `litellm/opus`), set only for a `provider/model` catalog. */
+  readonly section?: string;
+  readonly badge?: ReactNode;
+};
+
+export type ModelPickerPrefs = {
+  readonly sort: ModelSort;
+  readonly direction: ModelSortDirection;
+  readonly badges: Readonly<Record<ModelStat, boolean>>;
+};
+
+const PREFS_STORAGE_KEY = "grove.model-picker";
+const DEFAULT_PREFS: ModelPickerPrefs = {
+  sort: "catalog",
+  // Highest first: the usual reason to sort a model list is to find the top of it.
+  direction: "desc",
+  badges: { score: true, cost: true, speed: true },
+};
+
+/** Stored prefs, or the defaults for anything missing or malformed — storage is another tab's old write. */
+export function parseModelPickerPrefs(raw: string | null): ModelPickerPrefs {
+  try {
+    const value: unknown = JSON.parse(raw ?? "null");
+    if (typeof value !== "object" || value === null) return DEFAULT_PREFS;
+    const { sort, direction, badges } = value as { sort?: unknown; direction?: unknown; badges?: unknown };
+    const shown = typeof badges === "object" && badges !== null ? (badges as Record<string, unknown>) : {};
+    return {
+      sort: typeof sort === "string" && sort in MODEL_SORTS ? (sort as ModelSort) : DEFAULT_PREFS.sort,
+      direction: direction === "asc" || direction === "desc" ? direction : DEFAULT_PREFS.direction,
+      badges: {
+        score: shown.score !== false,
+        cost: shown.cost !== false,
+        speed: shown.speed !== false,
+      },
+    };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+/**
+ * How every model picker sorts and which badges it shows, remembered in `localStorage`.
+ * Read at module load rather than in an effect: the pickers render only inside an opened
+ * popover, never in server HTML, so there is no first paint for the stored value to disagree with.
+ */
+export const useModelPickerPrefs = create<
+  ModelPickerPrefs & {
+    setSort: (sort: ModelSort) => void;
+    setDirection: (direction: ModelSortDirection) => void;
+    setBadge: (stat: ModelStat, shown: boolean) => void;
+  }
+>((set, get) => {
+  const save = (change: Partial<ModelPickerPrefs>): void => {
+    set(change);
+    const { sort, direction, badges } = get();
+    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ sort, direction, badges }));
+  };
+  return {
+    ...(typeof window === "undefined"
+      ? DEFAULT_PREFS
+      : parseModelPickerPrefs(window.localStorage.getItem(PREFS_STORAGE_KEY))),
+    setSort: (sort) => save({ sort }),
+    setDirection: (direction) => save({ direction }),
+    setBadge: (stat, shown) => save({ badges: { ...get().badges, [stat]: shown } }),
+  };
+});
+
+/**
+ * Where a value sits in this list's own range, 0 worst → 1 best. Benchmark scores bunch
+ * mid-scale, so an absolute scale would paint every row one colour. Cost is inverted
+ * (cheap is good) and read on a log scale, because prices span two orders of magnitude.
+ */
+function statLevel(stat: ModelStat, value: number, values: readonly number[]): number {
+  const scale = stat === "cost" ? (v: number) => Math.log1p(v) : (v: number) => v;
+  const low = Math.min(...values.map(scale));
+  const high = Math.max(...values.map(scale));
+  if (high <= low) return 0.5;
+  const level = (scale(value) - low) / (high - low);
+  return stat === "cost" ? 1 - level : level;
+}
+
+function statText(stat: ModelStat, value: number): string {
+  if (stat === "score") return String(Math.round(value));
+  if (stat === "cost") return `$${value < 10 ? Number(value.toFixed(1)) : Math.round(value)}`;
+  return `${Math.round(value)} t/s`;
+}
+
+const STAT_TITLE: Readonly<Record<ModelStat, (value: number) => string>> = {
+  score: (v) => `Score ${v}`,
+  cost: (v) => `Output: $${v} per million tokens`,
+  speed: (v) => `Output speed: ${v} tokens per second`,
+};
+
+/** One stat badge, filled along the red → yellow → green ramp by `--score` (0–1). */
+export function ModelStatBadge({
+  stat,
+  value,
+  level,
+}: {
+  readonly stat: ModelStat;
+  readonly value: number;
+  readonly level: number;
+}): ReactNode {
+  return (
+    <Badge
+      variant="ghost"
+      data-testid="model-stat"
+      data-kind={stat}
+      title={STAT_TITLE[stat](value)}
+      style={{ ["--score" as string]: level.toFixed(3) }}
+    >
+      {statText(stat, value)}
+    </Badge>
+  );
+}
+
+/**
+ * The rows every picker draws, badged and in the chosen order, as headed groups.
+ *
+ * A stat sort puts rows without that stat last, in catalog order, whichever the
+ * direction, rather than guessing a value for them. Catalog order over a
+ * `provider/model` catalog heads one group per provider. A provider sort heads one
+ * group per vendor, alphabetical in the chosen direction with the unrecognised
+ * ones last, and keeps catalog order inside each. Every other order is one group
+ * under `heading`, and catalog order has no direction. A shown stat that some
+ * rows lack leaves an empty slot on those rows, so each badge kind stays one column.
+ */
+export function modelRows(
+  options: readonly ScoredModelOption[],
+  prefs: ModelPickerPrefs,
+  heading: string | undefined,
+): readonly { readonly heading: string | undefined; readonly options: readonly ScoredModelOption[] }[] {
+  const shown = MODEL_STATS.filter(
+    (stat) => prefs.badges[stat] && options.some((option) => option.stats?.[stat] != null),
+  );
+  const values = Object.fromEntries(
+    shown.map((stat) => [stat, options.flatMap((o) => (o.stats?.[stat] == null ? [] : [o.stats[stat]]))]),
+  ) as Record<ModelStat, number[]>;
+  const badged = options.map((option) => {
+    if (!shown.some((stat) => option.stats?.[stat] != null)) return option;
+    const badge = (
+      <span className="flex shrink-0 items-center gap-1" data-testid="model-stats">
+        {shown.map((stat) => {
+          const value = option.stats?.[stat];
+          return value == null ? (
+            <span key={stat} data-testid="model-stat-gap" data-kind={stat} />
+          ) : (
+            <ModelStatBadge key={stat} stat={stat} value={value} level={statLevel(stat, value, values[stat])} />
+          );
+        })}
+      </span>
+    );
+    return { ...option, badge };
+  });
+
+  if (prefs.sort === "catalog") {
+    if (!badged.some((option) => option.section)) return [{ heading, options: badged }];
+    // One group per provider, in first appearance order. The heading carries the
+    // provider, so a row that still prints its id drops that half of it.
+    const sections = new Map<string | undefined, ScoredModelOption[]>();
+    for (const option of badged) {
+      const prefix = `${option.section}/`;
+      const row = option.section && option.name.startsWith(prefix)
+        ? { ...option, name: modelLabel(option.name.slice(prefix.length)) }
+        : option;
+      sections.set(option.section, [...(sections.get(option.section) ?? []), row]);
+    }
+    return [...sections].map(([section, members]) => ({ heading: section, options: members }));
+  }
+  const sign = prefs.direction === "asc" ? 1 : -1;
+  if (prefs.sort === "provider") {
+    const groups = new Map<string, ScoredModelOption[]>();
+    for (const option of badged) {
+      const vendor = option.provider ?? OTHER_PROVIDER;
+      groups.set(vendor, [...(groups.get(vendor) ?? []), option]);
+    }
+    return [...groups]
+      .sort(([a], [b]) =>
+        a === OTHER_PROVIDER || b === OTHER_PROVIDER
+          ? Number(a === OTHER_PROVIDER) - Number(b === OTHER_PROVIDER)
+          : sign * a.localeCompare(b),
+      )
+      .map(([vendor, members]) => ({ heading: vendor, options: members }));
+  }
+  const stat = prefs.sort;
+  const known = badged.filter((o) => o.stats?.[stat] != null);
+  const unknown = badged.filter((o) => o.stats?.[stat] == null);
+  known.sort((a, b) => sign * (a.stats![stat]! - b.stats![stat]!));
+  return [{ heading, options: [...known, ...unknown] }];
+}
+
+const OTHER_PROVIDER = "Other";
+
+/**
+ * The sort and badge controls beside a picker's search field. A dropdown of its
+ * own because the list below it is the picker's selection surface, and choosing
+ * an order must not choose a model. No choice closes it: property, direction and
+ * badges are set together in one visit, and the list re-orders behind it as proof.
+ */
+export function ModelPickerMenu(): ReactNode {
+  const { sort, direction, badges, setSort, setDirection, setBadge } = useModelPickerPrefs();
+  const keepOpen = (event: Event): void => event.preventDefault();
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="me-2 shrink-0"
+          aria-label="Sort and badges"
+          title="Sort and badges"
+          data-testid="model-picker-menu"
+        >
+          <ArrowDownUpIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <span className="flex min-w-0 flex-col">
+              <span>Sort by</span>
+              <span className="text-muted-foreground truncate text-xs">{MODEL_SORTS[sort]}</span>
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-44">
+            <DropdownMenuRadioGroup value={sort} onValueChange={(value) => setSort(value as ModelSort)}>
+              {(Object.keys(MODEL_SORTS) as ModelSort[]).map((key) => (
+                <DropdownMenuRadioItem key={key} value={key} onSelect={keepOpen}>
+                  {MODEL_SORTS[key]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSub>
+          {/* The catalog's own order has no direction, so the choice is parked, not hidden. */}
+          <DropdownMenuSubTrigger disabled={sort === "catalog"}>
+            <span className="flex min-w-0 flex-col">
+              <span>Order</span>
+              <span className="text-muted-foreground truncate text-xs">
+                {sort === "catalog" ? "As listed" : MODEL_SORT_DIRECTIONS[direction]}
+              </span>
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-44">
+            <DropdownMenuRadioGroup
+              value={direction}
+              onValueChange={(value) => setDirection(value as ModelSortDirection)}
+            >
+              {(Object.keys(MODEL_SORT_DIRECTIONS) as ModelSortDirection[]).map((key) => (
+                <DropdownMenuRadioItem key={key} value={key} onSelect={keepOpen}>
+                  {MODEL_SORT_DIRECTIONS[key]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Show badges</DropdownMenuLabel>
+        {MODEL_STATS.map((stat) => (
+          <DropdownMenuCheckboxItem
+            key={stat}
+            checked={badges[stat]}
+            onCheckedChange={(checked) => setBadge(stat, checked === true)}
+            onSelect={keepOpen}
+          >
+            {MODEL_STAT_LABEL[stat]}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The vendored row's own anatomy plus trailing badges, passed as the item's
+ * `children` only when there are badges — a row without any stays the vendored
+ * default, so the registry-locked component is never edited.
+ */
+export function ModelRowBody({ model }: { readonly model: ScoredModelOption }): ReactNode {
+  return (
+    <>
+      {model.icon && (
+        <span className="mt-[3px] flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5">
+          {model.icon}
+        </span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium">{model.name}</span>
+        {model.description && <span className="text-muted-foreground truncate text-xs">{model.description}</span>}
+      </span>
+      {model.badge}
+    </>
+  );
 }

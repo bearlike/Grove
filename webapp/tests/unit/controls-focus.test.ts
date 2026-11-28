@@ -10,6 +10,9 @@ const workspaceControls = [
   "components/grove/workspace/share-card.tsx",
 ] as const;
 
+/** Send keys draws keyboard caps, whose focus ring and help caption are its own. */
+const buttonControls = workspaceControls.filter((path) => !path.endsWith("send-keys.tsx"));
+
 const opaqueFocus =
   "border focus-visible:border-ring focus-visible:ring-ring/50";
 
@@ -17,9 +20,13 @@ const helpHint = readFileSync("components/grove/workspace/help-hint.tsx", "utf8"
 
 describe("workspace control focus", () => {
   it("keeps every acting control visibly bounded when focused", () => {
-    for (const path of workspaceControls) {
+    for (const path of buttonControls) {
       expect(readFileSync(path, "utf8"), path).toContain(opaqueFocus);
     }
+    // A keyboard key is bounded by an outline ring instead of a border swap.
+    expect(readFileSync("app/globals.css", "utf8")).toMatch(
+      /\.keyboard-press:focus-visible \{\s*outline: 2px solid var\(--ring\);/,
+    );
   });
 
   /**
@@ -76,7 +83,7 @@ describe("help is a native icon, never a typed glyph", () => {
 
   it("keeps each helper's own accessible name rather than one generic label", () => {
     expect(helpHint).toContain("aria-label={`About ${label}`}");
-    for (const path of workspaceControls) {
+    for (const path of buttonControls) {
       const source = readFileSync(path, "utf8");
       expect(source, path).toContain("HelpLabel");
       // Every trigger still carries its own caveat, never a shared sentence.

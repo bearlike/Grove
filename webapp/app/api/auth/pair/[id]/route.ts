@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE_NAME, isSecureRequest, sharedCookieStore } from "@/lib/auth/cookie-store";
+import { sessionCookieName, isSecureRequest, sharedCookieStore } from "@/lib/auth/cookie-store";
 
 const daemonUrl = process.env.GROVE_DAEMON_URL ?? "http://127.0.0.1:7421";
 type PairResponse = { challenge_id?: string; state?: string; token?: string | null; expires_at?: string | null };
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const cookieId = await sharedCookieStore().issue({ daemonToken: pairing.token, sessionId: session?.session_id ?? "", label: session?.label ?? "", expiresAt });
   const response = NextResponse.json({ challenge_id: pairing.challenge_id, state: pairing.state });
   response.cookies.set({
-    name: COOKIE_NAME,
+    name: sessionCookieName(request.headers),
     value: cookieId,
     httpOnly: true,
     sameSite: "lax",

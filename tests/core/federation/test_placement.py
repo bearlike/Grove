@@ -10,7 +10,7 @@ import pytest
 from grove.core.contracts.federation import RegisterRequest
 from grove.core.contracts.project_identity import ProjectIdentity
 from grove.core.federation import Hub, NodeCatalogFile
-from grove.core.federation.hub import OwnerUnreachable, PlacementRefused
+from grove.core.federation.hub import OwnerUnreachable, PlacementRefused, UnknownNode
 
 _REPO = ProjectIdentity(remote="git.example.com/org/repo", default_branch="main")
 
@@ -141,3 +141,49 @@ def test_the_hub_lists_each_nodes_runtimes(hub: tuple[Hub, _Clock]) -> None:
     _node(h, "a", runtimes=["sbx", "gcp"])
     _node(h, "b")
     assert {view.name: view.runtimes for view in h.nodes()} == {"a": ["gcp", "sbx"], "b": []}
+
+
+def test_a_create_naming_a_node_skips_the_project_filter_and_keeps_the_rest(
+    hub: tuple[Hub, _Clock],
+) -> None:
+    """A named node answers for its own checkout; the hub still never overcommits it."""
+    h, _ = hub
+    there = _node(h, "there", projects=[], capacity=1)
+    assert h.place(None, {}, node="there").node_id == there
+    with pytest.raises(PlacementRefused, match="at capacity"):
+        h.place(None, {}, node="there")
+    with pytest.raises(PlacementRefused, match="no node is named gone"):
+        h.place(None, {}, node="gone")
+
+
+def test_a_named_node_is_found_while_in_sight_and_typed_when_not(
+    hub: tuple[Hub, _Clock],
+) -> None:
+    h, clock = hub
+    node_id = _node(h, "there")
+    assert h.named("there").node_id == node_id
+    with pytest.raises(UnknownNode):
+        h.named("nowhere")
+    assert h.reachable(node_id) is not None
+    clock.now += 3600
+    with pytest.raises(OwnerUnreachable, match="out of sight"):
+        h.named("there")
+    assert h.reachable(node_id) is None
+
+
+def test_a_claimed_workspace_is_owned_until_the_next_beat_says_otherwise(
+    hub: tuple[Hub, _Clock],
+) -> None:
+    h, clock = hub
+    node_id = _node(h, "there", workspaces=["a" * 32])
+    h.claim(node_id, ["b" * 32])
+    assert h.owned() == {"a" * 32, "b" * 32}
+    owner = h.owner("b" * 32)
+    assert owner is not None and owner.node_id == node_id
+    # A beat is the node's own full list, so it settles whatever was claimed.
+    _node_beat = RegisterRequest(name="there", advertise_url="http://there", workspaces=[])
+    h.register(owner, _node_beat)
+    assert h.owned() == frozenset()
+    clock.now += 3600
+    h.claim(node_id, ["c" * 32])
+    assert h.owned() == frozenset()

@@ -181,3 +181,41 @@ def test_a_background_shell_task_is_not_a_subagent() -> None:
 
     assert pulse.view().subagents == 0
     assert pulse.view().step is None
+
+
+def _opencode(kind: str, session: str = "ses_root", **data: object) -> dict[str, Any]:
+    """One OpenCode server event, in the shape a 2.4.3 session printed on 2026-12-01."""
+    return {"id": f"evt_{kind}", "type": kind, "data": {"sessionID": session, **data}}
+
+
+def test_an_opencode_step_reads_thinking_then_names_its_tool_until_it_returns() -> None:
+    """OpenCode's own app shows a running step; Grove's loader said only "Working"."""
+    pulse = LivePulse()
+    pulse.observe(_opencode("session.step.started", assistantMessageID="msg_1"), _at(0))
+    assert (pulse.view().step, pulse.view().since) == ("thinking", _at(0))
+
+    pulse.observe(_opencode("session.tool.input.started", id="call_1", name="read"), _at(4))
+    assert (pulse.view().step, pulse.view().tool, pulse.view().tool_detail) == (
+        "tool",
+        "read",
+        None,
+    )
+    pulse.observe(
+        _opencode("session.tool.called", id="call_1", input={"path": "/w/app/shell.css"}), _at(5)
+    )
+    assert pulse.view().tool_detail == "shell.css"
+    # A sub-agent's events ride the same stream and describe another run.
+    pulse.observe(_opencode("session.text.started", session="ses_child", ordinal=0), _at(6))
+    assert pulse.view().step == "tool"
+
+    pulse.observe(_opencode("session.tool.success", id="call_1"), _at(7))
+    assert (pulse.view().step, pulse.view().tool) == ("thinking", None)
+    pulse.observe(_opencode("session.text.started", ordinal=0), _at(8))
+    assert pulse.view().step == "generating"
+    pulse.observe(
+        _opencode("session.step.ended", assistantMessageID="msg_1", tokens={"output": 292}), _at(9)
+    )
+    assert pulse.view().output_tokens == 292
+
+    pulse.observe(_opencode("session.execution.succeeded"), _at(10))
+    assert pulse.view().step is None

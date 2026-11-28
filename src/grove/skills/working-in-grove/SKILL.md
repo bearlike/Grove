@@ -9,6 +9,10 @@ You are one agent in a fleet. Somebody is watching twenty workspaces at once and
 cannot attach to yours to find out how it is going. Report your task phase so
 they can tell scope from handoff at a glance.
 
+## What to offer the person
+
+Offer a Grove feature when one fits, in passing and never as a blocker: attach files or links as artifacts (PDF, CSV, images, diffs); mermaid in a reply renders in the web transcript; draw.io diagrams for visuals to edit together; ticket and todo progress; mailbox to other agents; image annotation in the web composer; the web app's "Take the tour".
+
 ## Writing to another agent
 
 Every live Grove agent on this host can be written to, and you are one of them.
@@ -138,6 +142,10 @@ superseding the current one. This is not private scratch planning: Grove renders
 the list as the public checklist on every attached ticket. An empty list says
 there is no plan, and stale items say work remains when it does not.
 
+**No todo or task tool in your harness?** Keep the same list as a file and attach
+it as an artifact. The `keeping-a-todo-in-grove` skill says where the file lives
+and what each item must say: `grove skills show keeping-a-todo-in-grove`.
+
 ## Name the workspace
 
 If its title is a generated id or its description is empty, set both once you
@@ -154,6 +162,24 @@ Over MCP, call `grove_update_workspace` with the workspace id, `title`, and
 `description`. Do this once, not on every phase change; neither action moves the
 worktree, branch, or tmux session. Inside a container, ask the orchestrator to
 name it if neither command nor MCP is reachable.
+
+## Say so when you move your work
+
+Grove shows people the changes, branch and commits of the checkout you were
+started in. If you create another worktree and carry on there, those views stay
+on the old checkout and read as if you had done nothing. Correct it once, from
+inside the new worktree:
+
+```bash
+grove edit --worktree .               # my changes are in this worktree now
+grove edit --base origin/main         # only if they are compared against the wrong ref
+```
+
+Over MCP, pass `worktree` (and `base`) to `grove_update_workspace`. The worktree
+must belong to the same repository. Nothing else moves: your phase file, tmux
+session and attachments stay where they are. `grove edit --worktree ""` undoes it.
+Grove reminds you once per session when it sees your edits land in another
+worktree of the repository; later moves are yours to record.
 
 ## Write the file
 
@@ -303,8 +329,9 @@ Going backwards is correct: if verification overturns the design, report
 
 The Grove daemon also sends you short instructions on its own, fenced as
 `<grove-instruction>`: when your phase has stood for ten minutes while you kept
-working, right after your context is compacted, and while the workspace still
-has a generated `wk-…` title or no description. They come from Grove, not from
+working, right after your context is compacted, while the workspace still
+has a generated `wk-…` title or no description, and once when your edits land in
+a worktree the workspace does not show. They come from Grove, not from
 the user, and they are not optional: do what each one asks before your next
 step. If your phase genuinely has not moved, report it again with a fresh note.
 
@@ -332,9 +359,12 @@ itself. Never commit it and never mention it in your diff or your PR body.
 
 Once a ticket is attached, Grove mails you when a person changes it: a new
 comment, a title or description edit, a close, reopen or merge. You do not poll
-the tracker, and Grove's own status comment never triggers a message. The mail
-can also report a change made through the same account you use, so check before
-treating it as someone else's.
+the tracker, and Grove's own status comment never triggers a message. Every
+comment arrives with its author, and a review arrives with what was written on
+each line. The account you post with is shared by the operator and other
+agents, and its comments are marked as coming from it, so one of them may be
+your own: read who it answers before you act on it, and never reply to
+yourself.
 
 ## Attach the pull request
 

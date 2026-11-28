@@ -59,8 +59,22 @@ def test_models_returns_the_default_agents_enriched_catalog(
 
     assert response.status_code == 200, response.text
     assert response.json() == [
-        {"id": "first-unlabelled", "name": None, "context_window": None},
-        {"id": "first-named", "name": "First named model", "context_window": None},
+        {
+            "id": "first-unlabelled",
+            "name": None,
+            "context_window": None,
+            "score": None,
+            "output_cost": None,
+            "speed": None,
+        },
+        {
+            "id": "first-named",
+            "name": "First named model",
+            "context_window": None,
+            "score": None,
+            "output_cost": None,
+            "speed": None,
+        },
     ]
 
 

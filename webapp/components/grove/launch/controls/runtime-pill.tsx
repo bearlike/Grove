@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from "react";
 
 import { runtimeGlyph, runtimeLabel } from "@/components/grove/fleet/tokens";
 import { LaunchPill, type LaunchPillOption } from "../control-pill";
-import { type RuntimeChoice, useLaunchControls, useLaunchProblem } from "../launch-state";
+import { type RuntimeChoice, useLaunchControls, useLaunchProblem, useLaunchRepo } from "../launch-state";
 import {
   RUNTIME_GROUP_LABEL,
   runtimeKey,
@@ -46,8 +46,9 @@ export function runtimeHeadline(text: string): string {
  * selectable, implemented ones nobody configured are listed but disabled with
  * their setup step, and episodic task-only blocks never appear because they
  * cannot be a workspace. Every name is a human one (`runtimeOptionLabel`).
- * The rows are the selected node's (the node pill chooses the node, including
- * "any"), so a hub's remote node never offers this daemon's runtimes.
+ * The inventory is asked of the host that holds the project, so every row is
+ * that host's own with its real status. `null` below is "the daemon that
+ * answered", which drops the names-only rows a hub appends for older clients.
  *
  * NO `?? "host"` FALLBACK, for the reason the guide records: an untouched pill
  * shows the engine's resolved answer, and nothing before that arrives.
@@ -55,12 +56,12 @@ export function runtimeHeadline(text: string): string {
 export function RuntimePill(): ReactNode {
   const { values, set } = useLaunchControls();
   const problem = useLaunchProblem("runtime");
-  const defaults = useWorkspaceDefaults(values.repoRoot);
-  const inventory = useLaunchOptions(values.repoRoot);
+  const repo = useLaunchRepo();
+  const defaults = useWorkspaceDefaults(repo);
+  const inventory = useLaunchOptions(repo);
   const rows = useMemo(
-    () =>
-      runtimeRows(inventory.data?.runtimes ?? [], values.node, runtimeLabel),
-    [inventory.data?.runtimes, values.node],
+    () => runtimeRows(inventory.data?.runtimes ?? [], null, runtimeLabel),
+    [inventory.data?.runtimes],
   );
   const options = useMemo<readonly LaunchPillOption[]>(
     () =>
@@ -97,7 +98,7 @@ export function RuntimePill(): ReactNode {
     <LaunchPill
       kind="runtime"
       ariaLabel="Runtime"
-      value={values.runtime === null ? null : runtimeKey(values.runtime, values.node)}
+      value={values.runtime === null ? null : runtimeKey(values.runtime, null)}
       options={options}
       searchNoun="runtimes"
       fallbackLabel={selectedRuntime === null ? "Runtime" : choiceLabel(selectedRuntime)}

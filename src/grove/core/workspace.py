@@ -519,6 +519,14 @@ class WorkspaceState:
     # the branch_provenance precedent, no migration. Read by every lifecycle
     # method to gate the worktree side effects; never mutated after create().
     placement: Placement = Placement.WORKTREE
+    # The worktree the agent's CHANGES live in, once it has moved its work out
+    # of `worktree_path` (a root-placed agent that ran `git worktree add` and
+    # carried on there). None, the default, means `worktree_path`. A correction
+    # somebody states through `WorkspaceManager.update`, never inferred, and
+    # read only by the git-facing reads (`changes_root`). `worktree_path` stays
+    # IDENTITY: the phase file, the tmux cwd, attachments and kill all key on
+    # it, so it is never rewritten after create.
+    work_path: str | None = None
     # Where the agent session starts, relative to the worktree root. A
     # POSIX relative path (e.g. "homelab", "services/api") or "" for the worktree
     # root itself — the historical shape. The worktree and branch always anchor
@@ -718,6 +726,15 @@ class WorkspaceState:
             "GROVE_BRANCH": self.branch,
             "GROVE_AGENT": self.agent_name,
         }
+
+    @property
+    def changes_root(self) -> Path:
+        """The worktree whose branch, diff and dirty files this workspace shows.
+
+        Returns:
+            ``work_path`` when a correction was recorded, else ``worktree_path``.
+        """
+        return Path(self.work_path or self.worktree_path)
 
     @property
     def diff_base(self) -> str:
@@ -1073,17 +1090,6 @@ class WorkspaceIdentity:
     def new_id() -> str:
         """A fresh hex UUID for the workspace's persistent id."""
         return uuid.uuid4().hex
-
-    @staticmethod
-    def new_session_id() -> str:
-        """A canonical (dashed) UUID for an agent session — distinct from `new_id`.
-
-        Agent tools like Claude Code require an RFC-4122 UUID for `--session-id`,
-        so this returns the dashed form rather than the workspace's bare hex id.
-        Grove mints it, launches the agent with it, and thereby knows the
-        transcript path by construction, deterministically.
-        """
-        return str(uuid.uuid4())
 
     @staticmethod
     def timestamp() -> str:

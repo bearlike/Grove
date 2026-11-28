@@ -33,6 +33,7 @@ export function agentSummary(
     // `remote` exactly where native is a launch mode: a remote runtime drives
     // the agent over its own protocol.
     runtimes: launch_modes.includes("native") ? ["host", "container", "remote"] : ["host", "container"],
+    seedable: false,
     ...overrides,
   };
 }

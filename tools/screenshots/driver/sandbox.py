@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
@@ -78,7 +79,9 @@ class Sandbox:
         "Executable doesn't exist", after the multi-minute seed has already
         run. An explicit override is left alone.
         """
-        os.environ.setdefault(self.BROWSERS_ENV, str(Path.home() / ".cache" / "ms-playwright"))
+        # Playwright's own per-platform default: macOS keeps it under Library/Caches.
+        cache = "Library/Caches" if sys.platform == "darwin" else ".cache"
+        os.environ.setdefault(self.BROWSERS_ENV, str(Path.home() / cache / "ms-playwright"))
         for name, child in self.DIRS:
             os.environ[name] = str(self.root / child)
 

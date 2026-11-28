@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const cookieName = "grove_session";
+import { sessionCookieName } from "@/lib/auth/cookie-name";
 
 /**
  * Everything reachable WITHOUT a session, exact-matched.
@@ -36,7 +36,7 @@ export function middleware(request: NextRequest): NextResponse {
   ) {
     return NextResponse.next();
   }
-  if (request.cookies.get(cookieName)?.value) return NextResponse.next();
+  if (request.cookies.get(sessionCookieName(request.headers))?.value) return NextResponse.next();
 
   const redirect = request.nextUrl.clone();
   redirect.pathname = "/login";

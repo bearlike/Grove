@@ -140,6 +140,7 @@ Needs `git` and `tmux`. Install with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv tool install grove-factory
+uvx --from grove-factory grove setup   # agents, dashboard, skills, your shell
 
 cd path/to/your/repo
 grove config init               # scaffold .grove/config.json
@@ -195,6 +196,7 @@ a tool's skills directory; `grove skills list --details` is the full roster.
 | `reinstalling-grove` | When an update did not take |
 | `collaborating-on-diagrams` | Editing a `.drawio` file together with a person, through managed reads and writes |
 | `mocking-up-in-grove` | Getting a frontend mockup approved as a picture before any code exists |
+| `keeping-a-todo-in-grove` | Keeping the todo list as an attached file when the agent has no todo tool |
 
 </details>
 

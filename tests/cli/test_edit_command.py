@@ -229,3 +229,35 @@ def test_ticket_line_names_a_pull_request_as_one(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr("sys.stdout.isatty", lambda: False)
     line = _ticket_line(TicketRef(provider="gitea", id="7", kind="pull_request"))
     assert "(PR)" in line
+
+
+def test_edit_points_the_changes_at_the_worktree_the_agent_moved_to(
+    runner: CliRunner, project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`grove edit --worktree .` from inside the new worktree is the whole fix for an agent."""
+    import subprocess  # noqa: PLC0415
+
+    ws_id = _create(runner)
+    moved = tmp_path / "moved"
+    subprocess.run(
+        ["git", "-C", str(project), "worktree", "add", "-q", "-b", "agent/x", str(moved)],
+        check=True,
+    )
+    monkeypatch.chdir(moved)
+
+    result = runner.invoke(app, ["edit", ws_id, "--worktree", ".", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["work_path"] == str(moved.resolve())
+    cleared = runner.invoke(app, ["edit", ws_id, "--worktree", "", "--json"])
+    assert json.loads(cleared.output)["work_path"] is None
+
+
+def test_edit_with_nothing_named_lists_every_edit_it_offers(
+    runner: CliRunner, project: Path
+) -> None:
+    ws_id = _create(runner)
+    result = runner.invoke(app, ["edit", ws_id])
+    assert result.exit_code != 0
+    for flag in ("--title", "--description", "--worktree", "--base", "--session"):
+        assert flag in result.output

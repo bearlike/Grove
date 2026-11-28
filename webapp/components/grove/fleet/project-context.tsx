@@ -14,6 +14,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { nodeKey } from "@/lib/grove/api";
 import type { FleetRow, ProjectGroup } from "./types";
 
 const PROJECT_CONTEXT_STORAGE_KEY = "grove.fleet.project-context";
@@ -23,13 +24,22 @@ export type ProjectContext =
   | { readonly kind: "selected"; readonly cwd: string; readonly project: ProjectGroup }
   | { readonly kind: "missing"; readonly cwd: string };
 
+/**
+ * A project's identity in the rail's scope control: its `cwd`, qualified by the
+ * node that holds it. A project on this daemon keeps the bare `cwd`, so a scope
+ * saved before a fleet could span nodes still resolves.
+ */
+export function projectId(project: ProjectGroup): string {
+  return nodeKey(project.node, project.cwd);
+}
+
 /** Resolves a saved project identity without treating a missing project as All. */
 export function projectContextOf(
   selectedProjectCwd: string | null,
   projects: readonly ProjectGroup[],
 ): ProjectContext {
   if (selectedProjectCwd === null) return { kind: "all" };
-  const project = projects.find((candidate) => candidate.cwd === selectedProjectCwd);
+  const project = projects.find((candidate) => projectId(candidate) === selectedProjectCwd);
   return project
     ? { kind: "selected", cwd: selectedProjectCwd, project }
     : { kind: "missing", cwd: selectedProjectCwd };
@@ -49,12 +59,19 @@ export function scopeFleetRows(
   if (context.kind === "all") return [...rows];
   if (context.kind === "missing") return [];
   const ids = new Set(context.project.workspaces.map((workspace) => workspace.state.id));
-  return rows.filter((row) => ids.has(row.workspace.state.id) && row.repoRoot === context.project.repo_root);
+  return rows.filter(
+    (row) =>
+      ids.has(row.workspace.state.id) &&
+      row.projectKey === nodeKey(context.project.node, context.project.repo_root),
+  );
 }
 
 /** The existing landing route, optionally seeded with one configured project identity. */
 export function projectLaunchHref(context: ProjectContext): string {
-  return context.kind === "selected" ? `/?project=${encodeURIComponent(context.cwd)}` : "/";
+  if (context.kind !== "selected") return "/";
+  const query = new URLSearchParams({ project: context.project.cwd });
+  if (context.project.node) query.set("node", context.project.node);
+  return `/?${query}`;
 }
 
 /**
@@ -71,7 +88,7 @@ export function workspaceLaunchHref(
   const project = projects.find((candidate) =>
     candidate.workspaces.some((workspace) => workspace.state.id === workspaceId),
   );
-  return project ? projectLaunchHref({ kind: "selected", cwd: project.cwd, project }) : null;
+  return project ? projectLaunchHref({ kind: "selected", cwd: projectId(project), project }) : null;
 }
 
 function pathParts(path: string): string[] {
@@ -96,10 +113,11 @@ export function projectContextLabel(
 ): string {
   const peers = projects.filter((candidate) => candidate.repo_name === project.repo_name);
   if (peers.length === 1) return project.repo_name;
-  return `${project.repo_name} — ${shortestDistinctSuffix(
-    project.cwd,
-    peers.map((peer) => peer.cwd),
-  )}`;
+  // One repository on several nodes is told apart by the node, which is the
+  // fact that differs; a path suffix is for siblings on one machine.
+  const here = peers.filter((peer) => (peer.node ?? null) === (project.node ?? null));
+  const where = here.length === 1 ? "" : ` — ${shortestDistinctSuffix(project.cwd, here.map((peer) => peer.cwd))}`;
+  return project.node ? `${project.repo_name}${where} on ${project.node}` : `${project.repo_name}${where}`;
 }
 
 function contextLabel(context: ProjectContext, projects: readonly ProjectGroup[]): string {
@@ -238,12 +256,12 @@ export function ProjectContextPicker({
                 {context.kind === "all" ? <CheckIcon className="ml-auto" aria-hidden /> : null}
               </CommandItem>
               {options.map(({ project, label: optionLabel }) => {
-                const selected = context.kind === "selected" && context.cwd === project.cwd;
+                const selected = context.kind === "selected" && context.cwd === projectId(project);
                 return (
                   <CommandItem
-                    key={project.cwd}
+                    key={projectId(project)}
                     value={projectOptionValue(project, projects)}
-                    onSelect={() => choose(project.cwd)}
+                    onSelect={() => choose(projectId(project))}
                     className="min-h-[28px] [@media(pointer:coarse)]:min-h-11"
                   >
                     <FolderGit2Icon aria-hidden />

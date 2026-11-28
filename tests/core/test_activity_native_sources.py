@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -89,6 +90,47 @@ async def test_new_nested_worker_is_observed_after_watches_are_armed(
         assert runtime.events[-1].workspace_id == "native-source"
     finally:
         await watch.aclose()
+
+
+def test_a_write_to_a_database_log_is_noticed_without_a_file_event(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """macOS reports a write to SQLite's open write-ahead log only at its next sync.
+
+    Measured on 2026-12-01: OpenCode wrote for 45 seconds with no event, and a
+    tool call that had started reached the page 27 and 37 seconds later. No
+    watcher runs here, so only the poll can see the write.
+    """
+    root = tmp_path / "repo"
+    root.mkdir()
+    log = tmp_path / "opencode.db-wal"
+    log.write_bytes(b"frame")
+
+    class Adapter:
+        def locate_transcripts(self, *_args: Any) -> list[Path]:
+            return [tmp_path / "opencode.db", log]
+
+        def discover_births(self, *_args: Any) -> list[Any]:
+            return []
+
+    monkeypatch.setattr("grove.core.activity_sources.get_adapter", lambda _kind: Adapter())
+    monkeypatch.setattr("grove.core.activity_sources.GitRepo.list_files", lambda *_: [])
+    monkeypatch.setattr("grove.core.activity_sources.GitRepo.common_dir", lambda *_: None)
+    monkeypatch.setattr("grove.core.activity_sources.GitRepo.git_dir", lambda *_: None)
+    runtime = _Runtime()
+    owner = ActivitySources(runtime, _Store(tmp_path / "state.json"))  # type: ignore[arg-type]
+    owner._build_sources((_state(root),))
+
+    owner._poll_unreported()
+    assert runtime.events == []
+    # SQLite reuses the log from its start after a checkpoint: same size, new time.
+    os.utime(log, ns=(1, 1))
+    owner._poll_unreported()
+    owner._poll_unreported()
+
+    assert [(e.workspace_id, e.domains) for e in runtime.events] == [
+        ("native-source", RefreshDomain.TRANSCRIPT)
+    ]
 
 
 @pytest.mark.asyncio

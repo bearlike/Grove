@@ -81,7 +81,7 @@ function expectCovers(sample: Awaited<ReturnType<typeof marker>>, label: string)
 async function openSplit(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/w/${PLAIN_WORKSPACE}`);
-  await page.getByTestId("pane-split").click();
+  await page.getByTestId("pane-toggle").click();
   await expect(page.getByTestId("work-panel")).toBeVisible();
   await page.evaluate(async () => { await document.fonts.ready; });
 }
@@ -106,7 +106,7 @@ test.describe("workspace tab rows", () => {
       ] as const) {
         await page.setViewportSize({ width, height: 780 });
         await page.goto(`/w/${workspace}`);
-        await page.getByTestId("pane-work").click();
+        await page.getByTestId("pane-toggle").click();
         const row = workList(page);
         await expect(row.getByRole("tab")).toHaveCount(expected.length);
 
@@ -331,7 +331,7 @@ test("floors targets and both bands under a finger", async ({ browser, baseURL }
         await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
         "coarse-pointer emulation took",
       ).toBe(true);
-      await page.getByTestId("pane-work").tap();
+      await page.getByTestId("pane-toggle").tap();
       const row = workList(page);
       await expect(row.getByRole("tab")).toHaveCount(PLAIN_TABS.length);
 

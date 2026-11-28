@@ -45,11 +45,15 @@ Three agents have first party native adapters. All three run without the agent's
 | Capability | [Claude Code](agents-claude-code.md) | [Codex](agents-codex.md) | [OpenCode](agents-opencode.md) |
 |---|---|---|---|
 | Transport | JSON streaming through `claude -p` | JSON RPC through `codex app-server` | HTTP and events through `opencode serve` |
-| Message acknowledgement | Matching replay confirms delivery | Submission is queued, not proof of delivery | The reply itself confirms delivery |
-| Model change | Provider validates before success | App server records the setting | Applied per message |
-| Questions | Structured `AskUserQuestion` | `request_user_input` requires Codex plan collaboration mode | Answered when OpenCode raises one |
-| Tool approvals | Not answered by this adapter | Accept or decline supported command and file changes | Once, always or reject |
+| Message acknowledgement | Matching replay confirms delivery | Submission is queued, not proof of delivery | Submission is queued, not proof of delivery |
+| Model change | Provider validates before success | App server records the setting | Server records the setting |
+| Questions | Structured `AskUserQuestion` | `request_user_input` requires Codex plan collaboration mode | The `question` tool's form, answered field by field |
+| Tool approvals | Not answered by this adapter | Accept or decline supported command and file changes | Once, always or reject, for sub-agents too |
 | Plan approval | Requires the interactive terminal | No general plan approval control | No general plan approval control |
+| Session identity | Grove picks the id | Codex picks the id | Grove picks the id |
+| Fork | A copy under a new id | A new thread | A copy moved into the new worktree |
+| Take a conversation from another agent | No | No | Yes, through its own session import |
+| Sub-agents | Threads inside the session | Separate threads | Child sessions under their parent |
 | Transcript | One file per session | One file per session | One shared database, read only |
 
 ## Agent spec fields
@@ -140,7 +144,8 @@ A Grove command chains session controls under one name you type as `/grove:<name
 - **`{model}` is the model you started on.** It is read once when the command begins, so a command can move to a fast model for one job and hand the session back exactly where it was.
 - **Grove runs it, the agent never sees it.** Type it in the composer, pass it to `grove message` or `grove control run grove:<name>`, or pick it from the `/` menu and the Controls tab, where it is listed first. A mistyped name is refused and nothing reaches the agent.
 - **It stops at the first step that did not finish.** A refused model or a failed compaction ends the command there, and each step is logged in the workspace's **Stream** tab.
-- **It needs a native Claude Code session**, the one runtime that reports when a step is done. A terminal workspace refuses the command rather than guess. After upgrading Grove, respawn a session before its first command, because a session started on an older Grove hands the command to the agent as a message.
+- **It needs a native Claude Code or OpenCode session**, the runtimes that report when a step is done. A terminal workspace and a Codex session refuse the command rather than guess.
+- **`kinds` keeps a command to the agents it was written for.** A step is in one tool's own words, a model id above all, so a command built for Claude Code names a model OpenCode does not have. Set `"kinds": ["claude_code"]` and it is offered and run only there. Leave it out and every agent that can run a command gets it. After upgrading Grove, respawn a session before its first command, because a session started on an older Grove hands the command to the agent as a message.
 
 ```json title=".grove/config.json"
 {

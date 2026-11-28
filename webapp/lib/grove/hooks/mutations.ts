@@ -8,6 +8,7 @@ import {
   type UseMutationResult,
 } from "@tanstack/react-query";
 
+import { repoKey, type RepoRef } from "@/lib/grove/api";
 import type { components } from "@/lib/grove/api/types.gen";
 import type {
   CreateWorkspaceRequest,
@@ -47,8 +48,8 @@ export interface WorkspaceActions {
   >;
   resume: UseMutationResult<WorkspaceStateView, Error, void>;
   respawn: UseMutationResult<WorkspaceStateView, Error, void>;
-  /** Resolves to the NEW workspace, not this one. */
-  fork: UseMutationResult<WorkspaceStateView, Error, void>;
+  /** Resolves to the NEW workspace, not this one. `agentName` forks onto another agent. */
+  fork: UseMutationResult<WorkspaceStateView, Error, { agentName: string } | void>;
   kill: UseMutationResult<void, Error, { deleteBranch: boolean | null }>;
 }
 
@@ -81,7 +82,8 @@ export function useWorkspaceActions(id: string): WorkspaceActions {
       onSuccess: settle,
     }),
     fork: useMutation({
-      mutationFn: () => groveClient.forkWorkspace(id),
+      mutationFn: (target: { agentName: string } | void) =>
+        groveClient.forkWorkspace(id, target?.agentName),
       onSuccess: settle,
     }),
     kill: useMutation({
@@ -179,15 +181,15 @@ type SendKey = components["schemas"]["SendKey"];
 
 /** Replace a project's complete share policy, including its passcode state. */
 export function useSaveSharePolicy(
-  repoRoot: string,
+  repo: RepoRef,
 ): UseMutationResult<SharePolicyView, Error, SharePolicyUpdateRequest> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (policy: SharePolicyUpdateRequest) =>
-      groveClient.saveSharePolicy(repoRoot, policy),
+      groveClient.saveSharePolicy(repo, policy),
     onSuccess: () => {
       void queryClient.invalidateQueries({
-        queryKey: groveKeys.sharePolicy(repoRoot),
+        queryKey: groveKeys.sharePolicy(repoKey(repo)),
       });
     },
   });

@@ -411,18 +411,20 @@ const ThreadRoot: FC<{
 
       <div
         data-testid="transcript-footer"
-        className="aui-thread-viewport-footer bg-surface-base relative z-10 max-h-[65%] shrink-0 overflow-y-auto"
+        // Only the status strip scrolls, never the footer: a scroll box clips
+        // the composer's slash/mention picker, which opens upward over the thread.
+        className="aui-thread-viewport-footer bg-surface-base relative z-10 flex max-h-[65%] shrink-0 flex-col"
       >
         <div
           className={cn(
-            "mx-auto flex w-full max-w-(--thread-max-width) flex-col pb-4 md:pb-6",
+            "mx-auto flex min-h-0 w-full max-w-(--thread-max-width) flex-col pb-4 md:pb-6",
             inset,
           )}
         >
           {/* No lower fade: the footer is opaque and nothing scrolls under it,
               so a gradient here only darkened the status region down to the
               composer's top edge and left the composer row as a lighter band. */}
-          <div className="flex flex-col gap-4 pb-4">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pb-4">
             <ThreadFollowupSuggestions />
             {footer}
           </div>

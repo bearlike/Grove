@@ -21,8 +21,16 @@ exclusion is built into what is compared, not bolted on as a filter afterwards:
 * The description is digested after
   :func:`~grove.core.issueops.footer.splice_footer` has removed Grove's badge
   region.
-* A new comment counts only if it carries neither issue-ops marker and was not
-  written by the account the provider's own token authenticates as.
+* A new comment counts unless it carries an issue-ops marker, which only Grove's
+  own status comment and signed replies do.
+
+**A comment is reported whoever wrote it, with its author named.** The account
+the provider's token authenticates as is shared: the operator comments with it
+and so does every agent running ``gh``. Dropping its comments, as this module
+once did, also dropped everything the operator wrote on their own pull request
+(measured on one: 55 of 103 thread entries). Grove cannot tell the two apart,
+so it reports the comment, says which account wrote it, and leaves the reading
+to the recipient.
 
 A change that is only Grove's own (the count rose because Grove commented)
 still moves the baseline, but silently, with an empty summary.
@@ -63,6 +71,8 @@ class TicketChange:
     before: TicketSnapshot
     after: TicketSnapshot
     comments: tuple[TicketComment, ...] = ()
+    #: The account the provider's token belongs to, or ``None`` when it cannot say.
+    own_login: str | None = None
 
     EXCERPT_CHARS: ClassVar[int] = 280
     """How much of one comment a message quotes; the mail points at the thread, not a copy."""
@@ -100,8 +110,24 @@ class TicketChange:
             text = " ".join(comment.body.split())
             if len(text) > self.EXCERPT_CHARS:
                 text = text[: self.EXCERPT_CHARS - 1] + "…"
-            out.append(f"New comment from {comment.author or 'someone'}: {text}")
+            out.append(f"New comment from {self._author(comment)}: {text}")
         return out
+
+    def _author(self, comment: TicketComment) -> str:
+        """Who wrote one comment, as the mail names them.
+
+        Args:
+            comment: The comment.
+
+        Returns:
+            The login, marked when it is the account Grove's own agents use,
+            because that one name covers the operator and every agent.
+        """
+        if comment.author is None:
+            return "someone"
+        if comment.author == self.own_login:
+            return f"{comment.author} (the account Grove's agents use)"
+        return comment.author
 
     def summary(self) -> str:
         """The mailed text, or ``""`` when nothing a person did is in it.
@@ -118,8 +144,9 @@ class TicketChange:
                 f"{self.label} changed:",
                 *(f"- {line}" for line in lines),
                 "",
-                "A change made with the account Grove's agents use (possibly your own"
-                " action through that token) is reported like anyone else's.",
+                "The account Grove's agents use is shared by the operator and every"
+                " agent, so a comment from it may be the operator's, another agent's or"
+                " your own. Read who it answers before acting on it.",
             ]
         )
 
@@ -151,6 +178,7 @@ class TicketWatcher(Watcher[TicketPredicate]):
             comments = (
                 () if before is None else self._new_comments(provider, predicate, before, after)
             )
+            own = None if before is None else self._own_login(provider)
         except GroveError as exc:
             logger.debug(
                 "ticket watch could not read {}#{}: {}",
@@ -164,7 +192,11 @@ class TicketWatcher(Watcher[TicketPredicate]):
             return StillWatching(carry_on)
         noun = "Pull request" if predicate.ticket_kind == "pull_request" else "Issue"
         summary = TicketChange(
-            label=f"{noun} #{predicate.ticket_id}", before=before, after=after, comments=comments
+            label=f"{noun} #{predicate.ticket_id}",
+            before=before,
+            after=after,
+            comments=comments,
+            own_login=own,
         ).summary()
         outcome = WatchOutcome(ok=True, summary=summary, url=state.ref.url) if summary else None
         return StillWatching(carry_on, outcome)
@@ -176,32 +208,53 @@ class TicketWatcher(Watcher[TicketPredicate]):
         before: TicketSnapshot,
         after: TicketSnapshot,
     ) -> tuple[TicketComment, ...]:
-        """The human comments among the newest ones, listed only when the count rose."""
+        """The newest thread entries Grove did not write, listed only when the count rose.
+
+        A review that landed is followed by its inline comments. The thread
+        entry for one says only that a review was submitted, and what the
+        reviewer wrote on each line is the part a recipient acts on.
+
+        Args:
+            provider: The ticket's tracker.
+            predicate: Names the ticket and whether it is a pull request.
+            before: The snapshot the watch held.
+            after: The snapshot just read.
+
+        Returns:
+            Comments and reviews oldest first, each review's inline comments
+            after it. Empty when the count did not rise or cannot be compared.
+        """
         if before.comment_count is None or after.comment_count is None:
             return ()
         added = after.comment_count - before.comment_count
         if added <= 0:
             return ()
-        newest = self._thread(provider, predicate)[-added:]
-        own = self._own_login(provider)
-        return tuple(comment for comment in newest if self._is_human(comment, own))
-
-    @staticmethod
-    def _thread(provider: TicketProvider, predicate: TicketPredicate) -> list[TicketComment]:
-        """Everything ``comment_count`` counts, oldest first: a pull request's reviews included."""
         comments = provider.list_comments(predicate.ticket_id)
-        if predicate.ticket_kind != "pull_request":
-            return comments
-        reviews = provider.list_reviews(predicate.ticket_id)
+        reviews = (
+            provider.list_reviews(predicate.ticket_id)
+            if predicate.ticket_kind == "pull_request"
+            else []
+        )
         undated = datetime.min.replace(tzinfo=UTC)
-        return sorted([*comments, *reviews], key=lambda entry: entry.created_at or undated)
+        # Everything ``comment_count`` counts, oldest first.
+        thread = sorted([*comments, *reviews], key=lambda entry: entry.created_at or undated)
+        newest = [entry for entry in thread[-added:] if not self._is_groves(entry)]
+        landed = {id(review) for review in reviews}
+        if not any(id(entry) in landed for entry in newest):
+            return tuple(newest)
+        # One extra read, and only on a check where a review actually arrived.
+        inline = provider.list_review_comments(predicate.ticket_id)
+        out: list[TicketComment] = []
+        for entry in newest:
+            out.append(entry)
+            if id(entry) in landed:
+                out.extend(inline.get(entry.id, ()))
+        return tuple(out)
 
     @staticmethod
-    def _is_human(comment: TicketComment, own_login: str | None) -> bool:
-        """Not Grove's: no issue-ops marker, and not written by the token's own account."""
-        if SIGNATURE_MARKER in comment.body or STICKY_MARKER in comment.body:
-            return False
-        return own_login is None or comment.author != own_login
+    def _is_groves(comment: TicketComment) -> bool:
+        """Whether Grove wrote this itself: its status comment or one of its signed replies."""
+        return SIGNATURE_MARKER in comment.body or STICKY_MARKER in comment.body
 
     @staticmethod
     def _own_login(provider: TicketProvider) -> str | None:

@@ -60,6 +60,8 @@ class Forge:
         self.body = "Parser drops the last token."
         self.comments: list[TicketComment] = []
         self.reviews: list[TicketComment] = []
+        self.inline: dict[str, list[TicketComment]] = {}
+        self.inline_reads = 0
         self.reads = 0
         self._ids = itertools.count(1)
 
@@ -75,6 +77,10 @@ class Forge:
 
     def list_reviews(self, ticket_id: str) -> list[TicketComment]:
         return list(self.reviews)
+
+    def list_review_comments(self, ticket_id: str) -> dict[str, list[TicketComment]]:
+        self.inline_reads += 1
+        return dict(self.inline)
 
     def viewer_login(self) -> str:
         return BOT
@@ -198,7 +204,7 @@ async def test_a_standing_watch_keeps_going_after_it_reports(tmp_path):
 
 
 async def test_groves_own_writes_never_wake_the_workspace(tmp_path):
-    """The recursion guard: sticky edits, footer writes and bot comments are silent."""
+    """The recursion guard: sticky edits, footer writes and signed replies are silent."""
     forge, clock, courier, scheduler = _rig(tmp_path)
     _watch(scheduler)
     await scheduler.tick()
@@ -206,10 +212,32 @@ async def test_groves_own_writes_never_wake_the_workspace(tmp_path):
     for _ in range(3):
         forge.grove_sticky_flush()
         forge.grove_footer_write()
-        forge.comment("Opened a pull request for this.", author=BOT)
+        forge.comment(f"Opened a pull request for this.\n{SIGNATURE_MARKER}", author=BOT)
         await _step(clock, scheduler)
 
     assert courier.sent == []
+
+
+async def test_a_comment_from_the_shared_account_is_reported_with_its_author(tmp_path):
+    """The operator and every agent write through one account, so its comments are news too.
+
+    Measured on a real pull request: 55 of 103 thread entries came from that
+    account, and with them dropped the operator's own review never reached the agent.
+    """
+    forge, clock, courier, scheduler = _rig(tmp_path)
+    _watch(scheduler)
+    await scheduler.tick()
+    forge.comment("Please split this into two commits.", author=BOT)
+    forge.comment("Agreed.", author="alice")
+    await _step(clock, scheduler)
+
+    [mail] = courier.sent
+    assert mail.summary.splitlines()[1:3] == [
+        f"- New comment from {BOT} (the account Grove's agents use): "
+        "Please split this into two commits.",
+        "- New comment from alice: Agreed.",
+    ]
+    assert "may be the operator's, another agent's or your own" in mail.summary
 
 
 async def test_a_human_comment_is_reported_even_beside_groves_own(tmp_path):
@@ -251,6 +279,44 @@ async def test_a_review_on_a_pull_request_is_reported_in_order_with_comments(tmp
     assert mail.summary.splitlines()[1:3] == [
         "- New comment from cursor[bot]: Found 2 bugs.",
         "- New comment from devin-ai[bot]: Summary posted.",
+    ]
+
+
+async def test_a_review_is_followed_by_what_was_written_on_each_line(tmp_path):
+    """A review's own entry is often empty; the reviewer's words sit on the diff."""
+    forge, clock, courier, scheduler = _rig(tmp_path)
+    scheduler.register(
+        WatchRegistration(
+            recipient=MailboxAddress(workspace_id=WS),
+            predicate=TicketPredicate(
+                workspace_id=WS, provider="gitea", ticket_id="42", ticket_kind="pull_request"
+            ),
+        )
+    )
+    await scheduler.tick()
+    forge.comment("Looks close.", author="alice")
+    await _step(clock, scheduler)
+    # No review landed, so the inline listing is never read.
+    assert forge.inline_reads == 0
+
+    forge.reviews.append(
+        TicketComment(
+            id="r7",
+            body="Submitted a review (commented); see its inline comments.",
+            author="bob",
+            created_at=T0 + timedelta(2),
+        )
+    )
+    forge.inline = {
+        "r7": [TicketComment(id="i1", body="`src/parser.py:12` Off by one here.", author="bob")],
+        "r1": [TicketComment(id="i0", body="`old.py:3` An earlier review.", author="carol")],
+    }
+    await _step(clock, scheduler)
+
+    assert forge.inline_reads == 1
+    assert courier.sent[-1].summary.splitlines()[1:3] == [
+        "- New comment from bob: Submitted a review (commented); see its inline comments.",
+        "- New comment from bob: `src/parser.py:12` Off by one here.",
     ]
 
 

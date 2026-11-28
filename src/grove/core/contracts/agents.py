@@ -53,6 +53,15 @@ class ModelOptionView(BaseModel):
     request. Absent for every deployment with no pricing source configured.
     """
 
+    score: float | None = None
+    """The 0-100 score declared in `models.scores`, or `None` when the operator declared none."""
+
+    output_cost: float | None = None
+    """USD per million output tokens from `models.output_costs`, or `None` when none is declared."""
+
+    speed: float | None = None
+    """Output tokens per second from `models.speeds`, or `None` when none is declared."""
+
 
 class AgentSummaryView(BaseModel):
     """One selectable agent as a create-form client sees it."""
@@ -97,6 +106,12 @@ class AgentSummaryView(BaseModel):
     natively, because a remote workload is reached only through a native worker
     dialling back."""
 
+    seedable: bool = False
+    """Whether a fork may move another kind of agent's conversation into this one
+    (``POST /workspaces/{id}/fork`` with this entry's ``agent_name``). True only
+    where the tool has a supported way to start a session from a history it did
+    not write. A fork between two entries of the same kind never needs it."""
+
     @classmethod
     def from_spec(
         cls,
@@ -104,6 +119,7 @@ class AgentSummaryView(BaseModel):
         *,
         models: Sequence[str] = (),
         efforts: Sequence[str] = (),
+        seedable: bool = False,
     ) -> AgentSummaryView:
         """Serialize one ``AgentSpec``.
 
@@ -112,6 +128,8 @@ class AgentSummaryView(BaseModel):
             models: The per-agent catalog the daemon already resolved, kept out
                 of this pure view so it never runs the Codex subprocess itself.
             efforts: The agent kind's effort levels, read off its adapter.
+            seedable: Whether the kind's adapter can be seeded from another
+                agent's conversation.
 
         Returns:
             The wire summary. Both lists default to empty.
@@ -129,6 +147,7 @@ class AgentSummaryView(BaseModel):
             efforts=tuple(efforts),
             launch_modes=modes,
             runtimes=runtimes,
+            seedable=seedable,
         )
 
 

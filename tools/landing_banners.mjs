@@ -92,11 +92,19 @@ const banners = {
     park: `${PARK(2)}
       // Pulled back along the same line of sight, no view offset, so the
       // station and the robots either side of it fit a strip at mid height.
-      scene.camera.position.set(14, 10.5, 17).multiplyScalar(1.32);
-      scene.camera.lookAt(0.4, 1.0, -0.4);
-      scene.camera.clearViewOffset();
-      scene.camera.updateProjectionMatrix();
-      scene.composer.render();`,
+      // Applied after EVERY resize, not once: the scene resets its own camera
+      // there, and a resize that lands after this (a font swap moving the
+      // layout, a quality change) put the page's closer framing in the banner.
+      const resize = scene.resize.bind(scene);
+      scene.resize = () => {
+        resize();
+        scene.camera.position.set(14, 10.5, 17).multiplyScalar(1.32);
+        scene.camera.lookAt(0.4, 1.0, -0.4);
+        scene.camera.clearViewOffset();
+        scene.camera.updateProjectionMatrix();
+        scene.composer.render();
+      };
+      scene.resize();`,
   },
 };
 

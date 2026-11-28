@@ -53,6 +53,8 @@ function row(
     },
     repoName: "grove",
     repoRoot: "/repos/grove",
+    projectKey: "/repos/grove",
+    node: null,
   };
 }
 

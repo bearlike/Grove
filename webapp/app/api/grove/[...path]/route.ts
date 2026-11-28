@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { COOKIE_NAME, sharedCookieStore } from "@/lib/auth/cookie-store";
+import { sessionCookieName, sharedCookieStore } from "@/lib/auth/cookie-store";
 import { isAuthOk, resolveAuth } from "@/lib/auth/with-auth";
+import { isEventStreamPath } from "@/lib/grove/api/sse-mux";
 
 const daemonUrl = process.env.GROVE_DAEMON_URL ?? "http://127.0.0.1:7421";
 export const runtime = "nodejs";
@@ -9,7 +10,7 @@ type Context = { params: Promise<{ path: string[] }> };
 
 export async function GET(request: NextRequest, context: Context): Promise<Response> {
   const { path } = await context.params;
-  return isEventStream(path) ? proxyStream(request, path) : proxy(request, path);
+  return isEventStreamPath(path) ? proxyStream(request, path) : proxy(request, path);
 }
 // EVERY method the daemon serves needs an export here, and a missing one fails
 // in a way nothing in this file can see: Next matches the route, finds no
@@ -27,10 +28,6 @@ export async function PATCH(request: NextRequest, context: Context): Promise<Res
 
 async function proxyParams(request: NextRequest, context: Context): Promise<Response> {
   return proxy(request, (await context.params).path);
-}
-
-function isEventStream(path: string[]): boolean {
-  return (path.length === 1 && path[0] === "events") || (path.length === 3 && path[0] === "workspaces" && path[2] === "live") || (path.length === 4 && path[0] === "workspaces" && path[2] === "pane" && path[3] === "stream") || (path.length === 4 && path[0] === "workspaces" && path[2] === "fleet" && path[3] === "stream");
 }
 
 async function proxyStream(request: NextRequest, path: string[]): Promise<Response> {
@@ -82,7 +79,7 @@ function daemonError(status: number, message: string): NextResponse { return Nex
 function daemonUnreachable(error: unknown): NextResponse { return NextResponse.json({ detail: { error: "daemon_unreachable", message: String(error) } }, { status: 502 }); }
 
 async function clearInvalidCookie(request: NextRequest, response: NextResponse): Promise<void> {
-  const cookieId = request.cookies.get(COOKIE_NAME)?.value;
+  const cookieId = request.cookies.get(sessionCookieName(request.headers))?.value;
   if (cookieId) await sharedCookieStore().revoke(cookieId);
-  response.cookies.delete(COOKIE_NAME);
+  response.cookies.delete(sessionCookieName(request.headers));
 }

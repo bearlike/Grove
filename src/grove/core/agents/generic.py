@@ -40,18 +40,28 @@ class GenericAdapter:
     efforts: tuple[str, ...] = ()
     native_controls: frozenset[str] = frozenset()
 
+    def mint_session_id(self, *, fork: bool = False) -> str | None:
+        """``None``: a bare shell has no session."""
+        del fork
+        return None
+
     def launch_decoration(self, session_id: str, *, resume: bool = False) -> list[str]:
         del session_id, resume
         return []
 
-    def fork_decoration(self, source_session_id: str) -> list[str]:
+    def fork_decoration(self, source_session_id: str, *, native: bool = False) -> list[str]:
         # A bare shell has no conversation to copy.
-        del source_session_id
+        del source_session_id, native
         return []
 
-    def model_decoration(self, model: str) -> list[str]:
+    def model_decoration(self, model: str, *, native: bool = False) -> list[str]:
         # A bare shell has no model concept — ignore the request, run as named.
-        del model
+        del model, native
+        return []
+
+    def prompt_decoration(self, prompt: str) -> list[str]:
+        # A bare shell has no prompt concept.
+        del prompt
         return []
 
     def effort_decoration(self, effort: str) -> list[str]:

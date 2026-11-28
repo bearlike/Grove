@@ -6,6 +6,8 @@ import io
 import json
 import os
 import subprocess
+import threading
+import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -21,7 +23,7 @@ from grove.core.agents.hook import (
     SubagentHookRecord,
     run_hook_from_stdin,
 )
-from grove.core.agents.model import AgentActivityState
+from grove.core.agents.model import AgentActivityState, NativeOperation
 from grove.core.agents.native_owner import AskRecorder
 from grove.core.workspace import Placement, WorkspaceState, WorkspaceStatus
 
@@ -1245,6 +1247,44 @@ def test_native_facts_ride_the_spool_and_merge_field_by_field(tmp_path: Path) ->
     record = ClaudeHook.read("s-native", sidecar_dir=tmp_path)
     assert record is not None and record.question is None
     assert record.native is not None and record.native.cost_usd == 0.42
+
+
+def test_concurrent_drains_cannot_resurrect_a_finished_compaction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The step's end and the turn's cost land milliseconds apart, and the
+    daemon drains from several threads. Each fold is a read-modify-write of one
+    sidecar, so two folds interleaving let the cost write carry the stale
+    "compacting" back over its clear, and nothing ever states the end again."""
+    spool = paths.agent_hook_spool_dir(tmp_path)
+    asks = AskRecorder(spool)
+    asks.bind("s-native")
+    asks.facts(operation=NativeOperation(kind="compacting", started_at=datetime.now(UTC)))
+    ClaudeHook.drain(sidecar_dir=tmp_path)
+    asks.facts(operation=None)
+    asks.facts(cost_usd=0.42)
+
+    read = ClaudeHook._read
+
+    def slow_read(session_id: str, *, sidecar_dir: Path) -> HookRecord | None:
+        record = read(session_id, sidecar_dir=sidecar_dir)
+        time.sleep(0.05)  # hold the stale read open across the other fold's write
+        return record
+
+    monkeypatch.setattr(ClaudeHook, "_read", staticmethod(slow_read))
+    drains = [
+        threading.Thread(target=ClaudeHook.drain, kwargs={"sidecar_dir": tmp_path})
+        for _ in range(2)
+    ]
+    for drain in drains:
+        drain.start()
+    for drain in drains:
+        drain.join()
+
+    record = read("s-native", sidecar_dir=tmp_path)
+    assert record is not None and record.native is not None
+    assert record.native.operation is None
+    assert record.native.cost_usd == 0.42
 
 
 def test_native_context_decreases_and_malformed_reading_clears_only_context(tmp_path: Path) -> None:

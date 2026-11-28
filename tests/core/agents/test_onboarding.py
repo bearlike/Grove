@@ -12,6 +12,7 @@ from grove.core.agents.onboarding import (
     ClaudeTool,
     CodexTool,
     OnboardOutcome,
+    OpencodeTool,
     install_skill,
     register_mcp,
 )
@@ -30,10 +31,8 @@ def sandboxed_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 # ─── tool registry ───────────────────────────────────────────────────────────
 
 
-def test_tools_registry_has_claude_and_codex() -> None:
-    assert set(TOOLS) == {"claude", "codex"}
-    assert TOOLS["claude"] is ClaudeTool
-    assert TOOLS["codex"] is CodexTool
+def test_tools_registry_names_every_agent_cli_grove_onboards() -> None:
+    assert {"claude": ClaudeTool, "codex": CodexTool, "opencode": OpencodeTool} == TOOLS
 
 
 # ─── path resolution ("if they exist") ───────────────────────────────────────
@@ -57,9 +56,47 @@ def test_codex_user_skills_dir_resolves_when_home_exists(sandboxed_home: Path) -
     assert CodexTool.user_skills_dir() == sandboxed_home / ".codex" / "skills"
 
 
+def test_opencode_user_skills_dir_follows_its_config_home_once_it_exists(
+    sandboxed_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The suite points OpenCode's config home at a directory that does not exist.
+    assert OpencodeTool.user_skills_dir() is None
+
+    monkeypatch.delenv("OPENCODE_CONFIG_DIR")
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    (sandboxed_home / ".config" / "opencode").mkdir(parents=True)
+    assert OpencodeTool.user_skills_dir() == sandboxed_home / ".config" / "opencode" / "skills"
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(sandboxed_home / "xdg"))
+    (sandboxed_home / "xdg" / "opencode").mkdir(parents=True)
+    assert OpencodeTool.user_skills_dir() == sandboxed_home / "xdg" / "opencode" / "skills"
+
+    relocated = sandboxed_home / "elsewhere"
+    relocated.mkdir()
+    monkeypatch.setenv("OPENCODE_CONFIG_DIR", str(relocated))
+    assert OpencodeTool.user_skills_dir() == relocated / "skills"
+
+
+def test_opencode_mcp_add_writes_the_project_config_unless_told_global() -> None:
+    """Measured 2.4.3: ``--global`` is the user scope, and no flag is the project's."""
+    assert OpencodeTool.mcp_add_argv(target="user", name="grove", command="grove-mcp") == [
+        "opencode",
+        "mcp",
+        "add",
+        "--global",
+        "grove",
+        "--",
+        "grove-mcp",
+    ]
+    assert "--global" not in (
+        OpencodeTool.mcp_add_argv(target="project", name="grove", command="grove-mcp") or []
+    )
+
+
 def test_project_skills_dirs_are_unconditional(tmp_path: Path) -> None:
     assert ClaudeTool.project_skills_dir(tmp_path) == tmp_path / ".claude" / "skills"
     assert CodexTool.project_skills_dir(tmp_path) == tmp_path / ".codex" / "skills"
+    assert OpencodeTool.project_skills_dir(tmp_path) == tmp_path / ".opencode" / "skills"
 
 
 # ─── install_skill ────────────────────────────────────────────────────────────

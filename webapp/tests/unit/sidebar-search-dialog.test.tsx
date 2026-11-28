@@ -31,7 +31,7 @@ describe("sidebar workspace search", () => {
     expect(sidebar).not.toContain("MarqueePauseButton");
     expect(tree).not.toContain("ThreadListSearch");
     expect(tree).toContain("FleetFilterMenu");
-    expect(tree).toContain("MarqueePauseButton");
+    expect(tree).not.toContain("MarqueePauseButton");
     expect(tree).not.toContain("const [filter, setFilter]");
   });
 
@@ -60,11 +60,13 @@ describe("sidebar workspace search", () => {
   });
 
   it("keeps collapsed action controls inside its rail and lets the input fill", () => {
-    expect(sidebar).toContain("{collapsed ? null : (");
-    expect(sidebar).toContain('collapsed && "mx-auto"');
+    // The brand band no longer holds a search button; Search is a list row.
+    const band = sidebar.slice(sidebar.indexOf('data-testid="sidebar-brand-header"'), sidebar.indexOf("{headerAction}"));
+    expect(band).not.toContain("SearchIcon");
+    expect(sidebar).toContain('data-testid="sidebar-search-trigger"');
+    expect(sidebar).toContain("onClick={onClick}");
     expect(tree).toContain("{collapsed ? null : (");
     expect(tree).toContain("<FleetFilterMenu");
-    expect(tree).toContain("<MarqueePauseButton");
     expect(palette).toContain('className="min-w-0 flex-1"');
   });
 });

@@ -25,7 +25,8 @@ the pinned library sources. Its digests make an upstream change fail closed.
   License: MIT, https://github.com/lobehub/lobe-icons/blob/master/LICENSE
 
 - langfuse.png: standalone transparent mark (`langfuse-color.png`) from LobeHub
-  Icons static-png, version 1.95.0, the same package and treatment as Codex.
+  Icons static-png, version 1.95.0, the same package as Codex, on a flat white
+  tile rendered by tools/support_icons.py. Nothing is drawn behind the mark.
   Source: https://github.com/lobehub/lobe-icons
   License: MIT, https://github.com/lobehub/lobe-icons/blob/master/LICENSE
 
@@ -39,8 +40,8 @@ the pinned library sources. Its digests make an upstream change fail closed.
   Source: https://github.com/selfhst/icons
   License: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 
-- slack.png: logo asset from selfh.st/icons, retrieved 2026-11-17, on the shared
-  light tile rendered by tools/support_icons.py.
+- slack.png: logo asset from selfh.st/icons, retrieved 2026-11-17, on a flat
+  white tile rendered by tools/support_icons.py. Nothing is drawn behind the mark.
   Source: https://github.com/selfhst/icons
   License: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 

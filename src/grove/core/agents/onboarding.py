@@ -1,12 +1,12 @@
-"""Onboards external coding-agent CLIs (Claude Code, Codex) onto Grove.
+"""Onboards external coding-agent CLIs (Claude Code, Codex, OpenCode) onto Grove.
 
 Two side effects, mirroring `grove/core/git.py` / `grove/core/tmux.py`: drop
 Grove's bundled skills into a tool's skills directory, and register
 Grove's own MCP server via that tool's *native* `mcp add` command — never a
-hand-rolled `.mcp.json` / `config.toml` write. `ClaudeTool` / `CodexTool` are
-the two real implementations of `AgentTool`; path resolution reuses the
-existing config-dir cascades (`_ClaudeHome.config_dirs`, `_CodexHome.base_dir`)
-so a relocated `CLAUDE_CONFIG_DIR`/`CODEX_HOME` is honoured for free.
+hand-rolled `.mcp.json` / `config.toml` write. `ClaudeTool` / `CodexTool` /
+`OpencodeTool` implement `AgentTool`; path resolution reuses each adapter's own
+config-dir cascade (`_ClaudeHome.config_dirs`, `_CodexHome.base_dir`,
+`OpenCodeHome.config_dir`) so a relocated config home is honoured for free.
 """
 
 from __future__ import annotations
@@ -20,10 +20,11 @@ from typing import ClassVar, Final, Literal, Protocol
 from grove._skills import SkillLibrary
 from grove.core.agents.claude_code import _ClaudeHome
 from grove.core.agents.codex import _CodexHome
+from grove.core.agents.opencode_store import OpenCodeHome
 from grove.core.errors import OnboardError
 
 OnboardTarget = Literal["user", "project"]
-AgentToolName = Literal["claude", "codex"]
+AgentToolName = Literal["claude", "codex", "opencode"]
 OnboardAction = Literal["skill", "mcp"]
 OnboardStatus = Literal["ok", "skipped", "unsupported"]
 
@@ -34,7 +35,7 @@ MCP_SERVER_COMMAND = "grove-mcp"
 class AgentTool(Protocol):
     """One external coding-agent CLI Grove can onboard.
 
-    Two real implementations (`ClaudeTool`, `CodexTool`) — a Protocol is
+    Three real implementations (`ClaudeTool`, `CodexTool`, `OpencodeTool`) — a Protocol is
     warranted per the provider-boundary rule: this normalizes each tool's
     *shape* (where its skills live, how its `mcp add` is invoked), never its
     behavior.
@@ -135,7 +136,38 @@ class CodexTool:
         return ["codex", "mcp", "add", name, "--", command]
 
 
-TOOLS: dict[AgentToolName, type[AgentTool]] = {"claude": ClaudeTool, "codex": CodexTool}
+class OpencodeTool:
+    """OpenCode 2: ``opencode mcp add``, project config by default, ``--global`` for the user's."""
+
+    name: ClassVar[AgentToolName] = "opencode"
+    binary: ClassVar[str] = "opencode"
+
+    @staticmethod
+    def installed() -> bool:
+        return shutil.which(OpencodeTool.binary) is not None
+
+    @staticmethod
+    def user_skills_dir() -> Path | None:
+        base = OpenCodeHome.config_dir()
+        return base / "skills" if base.exists() else None
+
+    @staticmethod
+    def project_skills_dir(repo_root: Path) -> Path:
+        return repo_root / ".opencode" / "skills"
+
+    @staticmethod
+    def mcp_add_argv(*, target: OnboardTarget, name: str, command: str) -> list[str] | None:
+        # Measured 2.4.3: `opencode mcp add [--global] <name> -- <command...>`
+        # writes the project config in the cwd unless `--global` is given.
+        scope = ["--global"] if target == "user" else []
+        return ["opencode", "mcp", "add", *scope, name, "--", command]
+
+
+TOOLS: dict[AgentToolName, type[AgentTool]] = {
+    "claude": ClaudeTool,
+    "codex": CodexTool,
+    "opencode": OpencodeTool,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,7 +239,8 @@ def install_skill(
     if target == "user":
         base = tool.user_skills_dir()
         if base is None:
-            detail = f"{tool.name} not detected on this host"
+            # The config directory appears on the tool's first launch, binary or not.
+            detail = f"{tool.name} has no config directory yet, run it once and retry"
             return OnboardOutcome(tool.name, target, "skill", "skipped", detail)
     else:
         if repo_root is None:
@@ -253,6 +286,7 @@ __all__ = [
     "CodexTool",
     "OnboardOutcome",
     "OnboardTarget",
+    "OpencodeTool",
     "install_skill",
     "register_mcp",
 ]

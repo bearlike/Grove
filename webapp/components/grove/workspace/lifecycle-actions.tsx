@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PauseIcon, PlayIcon, RotateCwIcon, Trash2Icon } from "lucide-react";
+import { BanIcon, PauseIcon, PlayIcon, RotateCwIcon, Trash2Icon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,12 +13,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { WorkspaceStateView } from "@/lib/grove/api";
-import { useWorkspaceActions } from "@/lib/grove/hooks";
+import { useInterrupt, useWorkspaceActions } from "@/lib/grove/hooks";
+import { cn } from "@/lib/utils";
 import { KillDialog } from "./kill-dialog";
 import { availableActions, type LifecycleAction } from "./selectors";
 
 /**
- * Pause · resume · respawn · kill.
+ * Cancel turn · pause · resume · respawn · kill.
+ *
+ * Cancel turn leads because it is the mildest verb here: it stops the turn
+ * through the provider's own cancellation channel and leaves the session up.
  *
  * The buttons offered mirror the engine's own gate so the surface reads
  * honestly, but the engine remains the real one: a stale snapshot offering an
@@ -28,17 +32,21 @@ import { availableActions, type LifecycleAction } from "./selectors";
 export function LifecycleActions({
   state,
   onKilled,
+  canInterrupt = false,
 }: {
   state: WorkspaceStateView;
   onKilled: () => void;
+  canInterrupt?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const verbs = useWorkspaceActions(state.id);
+  const interrupt = useInterrupt(state.id);
   const actions = availableActions(state);
   const pending =
     verbs.pause.isPending || verbs.resume.isPending || verbs.respawn.isPending;
   const failure =
+    interrupt.error ??
     verbs.pause.error ??
     verbs.resume.error ??
     verbs.respawn.error ??
@@ -52,16 +60,32 @@ export function LifecycleActions({
   };
 
   return (
-    <div className="flex flex-col gap-1.5" data-testid="lifecycle-actions">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-col gap-2" data-testid="lifecycle-actions">
+      <div className="flex flex-wrap items-center gap-2">
+        {canInterrupt && (
+          <Button
+            size="xs"
+            variant="outline"
+            className="min-h-[24px] border focus-visible:border-ring focus-visible:ring-ring/50"
+            disabled={interrupt.isPending}
+            onClick={() => interrupt.mutate()}
+            data-testid="chat-interrupt"
+          >
+            <BanIcon aria-hidden />
+            Cancel turn
+          </Button>
+        )}
         {actions.map((action) => (
           <Button
             key={action}
             size="xs"
-            variant={action === "kill" ? "destructive" : "outline"}
-            className={
-              "min-h-[24px] border focus-visible:border-ring focus-visible:ring-ring/50"
-            }
+            // One outline family; Kill is marked by its colour and its
+            // confirmation, not by outweighing every verb beside it.
+            variant="outline"
+            className={cn(
+              "min-h-[24px] border focus-visible:border-ring focus-visible:ring-ring/50",
+              action === "kill" && "text-destructive hover:text-destructive",
+            )}
             disabled={pending}
             onClick={run[action]}
             data-testid={`lifecycle-${action}`}
@@ -72,13 +96,17 @@ export function LifecycleActions({
         ))}
       </div>
       {state.native && actions.includes("respawn") && (
-        <p className="text-xs">{NATIVE_RECOVERY_DESCRIPTION}</p>
+        <p className="text-xs text-content-tertiary">{NATIVE_RECOVERY_DESCRIPTION}</p>
       )}
-      {failure && (
-        <p role="status" className="text-xs">
+      {failure ? (
+        <p role="status" className="text-xs text-destructive">
           {failure.message}
         </p>
-      )}
+      ) : interrupt.isPending || interrupt.isSuccess ? (
+        <p role="status" className="text-xs text-content-tertiary">
+          {interrupt.isPending ? "Sending cancellation…" : "Cancellation request delivered."}
+        </p>
+      ) : null}
       <Dialog open={recovering} onOpenChange={setRecovering}>
         <DialogContent data-testid="respawn-dialog">
           <DialogHeader>

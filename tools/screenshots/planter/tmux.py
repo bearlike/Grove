@@ -9,6 +9,7 @@ from grove.core import tmux as tmux_mod
 from grove.core.errors import TmuxError
 from grove.core.manager import WorkspaceManager
 from grove.core.store import JsonWorkspaceStore
+from grove.core.workspace import WorkspaceState
 
 
 class DemoTmux:
@@ -33,15 +34,25 @@ class DemoTmux:
         # pipeline down when the engine gained the argument. The geometry is
         # honoured too, since the peek rail reads a detached pane and 80x24
         # would wrap the stub agent's output differently from a real run.
+        # `server` too: each host workspace now runs on its own private tmux
+        # server, and the manager names it on every create.
         def _quiet_create_session(
-            name: str, cwd: Path, *, history_limit: int = 50_000, size: str = ""
+            name: str,
+            cwd: Path,
+            *,
+            history_limit: int = 50_000,
+            size: str = "",
+            server: tmux_mod.TmuxServer = tmux_mod.DEFAULT_SERVER,
         ) -> None:
-            server = tmux_mod._server()
-            if tmux_mod.has_session(name):
+            if server.socket and not server.conf:
+                server = tmux_mod.TmuxServer(
+                    socket=server.socket, conf=str(tmux_mod.server_conf_path())
+                )
+            if tmux_mod.has_session(name, server):
                 raise TmuxError(f"tmux session already exists: {name}")
             geometry = tmux_mod.parse_size(size)
             try:
-                session = server.new_session(
+                session = tmux_mod._server(server).new_session(
                     session_name=name,
                     start_directory=str(cwd),
                     attach=False,
@@ -62,7 +73,7 @@ class DemoTmux:
     @classmethod
     def teardown(cls, *managers: WorkspaceManager) -> None:
         """Kill every tmux session these managers own, ignoring failures."""
-        cls.kill_sessions(state.tmux_session for manager in managers for state in manager.list())
+        cls.kill_sessions(state for manager in managers for state in manager.list())
 
     @classmethod
     def teardown_recorded(cls, store: JsonWorkspaceStore) -> int:
@@ -84,16 +95,19 @@ class DemoTmux:
             states = store.load_all()
         except Exception:  # pragma: no cover - a capture tool, not a gate
             return 0
-        return cls.kill_sessions(state.tmux_session for state in states)
+        return cls.kill_sessions(states)
 
     @staticmethod
-    def kill_sessions(names: Iterable[str]) -> int:
-        """Kill each named session once, ignoring failures; return how many died."""
+    def kill_sessions(states: Iterable[WorkspaceState]) -> int:
+        """Kill each recorded session once, on the server that holds it; return how many died."""
         killed = 0
-        for name in dict.fromkeys(names):
+        for name, socket in dict.fromkeys(
+            (state.tmux_session, state.host_tmux_socket) for state in states
+        ):
+            server = tmux_mod.TmuxServer(socket=socket) if socket else tmux_mod.DEFAULT_SERVER
             try:
-                if tmux_mod.has_session(name):
-                    tmux_mod.kill_session(name)
+                if tmux_mod.has_session(name, server):
+                    tmux_mod.kill_session(name, server=server)
                     killed += 1
             except Exception:
                 pass

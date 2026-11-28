@@ -4,10 +4,11 @@ import { FingerprintIcon, TriangleAlertIcon } from "lucide-react";
 
 import { AgentMark } from "@/components/grove/agent-mark";
 import { LangfuseMark } from "@/components/grove/icons/langfuse-mark";
-import { CardField, CardFields, SectionCard } from "@/components/grove/card";
+import { CardField, CardFields, PanelSection } from "@/components/grove/card";
 import { Explain } from "@/components/grove/glossary";
 import { Badge } from "@/components/ui/badge";
 import { baseBranchOf } from "@/lib/grove/adapters";
+import { NodeLabel } from "@/components/grove/entity";
 import { useWhoami } from "@/lib/grove/hooks";
 import {
   runtimeGlossaryTerm,
@@ -34,7 +35,14 @@ import type { WorkspaceStateView } from "@/lib/grove/api";
  * `WorkspaceIdentity` pick for it would push it onto a surface that must not
  * have it.
  */
-export function WorkspaceIdentityCard({ state }: { state: WorkspaceStateView }) {
+export function WorkspaceIdentityCard({
+  state,
+  node = null,
+}: {
+  state: WorkspaceStateView;
+  /** The node it runs on, when the fleet spans more than one; `null` says nothing. */
+  node?: string | null;
+}) {
   const RuntimeIcon = runtimeGlyph(state.runtime);
   const runtimeDefault =
     state.runtime === "container" && state.runtime_default_config;
@@ -50,12 +58,14 @@ export function WorkspaceIdentityCard({ state }: { state: WorkspaceStateView }) 
       : null;
 
   return (
-    <SectionCard
+    <PanelSection
       icon={<FingerprintIcon />}
       title="Identity"
+      summary={state.agent_name}
+      defaultOpen={false}
       data-testid="workspace-identity-card"
     >
-      <CardFields>
+      <CardFields className="gap-x-4 gap-y-2">
         <CardField label="Status">
           <Badge
             variant={statusTone(state.status)}
@@ -69,6 +79,11 @@ export function WorkspaceIdentityCard({ state }: { state: WorkspaceStateView }) 
             )}
           </Badge>
         </CardField>
+        {node ? (
+          <CardField label="Node">
+            <NodeLabel name={node} />
+          </CardField>
+        ) : null}
         <CardField label="Runtime">
           <span className="flex min-w-0 items-center gap-1.5">
             <RuntimeIcon aria-hidden className="size-[1em] shrink-0" />
@@ -139,6 +154,6 @@ export function WorkspaceIdentityCard({ state }: { state: WorkspaceStateView }) 
           {base ?? "no separate base branch"}
         </CardField>
       </CardFields>
-    </SectionCard>
+    </PanelSection>
   );
 }

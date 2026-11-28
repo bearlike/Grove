@@ -41,7 +41,7 @@ describe("QueuePanel", () => {
     ).toBe("");
   });
 
-  it("renders the card COLLAPSED once there is a real backlog", () => {
+  it("folds to a counting bubble once there is a real backlog", () => {
     // Collapsed, and the card still ANNOUNCES the backlog: it only mounts when
     // something is waiting, and the count rides the summary. So a reader still
     // learns their message landed and how many are ahead of it — a shut
@@ -52,8 +52,8 @@ describe("QueuePanel", () => {
       supported: true,
     });
 
-    expect(html).toContain('data-testid="queue-card"');
-    expect(html).toContain('data-collapsed="true"');
+    expect(html).toContain('data-testid="queue-pill"');
+    expect(html).not.toContain('data-testid="queue-card"');
     expect(html).toContain("Queued");
     expect(html).toContain("1 message waiting");
     // The announcement survives; the payload does not.
@@ -63,7 +63,7 @@ describe("QueuePanel", () => {
   it("gives the card a header — a decorative glyph plus a tint-and-rule boundary", () => {
     // "Queued" already says what this is, so the glyph carries no name of its
     // own (redundant with the label would be worse than no glyph at all).
-    const html = render({
+    const html = renderOpen({
       messages: [{ text: "keep going", sent_at: SENT_AT, position: 0 }],
       supported: true,
     });

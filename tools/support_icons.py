@@ -28,7 +28,7 @@ import urllib.request
 from pathlib import Path
 from typing import Final, Literal
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 from pydantic import BaseModel, ConfigDict, Field
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
@@ -80,7 +80,7 @@ SOURCES: Final[tuple[IconSource, ...]] = (
         provider="lobe-png",
         member="package/dark/langfuse-color.png",
         sha256="0f54ad1923186a259ad128fc43da75a3b67adba996a074b5c3eb20515af48930",
-        background=("#f8f9fb", "#e9edf5"),
+        background=("#ffffff", "#ffffff"),
         scale=1.08,
     ),
     IconSource(
@@ -113,7 +113,7 @@ SOURCES: Final[tuple[IconSource, ...]] = (
         provider="selfhst",
         member="slack.png",
         sha256="90243e5d9cf97c27ac42d3770b37bb1214f8c7b30beb586529fb0a50b7d784a3",
-        background=("#ffffff", "#f1ecf3"),
+        background=("#ffffff", "#ffffff"),
         scale=0.94,
     ),
 )
@@ -202,8 +202,9 @@ def _tile(source: IconSource, payload: bytes) -> Image.Image:
     mask = _rounded_mask()
     backdrop = _gradient(source.background).convert("RGBA")
 
-    # A small inner highlight and lower shadow are shared across all five tiles.
-    # They model the tile, not the logo: no brand path is redrawn or recoloured.
+    # One inner highlight models the tile's edge. Nothing is drawn behind or
+    # under the logo: a lower shade and a drop shadow were removed on 2026-12-01
+    # because they read as dirt on a white tile. No brand path is redrawn.
     highlight = Image.new("RGBA", (CANVAS, CANVAS), (255, 255, 255, 0))
     ImageDraw.Draw(highlight).rounded_rectangle(
         (1, 1, CANVAS - 2, CANVAS - 2),
@@ -213,23 +214,8 @@ def _tile(source: IconSource, payload: bytes) -> Image.Image:
     )
     backdrop.alpha_composite(highlight)
 
-    shade = Image.new("L", (1, CANVAS), 0)
-    shade.putdata([round(max(0, (y / CANVAS - 0.58)) * 78) for y in range(CANVAS)])
-    shade = shade.resize((CANVAS, CANVAS))
-    black = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 255))
-    backdrop = Image.composite(black, backdrop, shade)
-
     logo = _prepare_logo(source, payload)
-    shadow = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    x = (CANVAS - logo.width) // 2
-    y = (CANVAS - logo.height) // 2
-    alpha = logo.getchannel("A")
-    shadow_alpha = Image.new("L", (CANVAS, CANVAS), 0)
-    shadow_alpha.paste(alpha, (x, y + 5))
-    shadow_alpha = shadow_alpha.filter(ImageFilter.GaussianBlur(8)).point(lambda value: value // 2)
-    shadow.putalpha(shadow_alpha)
-    backdrop.alpha_composite(shadow)
-    backdrop.alpha_composite(logo, (x, y))
+    backdrop.alpha_composite(logo, ((CANVAS - logo.width) // 2, (CANVAS - logo.height) // 2))
 
     output = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
     output.paste(backdrop, mask=mask)

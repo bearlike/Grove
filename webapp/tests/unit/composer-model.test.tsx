@@ -26,12 +26,23 @@ const catalog = vi.hoisted(() => ({
 vi.mock("@/lib/grove/hooks", () => ({
   useSessionControls: () => ({ data: controls.data, isPending: false }),
   useSwitchModel: () => ({ isPending: false, mutate: vi.fn() }),
+  useSwitchEffort: () => ({ isPending: false, mutate: vi.fn() }),
   useWorkspace: () => ({ data: { repo_root: "/repo", agent_name: "acme" } }),
+  useWorkspaceRepo: () => ({ node: null, root: "/repo" }),
   useModels: () => ({ data: catalog.data }),
 }));
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
+}));
+
+// The menu is a popover: render its content inline so static markup can read it.
+vi.mock("@/components/ui/popover", () => ({
+  Popover: ({ children }: { readonly children: ReactNode }) => <>{children}</>,
+  PopoverTrigger: ({ children, ...props }: { readonly children: ReactNode }) => <button {...props}>{children}</button>,
+  PopoverContent: ({ children, align: _a, sideOffset: _s, ...props }: { readonly children: ReactNode; readonly align?: string; readonly sideOffset?: number }) => (
+    <div {...props}>{children}</div>
+  ),
 }));
 
 vi.mock("@/components/assistant-ui/model-selector", () => {
@@ -55,11 +66,13 @@ vi.mock("@/components/assistant-ui/model-selector", () => {
   function Content({
     children,
     align: _align,
+    side: _side,
     searchable: _searchable,
     ...props
   }: {
     readonly children: ReactNode;
     readonly align?: string;
+    readonly side?: string;
     readonly searchable?: boolean;
   }) {
     return <section data-slot="model-selector-content" {...props}>{children}</section>;
@@ -100,6 +113,7 @@ vi.mock("@/components/assistant-ui/model-selector", () => {
 
   return {
     ModelSelector: { Root, Trigger, Content, Search, List, Empty, Group, Item },
+    modelSelectorTriggerVariants: () => "",
   };
 });
 
@@ -112,12 +126,16 @@ describe("ComposerModel", () => {
     expect(menuEnd).toBeGreaterThan(menuStart);
     const menu = html.slice(menuStart, menuEnd);
 
-    // The trigger's fallback names the real omitted-model value. The menu must
-    // not repeat it as informational pseudo-option beside choices that act.
+    // The trigger's fallback names the real omitted-model value, and the menu
+    // repeats it once as the CURRENT row — never as a pseudo-option in the list.
     expect(html).toMatch(/data-testid="composer-model-trigger"[^>]*>.*Agent default/);
     expect(menu).not.toContain('data-testid="composer-model-default"');
-    expect(menu).not.toContain("Agent default");
+    expect(menu).toMatch(/data-testid="model-menu-current".*Agent default/);
+    const list = menu.slice(menu.indexOf('data-testid="composer-model-list"'));
+    expect(list).not.toContain("Agent default");
     expect(menu).not.toContain("New sessions");
+    // The model list opens from its own row, after the current model.
+    expect(menu.indexOf('data-testid="composer-more-models"')).toBeGreaterThan(menu.indexOf('data-testid="model-menu-current"'));
 
     expect(menu).toContain('data-slot="model-selector-search"');
     expect(menu).toContain('data-heading="acme-"');

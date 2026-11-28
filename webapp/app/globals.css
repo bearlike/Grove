@@ -16,6 +16,7 @@
    * render an agent TUI honestly — and out of app chrome.
    */
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-terminal:
     var(--font-jetbrains-nerd), var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo,
@@ -49,20 +50,29 @@
    * size" actually means here. `text-sm` comes down 14 → 13 and `text-base`
    * comes down 16 → 14.
    */
-  --text-xs: 0.75rem; /* 12px — unchanged: the floor */
-  --text-xs--line-height: 1rem; /* 16px */
-  --text-sm: 0.8125rem; /* 13px — was 14px. The default UI body. */
-  --text-sm--line-height: 1.125rem; /* 18px */
-  --text-base: 0.875rem; /* 14px — was 16px. Prose you read, not scan. */
-  --text-base--line-height: 1.3125rem; /* 21px */
-  --text-lg: 1rem; /* 16px — was 18px */
-  --text-lg--line-height: 1.375rem; /* 22px */
-  --text-xl: 1.125rem; /* 18px — was 20px */
-  --text-xl--line-height: 1.5rem; /* 24px */
-  --text-2xl: 1.25rem; /* 20px — was 24px */
-  --text-2xl--line-height: 1.625rem; /* 26px */
-  --text-3xl: 1.5rem; /* 24px — was 30px */
-  --text-3xl--line-height: 1.875rem; /* 30px */
+  /*
+   * 2026-11-22: every step came up. Under the 90% root the old ramp rendered
+   * UI text at 11.7px and prose at 12.6px, a size under the references it is
+   * read beside. Pixel values below are at that 14.4px root.
+   *
+   * THREE SIZES DO THE WORK: `text-sm` is every piece of chrome (both rails,
+   * the header, tabs, controls), `text-xs` is its secondary line, `text-base`
+   * is what you read or write (replies, your messages, the composer).
+   */
+  --text-xs: 0.875rem; /* 12.6px */
+  --text-xs--line-height: 1.1875rem;
+  --text-sm: 0.9375rem; /* 13.5px. All chrome. */
+  --text-sm--line-height: 1.3125rem;
+  --text-base: 1.0625rem; /* 15.3px. Reading and writing. */
+  --text-base--line-height: 1.5625rem;
+  --text-lg: 1.125rem; /* 16.2px */
+  --text-lg--line-height: 1.5625rem;
+  --text-xl: 1.25rem; /* 18px */
+  --text-xl--line-height: 1.6875rem;
+  --text-2xl: 1.375rem; /* 19.8px */
+  --text-2xl--line-height: 1.8125rem;
+  --text-3xl: 1.625rem; /* 23.4px */
+  --text-3xl--line-height: 2rem;
 
   /*
    * THE NEUTRAL CONTENT RAMP — three tiers, so a surface can rank its text
@@ -107,6 +117,13 @@
   --color-surface-base: var(--surface-base);
   --color-surface-raised: var(--surface-raised);
   --color-surface-overlay: var(--surface-overlay);
+  /* The navigation rail and the status band: one step off the page, the
+     other way from a card. `selected` is the fill of the chosen row on it. */
+  /* The signed-in person's avatar: one deep amber in both themes, dark initials. */
+  --color-avatar: oklch(0.7 0.15 75);
+  --color-avatar-foreground: oklch(0.2 0.03 75);
+  --color-surface-rail: var(--surface-rail);
+  --color-surface-selected: var(--surface-selected);
   /* The redundant boundary carrier. A rung is never identified by fill alone. */
   --color-surface-edge: var(--surface-edge);
   /* Secondary outlines on labelled controls. Inputs and focus indicators keep
@@ -143,7 +160,8 @@
    *   0     list rows, table cells
    *   2.3   keycaps, badges, inner cells, code blocks
    *   3.45  buttons, inputs, selects, tab triggers, chips
-   *   5.75  cards, composer, popovers, dialogs, the page panel
+   *   5.75  cards, composer, popovers, dialogs
+   *   8     shell panels only, through `--shell-radius`
    *   full  circles only — status dots, avatars, brand marks, spinners
    *
    * EVERY step of Tailwind's radius scale is redefined onto one of those roles,
@@ -232,18 +250,18 @@
    * chrome rather than as a tint — a band lit from above has an edge, and
    * without it the gradient looks like a fill somebody forgot to finish.
    */
-  --surface-header-start: oklch(0.99 0.002 286);
-  --surface-header-end: oklch(0.94 0.004 286);
+  --surface-header-start: oklch(0.9881 0 0);
+  --surface-header-end: oklch(0.9642 0 0);
   --surface-header-highlight: oklch(1 0 0);
   /* Shared surfaces read the ladder: a card is the `raised` rung, one step off
      the page it sits on, and its header band and inner enclosures carry the
      hierarchy inside it. Overlays retain their separate fill and scrim. */
   --background: var(--surface-base);
-  --foreground: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.2178 0 0);
   --card: var(--surface-raised);
-  --card-foreground: oklch(0.141 0.005 285.823);
+  --card-foreground: oklch(0.2178 0 0);
   --popover: var(--surface-overlay);
-  --popover-foreground: oklch(0.141 0.005 285.823);
+  --popover-foreground: oklch(0.2178 0 0);
   /* The action fill must support small text, not only a state glyph. This clay
      clears 4.5:1 against primary-foreground; the brand artwork is independent. */
   --primary: oklch(0.56 0.145 45);
@@ -257,9 +275,9 @@
      hues clear 4.5:1 there, not only 3:1 as an icon on a white card. */
   --warning: oklch(0.49 0.14 75);
   --warning-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
+  --secondary: oklch(0.9341 0 0);
   --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
+  --muted: oklch(0.9341 0 0);
   /* RETUNED from shadcn's 0.552, and retuned HERE rather than on
      `--content-tertiary`, which aliases it.
 
@@ -277,7 +295,7 @@
      ladder. Dark mode is untouched: it already clears the floor on every rung
      (7.45:1 on base), and the two themes are designed independently. */
   --muted-foreground: oklch(0.495 0.016 286);
-  --accent: oklch(0.967 0.001 286.375);
+  --accent: oklch(0.9341 0 0);
   --accent-foreground: oklch(0.21 0.006 285.885);
   --destructive: oklch(0.48 0.245 27.325);
   /* Decorative edges composite over the surface that actually owns each
@@ -287,8 +305,8 @@
      without competing with the content it encloses. Do not use parent
      opacity; it would also fade text and state marks. `--border-source` keeps the
      pre-change opaque value for non-border derivations. */
-  --border-source: oklch(0.83 0.006 286);
-  --border: color-mix(in srgb, var(--border-source) 30%, transparent);
+  --border-source: oklch(0.9067 0 0);
+  --border: var(--border-source);
   /* PROMINENT TIER, unchanged. These identify a component or its state, which
      is the only thing WCAG 1.4.11 actually reaches, and they were already
      solved from the extreme: 3.00 / 3.66 / 4.05 across sunken / base / raised. */
@@ -328,9 +346,19 @@
    * `base` came down from 0.965 for that reason: at 0.965 the base→raised step
    * was 0.035, so a card sat on its page separated by a hairline border alone.
    */
-  --surface-sunken: oklch(0.9 0.004 286);
-  --surface-base: oklch(0.95 0.004 286);
+  /* THE NEUTRAL PALETTE (2026-11), measured off the reference: a white page,
+     a #f9f9f9 rail beside it, a #e0e0e0 selected row and an opaque #e5e5e5
+     divider. A card is white like the page and is carried by that divider, so
+     every perimeter is opaque: an alpha hairline is what vanished on a poor
+     panel. Wells (code, diffs) recede to #f3f3f3. */
+  /* LINEAR-STYLE PLANES (2026-11-21): the rail is the grey frame (#ededed),
+     the page an off-white plane above it (#f8f8f8), and cards, the composer and
+     menus pure white with a soft shadow. Three visible steps, not one white. */
+  --surface-sunken: oklch(0.9461 0 0);
+  --surface-base: oklch(0.9824 0 0);
   --surface-raised: oklch(1 0 0);
+  --surface-rail: oklch(0.9461 0 0);
+  --surface-selected: oklch(0.9067 0 0);
   /* NO STEP LEFT, and this one is carried by something else. A modal already
      draws a full-screen scrim over everything beneath it, which is a far
      stronger separator than any tint could be; spending the last of the range
@@ -339,8 +367,8 @@
   /* `--surface-edge` is a decorative perimeter, so it uses the same exact
      30%-opacity reduction as `--border`. The opaque source remains available to
      fill derivations below; those fills are not borders and must not change. */
-  --surface-edge-source: oklch(0.82 0.007 286);
-  --surface-edge: color-mix(in srgb, var(--surface-edge-source) 30%, transparent);
+  --surface-edge-source: oklch(0.9067 0 0);
+  --surface-edge: var(--surface-edge-source);
   /* The card's ramp, LIGHT: white down toward the edge token, because there is
      nothing above `raised` to climb to. Derived, never a new colour. */
   --attachment-card-start: var(--surface-raised);
@@ -353,7 +381,7 @@
      a legibility decision, not a compliance one — and it sits a step above the
      divider tier because a control's edge is the only thing drawing it, where a
      divider merely separates two things that are already visible. */
-  --edge-control: oklch(0.88 0.009 286);
+  --edge-control: oklch(0.8699 0 0);
   /* Grove's one addition to the shadcn palette: a semantic green for measured
      progress and healthy quota. shadcn ships `destructive` but no positive
      counterpart, so without this every "good" signal reaches for a raw palette
@@ -412,11 +440,11 @@
   --runtime-host: oklch(0.47 0.10 250);
   --runtime-container: oklch(0.47 0.10 155);
   --runtime-remote: oklch(0.47 0.10 295);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
+  --sidebar: var(--surface-rail);
+  --sidebar-foreground: oklch(0.2178 0 0);
   --sidebar-primary: oklch(0.21 0.006 285.885);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
+  --sidebar-accent: oklch(0.9067 0 0);
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   /* Sidebar divisions are decorative edges on the same shared token. */
   --sidebar-border: var(--border);
@@ -424,9 +452,9 @@
 }
 
 .dark {
-  --surface-header-start: oklch(0.3 0.006 286);
-  --surface-header-end: oklch(0.27 0.006 286);
-  --surface-header-highlight: oklch(0.33 0.006 286);
+  --surface-header-start: oklch(0.2891 0 0);
+  --surface-header-end: oklch(0.2686 0 0);
+  --surface-header-highlight: oklch(0.3211 0 0);
   /* Dark keeps its own ladder, and it is THE CHATGPT LADDER, sampled off the
      reference (2026-10-17): the page is #0e0e0e, a card and the composer bar
      are #212121, the rail is #000. Those are `base`, `raised` and `--rail`;
@@ -436,11 +464,11 @@
      reference lifts its cards and composer plainly off the page.
      `tests/unit/dark-card-backgrounds.test.ts` pins the sampled values. */
   --background: var(--surface-base);
-  --foreground: oklch(1 0 0);
+  --foreground: oklch(0.95 0 0);
   --card: var(--surface-raised);
-  --card-foreground: oklch(1 0 0);
+  --card-foreground: oklch(0.95 0 0);
   --popover: var(--surface-overlay);
-  --popover-foreground: oklch(1 0 0);
+  --popover-foreground: oklch(0.95 0 0);
   /* Clay again, lifted for the dark ground — see the light-mode note. The old
      value was chroma 0.004, which is achromatic: every `default` badge on the
      dark rail rendered as a white pill. 5.44:1 on its own foreground. */
@@ -450,17 +478,17 @@
   --warning-foreground: oklch(0.21 0.006 285.885);
   /* The washes sit one step above `raised` (#2a2a2a), the reference's hover
      tint on a card, so a hovered row still lifts off a #212121 card. */
-  --secondary: oklch(0.28 0.006 286.033);
+  --secondary: oklch(0.2931 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.28 0.006 286.033);
-  --muted-foreground: oklch(0.78 0.012 286);
-  --accent: oklch(0.28 0.006 286.033);
+  --muted: oklch(0.2931 0 0);
+  --muted-foreground: oklch(0.74 0 0);
+  --accent: oklch(0.2931 0 0);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.714 0.191 22.216);
   /* The surface below supplies the other 70% of every decorative seam; keeping
      this reduction in the color token avoids dimming the content it encloses. */
-  --border-source: oklch(0.36 0.008 286);
-  --border: color-mix(in srgb, var(--border-source) 30%, transparent);
+  --border-source: oklch(0.3092 0 0);
+  --border: var(--border-source);
   /* The biggest single accessibility gain in this commit, and it was invisible
      to the audit because it is not a solid colour: dark `--input` was a 15%
      white ALPHA edge, which composites to 1.49–1.62:1 over these rungs. A
@@ -478,7 +506,7 @@
      6.7:1 on screen. So the lift is spent on the two grays (secondary .845→.90,
      tertiary .705→.78) with white taking the last step to pure. The ranks stay
      apart by about 5 points each, so reading order survives the lift. */
-  --content-secondary: oklch(0.9 0.008 286);
+  --content-secondary: oklch(0.84 0 0);
   /*
    * The ladder, DARK — the reference's planes. `sunken` is the rail's pure
    * black, the one chroma-zero value the bottom of the ladder permits (§4.2),
@@ -490,21 +518,28 @@
    * The same OKLCH delta buys LESS WCAG contrast near black, so never treat a
    * lightness delta as if it were a contrast ratio.
    */
-  --surface-sunken: oklch(0 0 0);
-  --surface-base: oklch(0.1638 0 0);
-  --surface-raised: oklch(0.2478 0 0);
-  --surface-overlay: oklch(0.31 0.004 286);
+  /* THE NEUTRAL PALETTE (2026-11), measured off the reference: a #181818
+     page, a #1d1d1d rail beside it, a #3f3f3f selected row and an opaque
+     #303030 divider. A card is #242424 and an overlay #313131, each a 0.05 L
+     step up; wells recede to #0c0c0c. */
+  --surface-sunken: oklch(0.1543 0 0);
+  --surface-base: oklch(0.209 0 0);
+  --surface-raised: oklch(0.2603 0 0);
+  --surface-overlay: oklch(0.3132 0 0);
+  /* #131313: the rail recedes BELOW the #181818 page, as the light rail does. */
+  --surface-rail: oklch(0.1867 0 0);
+  --surface-selected: oklch(0.3677 0 0);
   /* This remains the source for attachment fills; only its edge output below
      becomes translucent. */
-  --surface-edge-source: oklch(0.36 0.008 286);
-  --surface-edge: color-mix(in srgb, var(--surface-edge-source) 30%, transparent);
+  --surface-edge-source: oklch(0.3092 0 0);
+  --surface-edge: var(--surface-edge-source);
   /* ComposerBar's dark:bg-popover resolves to overlay, not raised. Both
      attachment stops must sit above it to retain the approved separation. */
   --attachment-card-start: color-mix(in oklab, var(--surface-edge-source) 94%, var(--foreground));
   --attachment-card-end: var(--surface-edge-source);
   /* SUBTLE TIER. A quiet resting edge, distinct from the stronger input/ring
      values that carry the 3:1 identity claim. 1.34:1 on base, 1.20:1 raised. */
-  --edge-control: oklch(0.28 0.009 286);
+  --edge-control: oklch(0.36 0 0);
   --success: oklch(0.7 0.17 162.48);
   --success-foreground: oklch(0.21 0.006 285.885);
   --info: oklch(0.7 0.14 250);
@@ -540,12 +575,11 @@
   --runtime-host: oklch(0.70 0.10 250);
   --runtime-container: oklch(0.70 0.10 155);
   --runtime-remote: oklch(0.70 0.10 295);
-  /* The rail is the `sunken` rung, which in dark is the reference's BLACK. */
-  --sidebar: var(--surface-sunken);
+  --sidebar: var(--surface-rail);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.2478 0 0);
+  --sidebar-accent: var(--surface-selected);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   /* Sidebar divisions share the decorative edge output. */
   --sidebar-border: var(--border);
@@ -697,42 +731,252 @@
 }
 
 /*
- * The shell's content panel: the inset surface every page renders inside.
+ * THE APP SHELL. One canvas, panels floating on it, one gap between them.
  *
- * It lives here rather than on the element because `components/grove/**` may
- * not carry a radius — the LOOK is the theme's, the layout is the component's.
+ *     canvas   `surface-rail`   the root. The rail is drawn ON it, with no
+ *                               fill or rule of its own, so it reads as shell.
+ *     panel    `surface-base`   a page, or one pane of a split. It carries the
+ *                               page-panel radius and one decorative edge.
+ *     gap      `--shell-gap`    between the canvas edge and a panel, and
+ *                               between two panels. A split's handle IS the gap.
+ *     band     `--shell-band`   the chrome row that opens a panel. Two panels
+ *                               side by side close their bands on one line.
+ *     line     `--shell-line`   every line the shell draws: a panel's edge, a
+ *                               band's closing rule, the rail's own rules. One
+ *                               hairline, quieter than a card's border, because
+ *                               a frame must not outweigh what it frames.
  *
- * Deliberately NOT a `Card`. assistant-ui's shell draws this surface with a
- * radius and nothing else: measured on the base demo, `bg-background
- * rounded-lg overflow-hidden` with NO border and NO shadow. The hierarchy is
- * the tint step against the `bg-muted/30` layer the rail and the gutter share,
- * and that step reverses with the theme — the panel is lighter than the gutter
- * in light mode and DARKER in dark mode, which is what makes it read as depth
- * rather than as a colour. `bg-card` is the wrong token for exactly that
- * reason: it is lighter than `--background` in dark mode, so a `Card` here
- * would invert the cue and add two borders' worth of chrome the demo has none
- * of.
+ * These live here because `components/grove/**` may not carry a radius or an
+ * edge. Design system section 13 states the rules; `tests/unit/app-shell.test.ts`
+ * pins that no shell file draws its own frame.
+ *
+ * The four rungs still assign as a set: canvas below, panel as the datum,
+ * cards raised on the panel, dialogs over all of it. The edge was added
+ * because a panel now floats beside another panel of the same fill, where a
+ * tint step alone carries nothing.
  */
+:root {
+  --shell-gap: 8px;
+  --shell-band: 52px;
+  --shell-radius: 8px;
+  --shell-hairline: 0.5px;
+  --shell-line: color-mix(in oklab, var(--border-source) 70%, var(--surface-base));
+  /* A panel's perimeter: the hairline, or nothing where a panel has no frame. */
+  --shell-edge: var(--shell-hairline);
+  /* Where content starts on the canvas: one gap and one edge in, as in a panel. */
+  --shell-inset: calc(var(--shell-gap) + var(--shell-edge));
+  /* Every open and close in the shell: one duration, one curve that starts fast. */
+  --shell-slide: 200ms;
+  --shell-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+/* The rail's own rules and every band's closing rule take the shell's line. */
+.shell-canvas aside,
+.workspace-header {
+  --border: var(--shell-line);
+}
+/* A phone has no room to spend on a frame: the panel runs to the glass. */
+@media (max-width: 767px) {
+  :root {
+    --shell-gap: 0px;
+    --shell-edge: 0px;
+    --shell-radius: 0px;
+  }
+}
+@media (pointer: coarse) {
+  :root {
+    --shell-band: 56px;
+  }
+}
+.shell-canvas {
+  background-color: var(--surface-rail);
+}
+/* The slot panels sit in: one gap on every side, in every state. */
+.shell-stage {
+  padding: var(--shell-gap);
+}
+/* The rail's content starts where a panel's would, so the toggle and every
+   left edge keep one position on screen whether the rail is open or away. */
+.shell-rail-slot > div {
+  padding-left: var(--shell-inset);
+}
+/* Only the INNERMOST panel is a surface. A panel holding panels is their
+   stage: a split page draws two panels and the page panel around them draws
+   nothing, so no rule here ever has to be undone. */
+.shell-panel:not(:has(.shell-panel)) {
+  background-color: var(--surface-base);
+  border: var(--shell-edge) solid var(--shell-line);
+  border-radius: var(--shell-radius);
+  /* `clip`, not `hidden`: a hidden box can still be scrolled by focus or
+     `scrollIntoView`. Positioned, so an absolute child (a screen reader label
+     deep in a list) is clipped here and never makes the page taller. */
+  position: relative;
+  overflow: clip;
+}
+/* A closed side panel draws nothing, not a sliver of its own edge. */
+.shell-panel[inert] {
+  visibility: hidden;
+}
+/* The handle between two panels is the gap itself. It shows a hairline only
+   while pointed at, dragged or focused, and gives its width back when the
+   split is closed so the remaining panel keeps one gap to the canvas edge. */
+.shell-split {
+  width: var(--shell-gap);
+  background-color: transparent;
+}
+.shell-split::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--shell-band);
+  left: 50%;
+  pointer-events: none;
+  width: 2px;
+  translate: -50%;
+  border-radius: 9999px;
+  transition: background-color 150ms;
+}
+.shell-split:is(:hover, :active, :focus-visible)::before {
+  background-color: var(--ring);
+}
+.shell-split[aria-disabled="true"] {
+  width: 0;
+  visibility: hidden;
+}
 /*
- * The content panel is the `base` rung — the DATUM — and the four layers a user
- * sees now sit on the four rungs the ladder always had names for:
+ * OPENING AND CLOSING. `shellTransition` changes the layout ONCE and the
+ * browser slides each part from its old box to its new one. The rules below
+ * only exist during that slide.
  *
- *     rail + gutter   sunken     the plane everything else rises off
- *     shell panel     base       the page itself
- *     card            raised     something sitting ON the page
- *     dialog          overlay    floating over all of it
+ * Three rules keep text from ever squeezing, re-wrapping or doubling:
  *
- * It was briefly `raised`, which is the mistake worth remembering: that put the
- * PANEL and every CARD on the same rung, so all fourteen usage cards computed
- * the identical white as the surface behind them and were separated by a
- * hairline alone. The instinct that caused it was sound — the panel does rise
- * off the gutter — but a four-layer stack cannot be built by promoting things
- * one at a time. **Assign the whole stack at once, from the bottom.**
- *
- * Still no border and no shadow, deviating from the `raised` tuple
- * deliberately: those were measured off the assistant-ui base demo and
- * reviewed, and the tint step carries this boundary on its own.
+ *   1. A part shows ONE picture: its new layout, from the first frame. The old
+ *      picture shows only for a part that is closing, which has no new one.
+ *      Cross-fading two wraps of the same text is what reads as ghosting.
+ *   2. A picture is never scaled. It keeps its real size and its moving box
+ *      clips it. Tweening a real width re-wraps every line on every frame.
+ *   3. A picture is anchored on the edge its part keeps. The rail keeps its
+ *      left edge and a side panel its right, so both stand still and are
+ *      wiped. A centred column keeps its centre, everything else its left.
  */
+:root[data-shell-motion] {
+  /* A PEEKING rail already stands where the open one will. It is unnamed
+     while it peeks, so on docking it has no old box to slide from: it appears
+     in place and the panel beside it moves out from under it. A mouse always
+     peeks before it clicks, so this is the usual way the rail opens. */
+  .shell-rail-slot:not([data-peek="true"]) {
+    view-transition-name: shell-rail;
+    view-transition-class: shell;
+  }
+  .shell-panel:not(:has(.shell-panel))[data-shell-pane="main"] {
+    view-transition-name: shell-main;
+    view-transition-class: shell shell-pane;
+  }
+  .shell-panel[data-shell-pane="side"] {
+    view-transition-name: shell-side;
+    view-transition-class: shell shell-pane shell-right;
+  }
+  .shell-panel[data-shell-pane="aside"] {
+    view-transition-name: shell-aside;
+    view-transition-class: shell shell-pane shell-right;
+  }
+  header.workspace-header {
+    view-transition-name: shell-band;
+    view-transition-class: shell shell-band;
+  }
+  header.workspace-header > .looping-text {
+    view-transition-name: shell-title;
+    view-transition-class: shell;
+  }
+  .workspace-header-actions {
+    view-transition-name: shell-actions;
+    view-transition-class: shell;
+  }
+  /* The part a page centres: the transcript, the launch column. */
+  .shell-panel:not(:has(.shell-panel)) > [data-shell-pane="body"],
+  .launch-surface {
+    view-transition-name: shell-body;
+    view-transition-class: shell shell-center;
+  }
+  /* Named so they paint above the panels. Fixed, so they do not move. */
+  .shell-rail-toggle { view-transition-name: shell-rail-toggle; }
+  .shell-pane-toggle { view-transition-name: shell-pane-toggle; }
+}
+:root[data-shell-motion]::view-transition-group(*) {
+  animation-duration: var(--shell-slide);
+  animation-timing-function: var(--shell-ease);
+}
+::view-transition-group(.shell) {
+  overflow: clip;
+}
+::view-transition-old(.shell),
+::view-transition-new(.shell) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(.shell-right),
+::view-transition-new(.shell-right) {
+  object-position: right top;
+}
+::view-transition-new(.shell-center) {
+  object-position: center top;
+}
+::view-transition-old(.shell) {
+  display: none;
+}
+:root:has(.shell-rail-slot[data-collapsed="true"])::view-transition-old(shell-rail),
+:root:has([data-shell-pane="side"][inert])::view-transition-old(shell-side) {
+  display: block;
+}
+/* A panel in motion keeps its fill and corner, so the strip a picture has not
+   reached yet reads as panel, not canvas. */
+::view-transition-group(.shell-pane) {
+  background-color: var(--surface-base);
+  border-radius: var(--shell-radius);
+}
+/* Its edge is drawn on the PICTURE's box, which is the moving box, and an
+   outline paints over the picture. An edge on the group sits under an opaque
+   picture and vanishes wherever the picture covers the box. */
+::view-transition-old(.shell-pane),
+::view-transition-new(.shell-pane) {
+  border-radius: var(--shell-radius);
+  outline: var(--shell-edge) solid var(--shell-line);
+  outline-offset: calc(-1 * var(--shell-edge));
+}
+/* So the NEW picture is taken without the panel's own edge. Narrower than its
+   moving box, it would show that edge as a stray line inside the panel. `in`
+   is set once the new layout exists, so the resting page keeps its edge. */
+:root[data-shell-motion="in"] .shell-panel[data-shell-pane] {
+  border-color: transparent;
+}
+::view-transition-group(.shell-band) {
+  box-shadow: inset 0 calc(-1 * var(--shell-hairline)) 0 var(--shell-line);
+}
+::view-transition-group(shell-body) {
+  border-radius: 0 0 var(--shell-radius) var(--shell-radius);
+}
+/* The rail in motion is opaque canvas, so a panel passing under it never
+   shows through between its rows. */
+::view-transition-group(shell-rail) {
+  background-color: var(--surface-rail);
+}
+/* A part first named mid-slide (the rail docking from a peek) is painted
+   last, so the two toggles are lifted to stay above it. */
+::view-transition-group(shell-rail-toggle),
+::view-transition-group(shell-pane-toggle) {
+  z-index: 1;
+}
+/* A work panel section is the third level in (canvas, panel, card), so it
+   takes part of the step to the raised rung, not all of it, and its header a
+   flat faint wash, not the lit band. Reported as too dominant on 2026-12-01. */
+.panel-section {
+  --card: color-mix(in oklab, var(--surface-raised) 40%, var(--surface-base));
+  --surface-header-start: color-mix(in oklab, var(--foreground) 2.5%, var(--card));
+  --surface-header-end: var(--surface-header-start);
+  --surface-header-highlight: var(--surface-header-start);
+}
 /* The vendored Card speaks xl for every enclosure. A nested region supplies
    the cell role to that same token; no radius utility or vendor edit is needed. */
 @utility card-region {
@@ -799,11 +1043,180 @@
 
 /* Workspace navigation shares one baseline per band. The native line marker
    belongs to its trigger, so resizing never waits for measured coordinates. */
+/* Top-weighted: the shared row drops evenly, so the wordmark's serif tops keep
+   clear room under the viewport edge instead of crowding it. */
 .workspace-header {
-  min-height: 32px;
+  min-height: var(--shell-band);
+  border-bottom-width: var(--shell-hairline);
+  color: var(--content-primary);
+}
+/* The rail's band sits on the canvas, so it starts one gap higher than a
+   panel's band and ends on the same line. */
+.shell-rail-band {
+  min-height: calc(var(--shell-band) + var(--shell-inset));
+  padding-top: var(--shell-inset);
+}
+/* Peeking, the rail is itself a floating panel, so its band is a panel's band. */
+.rail-peek .shell-rail-band {
+  min-height: var(--shell-band);
+  padding-top: 0;
+}
+/* The pane toggle's fixed point, and the room the work band leaves under it. */
+.shell-pane-toggle {
+  top: 0;
+  right: 0;
+}
+.shell-pane-toggle[data-split="true"] {
+  top: var(--shell-edge);
+  right: var(--shell-edge);
+}
+/* Peeking, the rail is a floating panel: its own margin and border are the
+   inset, so its content lands exactly where the open rail's does. */
+.shell-rail-slot > .rail-peek {
+  padding-left: 0;
+}
+.pane-toggle-room .workspace-work-tabs {
+  padding-right: calc(0.416667rem + 36px);
+}
+@media (pointer: coarse) {
+  .pane-toggle-room .workspace-work-tabs {
+    padding-right: calc(0.416667rem + 48px);
+  }
+}
+/* ONE position in every state: the rail's band and the first panel's band both
+   start one inset in, so the toggle never moves when the rail opens or closes. */
+.shell-rail-toggle {
+  left: var(--shell-inset);
+}
+/* The wordmark rides the same base-size line box as the page title. A larger
+   serif must not create its own lower baseline just because its box is taller. */
+.rail-wordmark {
+  font-family: var(--font-serif, ui-serif, Georgia, serif);
+  font-size: 1.6875rem;
+  font-weight: 500;
+  line-height: 0;
+  letter-spacing: -0.02em;
+}
+/* Optical frame bottom meets the shared text baseline; move the artwork only,
+   never its hit target or the fixed toggle position. */
+.header-panel-icon {
+  transform: translateY(-0.1rem);
+}
+/* BOTH corner toggles: one target, one icon, one tone. Each mirrors the other's
+   inset — the icon frame's outer stroke (2/24 in) meets the band's 1rem edge. */
+.header-toggle {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--content-tertiary);
+}
+.header-toggle:hover {
+  color: var(--content-primary);
+}
+/* Left: the negative right margin cancels the band's gap so the wordmark sits ~8px off. */
+.rail-toggle-box {
+  margin-left: calc(0.416667rem - 16px);
+  margin-right: -0.5rem;
+}
+.pane-toggle-box {
+  margin-right: calc(0.416667rem - 16px);
+}
+@media (pointer: coarse) {
+  .header-toggle {
+    width: 44px;
+    height: 44px;
+  }
+  .rail-toggle-box {
+    margin-left: calc(0.416667rem - 22px);
+  }
+  .pane-toggle-box {
+    margin-right: calc(0.416667rem - 22px);
+  }
 }
 .workspace-header-actions:has(.workspace-pane-actions) {
-  flex: 0 1 26rem;
+  flex: 0 0 auto;
+}
+/* ONE FOLD MOTION for every disclosure: 160ms, ease-out, height only.
+   `.fold` is for bodies Grove keeps mounted (work panel sections, rail groups):
+   a grid row animates 1fr <-> 0fr, which needs no measured height. Radix
+   collapsibles measure their own and use the keyframes below. */
+.fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 160ms ease-out, visibility 160ms;
+}
+.fold[data-open="false"] {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+.fold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+@keyframes fold-open {
+  from { height: 0; overflow: hidden; }
+  to { height: var(--radix-collapsible-content-height); overflow: hidden; }
+}
+@keyframes fold-close {
+  from { height: var(--radix-collapsible-content-height); overflow: hidden; }
+  to { height: 0; overflow: hidden; }
+}
+[data-slot="collapsible-content"][data-state="open"] {
+  animation: fold-open 160ms ease-out;
+}
+[data-slot="collapsible-content"][data-state="closed"] {
+  animation: fold-close 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold {
+    transition: none;
+  }
+  [data-slot="collapsible-content"] {
+    animation: none !important;
+  }
+}
+
+/* The pane switch: a track and a thumb, with a hit area larger than the track. */
+.pane-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 28px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: var(--input);
+  transition: background-color 150ms;
+}
+.pane-switch[aria-checked="true"] {
+  background-color: var(--primary);
+}
+.pane-switch::before {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+.pane-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background-color: var(--background);
+  transition: transform 150ms;
+}
+.pane-switch[aria-checked="true"]::after {
+  transform: translateX(12px);
+}
+.pane-switch:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pane-switch,
+  .pane-switch::after {
+    transition: none;
+  }
 }
 /* The strip scrolls SIDEWAYS only, as the last resort after icon-only. A lone
    `overflow-x: auto` computes `overflow-y` to `auto` too, so any 1px overhang
@@ -816,14 +1229,14 @@
   overflow-y: hidden;
 }
 .workspace-work-tabs {
-  min-height: 32px;
-  border-bottom: 1px solid var(--border);
+  min-height: var(--shell-band);
+  border-bottom: var(--shell-hairline) solid var(--shell-line);
 }
 .workspace-tab-list {
   display: flex;
   width: 100%;
   height: 100%;
-  min-height: 31px;
+  min-height: calc(var(--shell-band) - 1px);
   justify-content: flex-start;
   gap: 0;
   padding: 0;
@@ -875,17 +1288,8 @@
   }
 }
 @media (pointer: coarse) {
-  .workspace-header {
-    min-height: 45px;
-  }
   .workspace-tab-strip {
     --tab-target: 44px;
-  }
-  .workspace-work-tabs {
-    min-height: 45px;
-  }
-  .workspace-tab-list {
-    min-height: 44px;
   }
 }
 
@@ -1047,23 +1451,52 @@
   }
 }
 
+/* The transcript dissolves into the header above and the composer below
+   instead of being cut off by a hard edge. */
+[data-slot="aui_thread-viewport"] {
+  mask-image: linear-gradient(to bottom, transparent, #000 1.75rem, #000 calc(100% - 2.5rem), transparent);
+}
+
+/* A label wider than its box fades out at its trailing edge instead of
+   ending on an ellipsis. A rail row's title takes the same fade at rest whether
+   or not it overflows, so every title in the column ends at one soft edge and
+   one that nearly fits does not stop hard beside its faded neighbours. Pointed
+   at or focused, a title that fits shows whole and one that does not loops. */
+[data-marquee-host]:not(:hover, :focus-within) .looping-text[data-looping="false"],
+.looping-text[data-overflowing="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 4rem), transparent);
+}
+
 /*
  * THE TRANSCRIPT'S READING RHYTHM. The workspace transcript is the one surface
  * read end to end rather than scanned, so it gets more air than the ramp's
- * paired `text-base` line height: prose lines at an absolute 1.8125rem, and each
+ * paired `text-base` line height: prose lines at the reading step's leading, and each
  * TURN separated from the next by more than the rows inside it are from each
  * other. Scoped to the message group so plan and mailbox Markdown elsewhere
  * keep the ramp. The vendored Markdown pins `leading-relaxed` on paragraphs and
  * list items with no prop reaching it, so the theme boundary is the seam.
  */
 [data-slot="aui_message-group"] {
-  /* The GAP between lines is what reads as spacing, so that is what was scaled:
-     at 1.5rem over `text-base` (0.875rem) the gap was 0.625rem, and 1.5x that
-     gap is 0.9375rem, i.e. 1.8125rem of line height. */
-  --transcript-leading: 1.8125rem;
+  /* Snug lines, air between paragraphs: 1.5 over the 14.4px serif. */
+  --transcript-leading: 1.5rem;
   --transcript-turn-gap: 2.5rem;
 }
-[data-slot="aui_message-group"] :is(.aui-md-p, .aui-md-li, .aui-user-message-content) {
+/* TWO voices: the agent's reply is the one thing read end to end, so it alone
+   takes the serif at the largest reading size; prompts and all chrome stay in
+   the sans, and mono is for code only. */
+/* Transcript text one full step under the reading size: replies 14.4px, prompts 13.5px. */
+[data-slot="aui_message-group"] .aui-user-message-content {
+  font-size: var(--text-sm);
+  line-height: 1.375rem;
+}
+[data-slot="aui_message-group"] [data-role="assistant"] .aui-md {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+}
+[data-slot="aui_message-group"] [data-role="assistant"] .aui-md :is(strong, b, th) {
+  font-weight: 700;
+}
+[data-slot="aui_message-group"] :is(.aui-md-p, .aui-md-li) {
   line-height: var(--transcript-leading);
 }
 /* A human prompt after the agent's rows starts a new turn: space it apart from
@@ -1312,20 +1745,22 @@
   border-radius: var(--radius-lg);
 }
 
-/* The rail row's leading agent tile, named by `fleet/fleet-tree.tsx`. It takes
-   the container corner so it reads as a small card inside the row, not a badge,
-   and a wash of the agent's BRAND hue — an identity colour (§4.1), fixed per
-   agent and gated on no state, so it can never be read as a claim. The hues are
-   the vendored marks' own fills; an unbranded agent keeps a neutral well. */
-.rail-agent-tile {
-  --agent-hue: var(--surface-edge-source);
-  background-color: color-mix(in oklab, var(--agent-hue) 16%, var(--surface-raised));
-  border: 1px solid color-mix(in oklab, var(--agent-hue) 22%, transparent);
-  border-radius: var(--radius-lg);
+/* The square behind an attachment's icon, tinted by the file's kind. One hue
+   per kind from the semantic set; the fill is a wash, never the full colour. */
+.attachment-tile {
+  --tile-hue: var(--content-tertiary);
+  border-radius: var(--radius-md);
+  background-color: color-mix(in oklab, var(--tile-hue) 22%, transparent);
+  /* One ink per tile: the outline glyph takes the kind's hue, pulled toward
+     the text colour so it holds on the wash in both themes. */
+  color: color-mix(in oklab, var(--tile-hue) 65%, var(--foreground));
 }
-.rail-agent-tile:has([data-brand="claude"]) { --agent-hue: #d97757; }
-.rail-agent-tile:has([data-brand="codex"]) { --agent-hue: #7a9dff; }
-.rail-agent-tile:has([data-brand="gemini"]) { --agent-hue: #3186ff; }
+.attachment-tile[data-kind="image"] { --tile-hue: var(--info); }
+.attachment-tile[data-kind="pdf"] { --tile-hue: var(--destructive); }
+.attachment-tile[data-kind="json"],
+.attachment-tile[data-kind="text"] { --tile-hue: var(--success); }
+.attachment-tile[data-kind="audio"],
+.attachment-tile[data-kind="video"] { --tile-hue: var(--merged); }
 
 /* The fleet board's phase bar: the board compressed to one line. The pill
    radius is the vendored `Progress` track's, so a bar and a meter are one
@@ -1370,141 +1805,79 @@
 .fleet-column-vertical { writing-mode: vertical-rl; }
 .fleet-phase-bar [data-segment] { background-color: var(--column-hue); }
 
-/* A hover overview is a glance, not a second Info tab: the dense `text-xs`
-   step, a 24rem measure, 2px rows and two columns of short labels. It must
-   never scroll; short viewports shed the note and ticket rows instead. */
-/* The overview INVERTS against the page — a dark panel on the light theme, a
-   white one on the dark theme — so a glance finds it before reading anything.
-   A fill swap alone is not enough: every state hue is tuned for its own
-   theme's ground, so each block re-declares the OPPOSITE theme's tokens and
-   the panel's text, icons, phase colours and code chips follow. Values are
-   copied from the two theme blocks above; keep them in step with those. */
+/* A hover overview is a glance, not a second Info tab: four captioned groups,
+   ONE fact per row, every label in one column and every value in the next, so
+   the eye runs down two straight edges. It must never scroll; short viewports
+   shed the note and ticket rows instead. */
+/* The panel sits on the theme's own popover surface. It used to INVERT against
+   the page (a white panel on the dark theme), which measured well for contrast
+   and read as a glare; removed on request, 2026-11-20. The lift comes from the
+   edge and the shadow. Shadows stay in black ink, never --foreground, which
+   flips with the theme and glows on one of them. */
 .session-overview-tooltip {
-  --overview-fill: oklch(0.21 0.006 286);
-  --overview-edge: oklch(0.38 0.01 286);
-  --foreground: oklch(1 0 0);
-  --content-primary: oklch(1 0 0);
-  --content-secondary: oklch(0.9 0.008 286);
-  --content-tertiary: oklch(0.78 0.012 286);
-  --muted-foreground: oklch(0.78 0.012 286);
-  --primary: oklch(0.66 0.13 45);
-  --success: oklch(0.7 0.17 162.48);
-  --warning: oklch(0.72 0.16 75);
-  --destructive: oklch(0.704 0.191 22.216);
-  --info: oklch(0.7 0.14 250);
-  --merged: oklch(0.72 0.16 295);
-  --border-source: oklch(0.36 0.008 286);
-  width: min(24rem, calc(100vw - 1rem));
+  --overview-fill: var(--popover);
+  --overview-edge: color-mix(in oklab, var(--content-primary) 14%, transparent);
+  width: min(22rem, calc(100vw - 1rem));
   max-width: var(--radix-tooltip-content-available-width);
-  padding: 0.5rem 0.625rem;
+  padding: 0.75rem;
   background: var(--overview-fill);
   color: var(--content-primary);
   border: 1px solid var(--overview-edge);
   border-radius: var(--radius-lg);
-  /* Black ink, never --foreground: that token flips with the theme, so a
-     shadow built from it glows on one of them. Contact + ambient layers. */
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 0 0 1px rgb(0 0 0 / 0.2),
-    0 2px 4px rgb(0 0 0 / 0.16),
-    0 12px 24px -6px rgb(0 0 0 / 0.28),
-    0 32px 64px -12px rgb(0 0 0 / 0.45);
-  backdrop-filter: blur(10px) saturate(1.1);
+    0 2px 4px rgb(0 0 0 / 0.12),
+    0 16px 36px -10px rgb(0 0 0 / 0.4);
   text-align: left;
   text-wrap: wrap;
 }
-.dark .session-overview-tooltip {
-  --overview-fill: oklch(1 0 0);
-  --overview-edge: oklch(0.82 0.008 286);
-  --foreground: oklch(0.141 0.005 285.823);
-  --content-primary: oklch(0.141 0.005 285.823);
-  --content-secondary: oklch(0.4 0.012 285.9);
-  --content-tertiary: oklch(0.495 0.016 286);
-  --muted-foreground: oklch(0.495 0.016 286);
-  --primary: oklch(0.56 0.145 45);
-  --success: oklch(0.47 0.14 155);
-  --warning: oklch(0.49 0.14 75);
-  --destructive: oklch(0.48 0.245 27.325);
-  --info: oklch(0.47 0.14 250);
-  --merged: oklch(0.54 0.24 295);
-  --border-source: oklch(0.83 0.006 286);
-  /* Brightness already lifts a white panel off a near-black page, so the
-     shadow only has to seat it: soft, wide and dark, no inner highlight. */
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.5),
-    0 2px 6px rgb(0 0 0 / 0.45),
-    0 20px 48px -8px rgb(0 0 0 / 0.75);
-}
-/* No pointer: the panel anchors to the card's top or bottom edge, so a
-   centred arrow would point at the wrong place, and the lift already says
-   which card owns it. Radix wraps the arrow svg in a span. */
+/* No pointer: the panel anchors to the row's top or bottom edge, so a centred
+   arrow would point at the wrong place. Radix wraps the arrow svg in a span. */
 .session-overview-tooltip span:has(> svg[class*="rotate-45"]) { display: none; }
-/* Loosened from the step's own 1.33 for reading: dense type, not cramped lines. */
-.session-overview { font-size: var(--text-xs); line-height: 1.5; }
-/* Group dividers are a full tier stronger than row rules, so the three groups
-   read before the rows inside them. */
-.session-overview > [data-slot="separator"] { margin-block: 0.3125rem; background: var(--overview-edge); }
-.session-overview-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0.75rem; }
-.session-overview-field {
-  display: grid;
-  grid-template-columns: 3.75rem minmax(0, 1fr);
-  align-items: baseline;
-  min-width: 0;
-  padding-block: 0.0625rem;
-  border-bottom: 1px solid color-mix(in oklab, var(--overview-edge) 45%, transparent);
-}
-.session-overview-field:last-child { border-bottom: 0; }
-.session-overview-wide { grid-column: 1 / -1; }
+/* One spacing scale: 0.5rem around a group rule, 0.25rem under a caption,
+   0.125rem between rows, 0.75rem between the label and value columns. */
+.session-overview { font-size: var(--text-sm); line-height: 1.4; display: flex; flex-direction: column; gap: 0.5rem; }
+.session-overview > section { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.session-overview > [data-slot="separator"] { background: var(--overview-edge); }
+.session-overview-heading { font-size: var(--text-xs); font-weight: 500; color: var(--content-tertiary); }
+.session-overview-fields { display: flex; flex-direction: column; gap: 0.125rem; }
+.session-overview-field { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); column-gap: 0.75rem; align-items: start; min-width: 0; }
 .session-overview-field dt { color: var(--content-tertiary); }
-.session-overview-field dd { min-width: 0; padding-left: 0.375rem; border-left: 1px solid color-mix(in oklab, var(--overview-edge) 45%, transparent); color: var(--content-primary); font-variant-numeric: tabular-nums; }
-.session-overview-mark { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
+.session-overview-field dd { min-width: 0; color: var(--content-primary); font-variant-numeric: tabular-nums; }
+.session-overview-mark { display: flex; align-items: center; gap: 0.375rem; min-width: 0; }
+.session-overview-mark > code { flex-shrink: 0; }
 .session-overview-name, .session-overview code { display: inline-block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .session-overview-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .session-overview code {
   padding: 0 0.25rem;
   border-radius: var(--radius-sm);
   font-family: inherit;
-  background: color-mix(in srgb, var(--info) 18%, var(--overview-fill));
+  background: color-mix(in srgb, var(--info) 16%, var(--overview-fill));
   color: var(--info);
 }
-.session-overview-count { margin-left: auto; color: var(--content-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.session-overview-mark > .session-overview-count { margin-left: 0.25rem; }
+.session-overview-count { color: var(--content-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .session-overview-progress { display: flex; align-items: center; gap: 0.5rem; }
 .session-overview-progress > [data-slot="progress"] { flex: 1; height: 0.25rem; }
-.session-overview-caption { margin-top: 0.125rem; color: var(--content-tertiary); }
-.session-overview-tickets { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.session-overview-tickets td { padding-block: 0.0625rem; border-bottom: 1px solid color-mix(in oklab, var(--overview-edge) 45%, transparent); text-align: left; }
-.session-overview-tickets tr:last-child td { border-bottom: 0; }
-.session-overview-tickets td:last-child { width: 6rem; padding-left: 0.375rem; border-left: 1px solid color-mix(in oklab, var(--overview-edge) 45%, transparent); }
-.session-overview-tickets td:first-child { padding-right: 0.375rem; }
-@media (max-width: 480px) {
-  .session-overview-fields { column-gap: 0.375rem; }
-  .session-overview-field { grid-template-columns: 3.25rem minmax(0, 1fr); }
-}
+.session-overview-caption { color: var(--content-tertiary); }
 /* Shed previews on short viewports rather than clipping or adding a scrollbar. */
-@media (max-height: 520px) {
-  .session-overview-field:has(.session-overview-note), .session-overview-tickets, .session-overview-caption { display: none; }
+@media (max-height: 640px) {
+  .session-overview-field:has(.session-overview-note), .session-overview-caption { display: none; }
 }
 
-/* A rail row's fill, named by `fleet/fleet-tree.tsx`: one ladder of the card
-   token mixed toward the rail it lies on, stepped by INTERACTION state and
-   never by what a row reports. Resting sits darkest (50%), hover and keyboard
-   focus preview selection at the midpoint (75%), and only the selected row
-   wears the full card fill. Mixed toward the rail's own surface rather than
-   made transparent, so each step is the same wherever the rail is drawn; no
-   other surface token may stand in for a step — `surface-base` lands within
-   0.002 L of the resting mix, so hovering visibly did nothing. Card
-   definition comes from the border, the divider and the ledger rules, so the
-   dimmed rest no longer costs a card its edges; text is never dimmed. */
+/* A rail row's fill is ONE ladder, stepped by interaction state alone and
+   never by what a row reports. A resting row is bare text on the rail, hover
+   and keyboard focus preview selection at the midpoint, and only the selected
+   row wears the full fill. The steps mix toward the rail's own surface, so
+   each one is the same wherever the rail is drawn; text is never dimmed. */
 .rail-row {
-  background-color: var(--card);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-selected);
 }
 .rail-row[data-selected="false"] {
-  background-color: color-mix(in oklab, var(--card) 50%, var(--surface-sunken));
+  background-color: transparent;
 }
 .rail-row[data-selected="false"]:hover,
 .rail-row[data-selected="false"]:focus-within {
-  background-color: color-mix(in oklab, var(--card) 75%, var(--surface-sunken));
+  background-color: color-mix(in oklab, var(--surface-selected) 45%, var(--surface-rail));
 }
 
 /* The shelf TUCKS UNDER the bar, as the reference's does: it is inset by the
@@ -1571,18 +1944,14 @@
 
 /* Suggestions share the native composer's soft corner, not the work panel's
    compact card geometry. They remain native buttons with keyboard focus. */
+/* A suggestion is a filled tile, the reference's: a small radius, not a pill. */
 .launch-suggestion {
   background-color: var(--surface-raised);
-  border-radius: 24px;
+  border-radius: 10px;
   border-color: var(--border);
 }
 .launch-suggestion:hover {
   background-color: var(--accent);
-}
-/* Try is a pill, the reference's: the full round is the theme's call. */
-.launch-suggestion [data-testid^="launch-try-"] {
-  border-radius: 9999px;
-  padding-inline: calc(var(--spacing) * 3.5);
 }
 
 /* DICTATION MOTION — one slot, four moments, all owned here so the landing
@@ -1703,13 +2072,6 @@
   line-height: var(--text-base--line-height);
 }
 
-/* The blank brief is the landing page's reading surface: one ramp step above
-   the reply composer, as the reference's empty-state editor is. */
-.launch-surface [data-slot="composer-bar"] [data-slot="textarea"] {
-  font-size: var(--text-lg);
-  line-height: var(--text-lg--line-height);
-}
-
 /* The bar owns the editor's boundary and focus indicator, not a nested box. */
 [data-slot="composer-bar"] [data-slot="textarea"] {
   border: 0;
@@ -1774,7 +2136,19 @@
    reads as one short pill among three squares. */
 [data-slot="composer-toolbar"] [data-slot="model-selector-trigger"] {
   padding-inline: calc(var(--spacing) * 2);
-  height: 28px;
+  height: 24px;
+}
+/* THE TOOLBAR IS QUIET CHROME UNDER THE EDITOR, so its glyphs and words sit a
+   step under the type the reader writes in: glyphs at 0.7 of the vendor's
+   `size-4`, words on the ramp's smallest rung. The controls keep the 24px pointer
+   floor; only what is drawn inside them shrinks. */
+[data-slot="composer-toolbar"] :is(button, [role="button"], a) svg {
+  width: 0.7rem;
+  height: 0.7rem;
+}
+[data-slot="composer-toolbar"] :is(button, [role="button"]) {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
 }
 /* Icon-only controls are ONE size, send included: the vendor draws send and
    attach at 25.6px and expand at 19.2px, which read as three different
@@ -1782,9 +2156,16 @@
    still holds and this sits over it. */
 [data-slot="composer-toolbar"] [data-slot="composer-attach"],
 [data-slot="composer-toolbar"] [data-slot="composer-send"],
-[data-slot="composer-toolbar"] button[data-variant="ghost"]:not([data-slot="model-selector-trigger"]) {
-  width: 28px;
-  height: 28px;
+/* Labelled ghost buttons (`composer-shelf-action`) keep their own width, or the
+   label overflows the fixed circle and only a 24px dot takes the hover fill. */
+[data-slot="composer-toolbar"] button[data-variant="ghost"]:not([data-slot="model-selector-trigger"]):not([data-slot="composer-shelf-action"]) {
+  width: 24px;
+  height: 24px;
+}
+[data-slot="composer-toolbar"] [data-slot="composer-shelf-action"] {
+  height: 24px;
+  flex-shrink: 0;
+  padding-inline: calc(var(--spacing) * 2.5);
 }
 /* One shape for every toolbar control: assistant-ui's own. The vendor draws
    send and attach as circles (`rounded-full`); the expand, interrupt and model
@@ -1830,6 +2211,53 @@
 [data-testid="effort-mark"][data-level="high"] { color: var(--effort-high); }
 [data-testid="effort-mark"][data-level="xhigh"] { color: var(--effort-xhigh); }
 [data-testid="effort-mark"][data-level="max"] { color: var(--effort-max); }
+
+/* A model's stat badges (score, output cost, speed): `--score` (0–1, set
+   inline, 1 = best) walks destructive → warning → success, the existing
+   bad/caution/good tokens, so no new ramp is minted and both themes follow. A
+   tint under the foreground text keeps the figure legible at every point. The
+   badge is tighter than the vendored one so three fit beside a name. */
+[data-testid="model-stat"] {
+  --score-low: clamp(0, var(--score) * 2, 1);
+  --score-high: clamp(0, var(--score) * 2 - 1, 1);
+  --score-fill: color-mix(
+    in oklch,
+    var(--success) calc(var(--score-high) * 100%),
+    color-mix(in oklch, var(--warning) calc(var(--score-low) * 100%), var(--destructive))
+  );
+  background-color: color-mix(in oklch, var(--score-fill) 35%, transparent);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  padding: 0 calc(var(--spacing) * 1.25);
+  line-height: 1.125rem;
+}
+/* Each kind is one fixed-width column, and a row missing a figure keeps an
+   empty slot of the same width, so a column never shifts under a gap. */
+:is([data-testid="model-stat"], [data-testid="model-stat-gap"])[data-kind="score"] { width: 1.75rem; }
+:is([data-testid="model-stat"], [data-testid="model-stat-gap"])[data-kind="cost"] { width: 2.5rem; }
+:is([data-testid="model-stat"], [data-testid="model-stat-gap"])[data-kind="speed"] { width: 3.5rem; }
+[data-testid="model-stats"] { margin-inline-start: auto; }
+/* The shared menu-row padding above replaces the vendored row's `pe-9`, the
+   lane its absolutely placed selection check sits in; flush-right badges then
+   land under the check. Badged rows get that lane back — selected or not, so
+   the badges stay in columns. */
+[data-slot="model-selector-item"]:has([data-testid="model-stats"]) {
+  padding-inline-end: calc(var(--spacing) * 9);
+}
+
+/* A search field's bottom rule is the edge of a CONTROL, so it takes the
+   resting control tier: the decorative `--border` it inherited all but
+   vanished on the overlay rung, leaving the field unbounded above its list.
+   Where a menu control sits beside the field, the rule spans both. */
+[data-slot="command-input-wrapper"] {
+  border-bottom-color: var(--edge-control);
+}
+[data-testid="model-picker-search"] {
+  border-bottom: 1px solid var(--edge-control);
+}
+[data-testid="model-picker-search"] [data-slot="command-input-wrapper"] {
+  border-bottom-width: 0;
+}
 
 /* THE MODEL AND EFFORT MARKS ARE THE PICKER'S IDENTITY, SO THEY ARE LARGE.
    The vendored selector boxes its icon at `size-3.5` (11.2px at this root)
@@ -1878,6 +2306,109 @@
     0 2px 8px rgb(0 0 0 / 0.35);
 }
 
+/*
+ * ONE MENU. Every dropdown, submenu, select list and model menu is the same
+ * object: a rounded panel with a 6px gutter, rows with their own rounded
+ * highlight, inset rules between groups, a quiet group label, and the chosen
+ * option's check at the trailing edge. Styled here, by `data-slot`, because the
+ * vendored primitives each ship their own radius, gutter and check position
+ * and must not be edited. Unlayered, so it outranks their utilities.
+ */
+:root {
+  --menu-radius: 0.75rem;
+  --menu-row-radius: 0.5rem;
+  --menu-gutter: 0.375rem;
+  --menu-row-inset: 0.625rem;
+  /* A lift, not a fill: `--accent` is darker than the panel in dark mode. */
+  --menu-highlight: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="select-content"],
+[data-slot="model-selector-content"],
+[data-slot="composer-menu"],
+[data-slot="popover-content"] {
+  border-radius: var(--menu-radius);
+  border-color: var(--edge-control);
+}
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"] {
+  min-width: 12rem;
+  padding: var(--menu-gutter);
+}
+[data-slot="select-content"] [data-radix-select-viewport] {
+  padding: var(--menu-gutter);
+}
+[data-slot="dropdown-menu-sub-content"] {
+  box-shadow:
+    0 12px 32px -12px rgb(0 0 0 / 0.28),
+    0 2px 6px rgb(0 0 0 / 0.1);
+}
+
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-checkbox-item"],
+[data-slot="dropdown-menu-radio-item"],
+[data-slot="dropdown-menu-sub-trigger"],
+[data-slot="select-item"],
+[data-slot="command-item"],
+[data-slot="model-selector-item"],
+[data-slot="composer-menu-item"] {
+  min-height: 2rem;
+  gap: 0.625rem;
+  border-radius: var(--menu-row-radius);
+  padding: 0.375rem var(--menu-row-inset);
+}
+[data-slot="dropdown-menu-item"][data-highlighted],
+[data-slot="dropdown-menu-checkbox-item"][data-highlighted],
+[data-slot="dropdown-menu-radio-item"][data-highlighted],
+[data-slot="dropdown-menu-sub-trigger"]:is([data-highlighted], [data-state="open"]),
+[data-slot="select-item"][data-highlighted],
+[data-slot="command-item"][data-selected="true"],
+[data-slot="model-selector-item"][data-selected="true"],
+[data-slot="composer-menu-item"]:is([data-active], :hover) {
+  background-color: var(--menu-highlight);
+  color: var(--foreground);
+}
+[data-slot="dropdown-menu-item"][data-variant="destructive"][data-highlighted] {
+  background-color: color-mix(in oklab, var(--destructive) 14%, transparent);
+  color: var(--destructive);
+}
+
+/* The chosen option's mark sits at the trailing edge, in the action colour,
+   so labels in one menu share a left edge whether or not they can be checked. */
+[data-slot="dropdown-menu-checkbox-item"],
+[data-slot="dropdown-menu-radio-item"],
+[data-slot="select-item"] {
+  padding-inline: var(--menu-row-inset) 2.25rem;
+}
+[data-slot="dropdown-menu-checkbox-item"] > span:first-child,
+[data-slot="dropdown-menu-radio-item"] > span:first-child,
+[data-slot="select-item-indicator"] {
+  inset-inline: auto var(--menu-row-inset);
+  color: var(--primary);
+}
+
+[data-slot="dropdown-menu-label"],
+[data-slot="select-label"] {
+  padding: 0.375rem var(--menu-row-inset);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+[data-slot="dropdown-menu-separator"],
+[data-slot="select-separator"],
+[data-slot="model-selector-separator"] {
+  margin: var(--menu-gutter) var(--menu-row-inset);
+  /* The control edge, not `--border`: the divider tone equals the panel's fill. */
+  background-color: var(--edge-control);
+}
+[data-slot="dropdown-menu-shortcut"] {
+  letter-spacing: normal;
+}
+[data-slot="dropdown-menu-sub-trigger"] > svg:last-child {
+  color: var(--muted-foreground);
+}
+
 /* The model menu's height is ONE bound, taken from what Radix says fits.
    The vendored popover clips at `overflow-hidden` while the vendored list
    inside caps itself at 300px on its own — two bounds that disagree, so with
@@ -1912,13 +2443,91 @@
    on the page and pushed them past a phone's viewport. The rows only get air
    between them; nothing here sets a size or a height. */
 [data-slot="model-selector-content"] [data-slot="model-selector-group"] {
-  padding-inline: calc(var(--spacing) * 1);
-  padding-block: calc(var(--spacing) * 1);
+  padding: var(--menu-gutter);
 }
 [data-slot="model-selector-content"]
   [data-slot="model-selector-item"]
   + [data-slot="model-selector-item"] {
   margin-top: calc(var(--spacing) * 0.5);
+}
+
+/*
+ * A keyboard key (Controls → Send keys). The cap has a lit top face, a darker
+ * skirt beneath it and a soft contact shadow; pressing moves the face down onto
+ * the skirt. `.keyboard-press` is the button: it owns the hit area, the focus
+ * ring and the press, and holds one cap or a chord's two.
+ */
+:root {
+  --key-top: oklch(1 0 0);
+  --key-face: oklch(0.955 0 0);
+  --key-edge: oklch(0.8 0 0);
+  --key-skirt: oklch(0.74 0 0);
+  --key-shine: oklch(1 0 0);
+}
+.dark {
+  --key-top: oklch(0.42 0 0);
+  --key-face: oklch(0.33 0 0);
+  --key-edge: oklch(0.2 0 0);
+  --key-skirt: oklch(0.17 0 0);
+  --key-shine: rgb(255 255 255 / 0.16);
+}
+.keyboard-press {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 24px;
+  padding-bottom: 3px;
+  border-radius: 0.5rem;
+}
+.keyboard-press:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.keyboard-press:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.keyboard-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.75rem;
+  min-width: 1.75rem;
+  padding-inline: 0.375rem;
+  border: 1px solid var(--key-edge);
+  border-radius: 0.375rem;
+  background-image: linear-gradient(to bottom, var(--key-top), var(--key-face));
+  box-shadow:
+    inset 0 1px 0 var(--key-shine),
+    0 3px 0 var(--key-skirt),
+    0 4px 4px rgb(0 0 0 / 0.25);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--foreground);
+  white-space: nowrap;
+  transition:
+    transform 60ms ease-out,
+    box-shadow 60ms ease-out;
+}
+.keyboard-key[data-wide] {
+  min-width: 2.75rem;
+  padding-inline: 0.5rem;
+}
+.keyboard-press:hover .keyboard-key {
+  background-image: linear-gradient(to bottom, var(--key-top), var(--key-top));
+}
+.keyboard-press:active .keyboard-key {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.3),
+    0 0 0 var(--key-skirt);
+}
+@media (prefers-reduced-motion: reduce) {
+  .keyboard-key {
+    transition: none;
+  }
 }
 
 /* A cap's bottom edge supplies relief without a shadow or a header gradient. */
@@ -1949,12 +2558,6 @@
   }
 }
 
-@utility shell-panel {
-  background-color: var(--surface-base);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
 /*
  * The status footer's four sections (#814).
  *
@@ -1983,17 +2586,17 @@
  * destructive 6.85:1), so the wash costs no legibility.
  */
 :root {
-  --footer-rule: oklch(0.84 0.006 286);
-  --footer-wash: oklch(0.855 0.004 286);
-  --footer-accent: oklch(0.822 0.008 286);
-  --footer-seam: oklch(0.86 0.005 286);
+  --footer-rule: oklch(0.8945 0 0);
+  --footer-wash: oklch(0.9551 0 0);
+  --footer-accent: oklch(0.931 0 0);
+  --footer-seam: oklch(0.9219 0 0);
 }
 
 .dark {
-  --footer-rule: oklch(0.24 0.008 286);
-  --footer-wash: oklch(0.145 0.006 286);
-  --footer-accent: oklch(0.178 0.009 286);
-  --footer-seam: oklch(0.2 0.007 286);
+  --footer-rule: oklch(0.3485 0 0);
+  --footer-wash: oklch(0.2686 0 0);
+  --footer-accent: oklch(0.3012 0 0);
+  --footer-seam: oklch(0.3092 0 0);
 }
 
 /*
@@ -2148,8 +2751,8 @@
  */
 @utility surface-raised {
   box-shadow:
-    0 4px 16px -8px rgb(0 0 0 / 0.08),
-    0 1px 2px rgb(0 0 0 / 0.04);
+    0 6px 20px -10px rgb(0 0 0 / 0.12),
+    0 1px 3px rgb(0 0 0 / 0.06);
   @variant dark {
     box-shadow: none;
   }
@@ -2166,13 +2769,36 @@
   overflow-x: auto;
 }
 
+/* The collapsed rail floating over the page: a raised surface, a hard edge and a
+   deep cast to its right. Re-pointing --surface-rail lets every fill mixed from
+   it (rows, selection) follow the raised surface. */
+.rail-peek {
+  --surface-rail: var(--surface-overlay);
+  height: calc(100% - 2 * var(--shell-gap));
+  margin: calc(var(--shell-inset) - 1px) 0 0 calc(var(--shell-inset) - 1px);
+  background-color: var(--surface-overlay);
+  border: 1px solid color-mix(in oklab, var(--foreground) 20%, var(--surface-overlay));
+  border-radius: var(--shell-radius);
+  overflow: hidden;
+  box-shadow:
+    4px 0 12px rgb(0 0 0 / 0.10),
+    16px 0 48px rgb(0 0 0 / 0.22);
+
+  @variant dark {
+    border-color: color-mix(in oklab, var(--foreground) 24%, var(--surface-overlay));
+    box-shadow:
+      4px 0 12px rgb(0 0 0 / 0.45),
+      20px 0 64px rgb(0 0 0 / 0.70);
+  }
+}
+
 /* Both scrolling surfaces share one depth treatment without changing their fills. */
 .rail-scroll-depth,
 .aui-thread-root {
-  --scroll-depth-ink: rgb(0 0 0 / 0.10);
+  --scroll-depth-ink: rgb(0 0 0 / 0.05);
 
   @variant dark {
-    --scroll-depth-ink: rgb(0 0 0 / 0.35);
+    --scroll-depth-ink: rgb(0 0 0 / 0.175);
   }
 }
 
@@ -2180,10 +2806,9 @@
   background-image: linear-gradient(to bottom, var(--scroll-depth-ink), transparent);
 }
 
-/* Fixed chrome casts into the rail, not onto the adjacent page. The inner
-   gutter clears the fade at either scroll limit; neither overlay handles input. */
+/* The account row casts into the rail, not onto the adjacent page. No top
+   fade: the rail's band has no rule, and a fade under it read as one. */
 .rail-scroll-depth {
-  &::before,
   &::after {
     content: "";
     position: absolute;
@@ -2193,14 +2818,15 @@
     pointer-events: none;
   }
 
-  &::before {
-    top: 0;
-    background-image: linear-gradient(to bottom, var(--scroll-depth-ink), transparent);
-  }
-
   &::after {
     bottom: 0;
-    background-image: linear-gradient(to top, var(--scroll-depth-ink), transparent);
+    /* Half the top edge's ink: the account row below is quiet chrome, and a
+       full-strength shadow over it read as a dark band. */
+    background-image: linear-gradient(
+      to top,
+      color-mix(in srgb, var(--scroll-depth-ink) 50%, transparent),
+      transparent
+    );
   }
 
 }
@@ -2233,7 +2859,9 @@
    * per-component density props would be the same change spelled a hundred
    * times, and would still miss the vendored tree.
    *
-   * A PERCENTAGE, NEVER A PX VALUE. 80% is 80% of whatever the reader's
+   * 90% since 2026-11 (was 80%, which put the default UI text near 10px).
+   *
+   * A PERCENTAGE, NEVER A PX VALUE. 90% is 90% of whatever the reader's
    * browser default is, so someone who has raised theirs to 20px still gets
    * 16px here. Browser zoom multiplies on top of this untouched, and every
    * step of the type ramp remains rem, so a 200% zoom is still 200%. What the
@@ -2247,7 +2875,7 @@
    * narrow window on a desktop wants the density it asked for.
    */
   html {
-    font-size: 80%;
+    font-size: 90%;
   }
   @media (pointer: coarse) {
     html {
@@ -2369,15 +2997,23 @@
  * cut-out gets a soft edge instead of the vendored hard rectangle.
  */
 .reactour__popover {
-  background-color: var(--surface-overlay) !important;
   color: var(--foreground) !important;
   border: 1px solid var(--surface-edge);
   border-radius: var(--radius-lg) !important;
   padding: 0.875rem 1rem !important;
   max-width: 22rem !important;
+  /* A WIDE, SOFT FALL-OFF, on purpose: the card floats over whatever the stop
+     shows, and over a full board it has to read as a different plane. The
+     surface is slightly see-through and blurs what is behind it. */
+  background-color: color-mix(in oklab, var(--surface-overlay) 82%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(1.3);
   box-shadow:
-    0 12px 32px -12px rgb(0 0 0 / 0.28),
-    0 2px 6px rgb(0 0 0 / 0.1) !important;
+    0 0 120px 24px rgb(0 0 0 / 0.3),
+    0 28px 72px -8px rgb(0 0 0 / 0.4),
+    0 2px 8px rgb(0 0 0 / 0.12) !important;
+  /* An open menu the tour is showing makes Radix inert the page around it. */
+  pointer-events: auto;
+  view-transition-name: tour-card;
   --rtp-arrow-border-top: 0;
   --rtp-arrow-border-right: 0;
   --rtp-arrow-border-bottom: 0;
@@ -2385,8 +3021,16 @@
 }
 .dark .reactour__popover {
   box-shadow:
-    0 16px 40px -12px rgb(0 0 0 / 0.6),
+    0 0 140px 32px rgb(0 0 0 / 0.6),
+    0 28px 72px -8px rgb(0 0 0 / 0.7),
     0 2px 8px rgb(0 0 0 / 0.35) !important;
+}
+/* The board's moving cards are lifted into the transition layer; the tour card
+   is named (above) so it stays over them. The mask is NOT: named, it dropped
+   out of the picture for the length of every move. */
+::view-transition-group(*) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
 }
 .reactour__mask {
   color: rgb(0 0 0) !important;
@@ -2440,6 +3084,13 @@
 }
 
 @media print {
+  /* Paper has no canvas: panels lose their gap, edge and corner. */
+  :root {
+    --shell-gap: 0px;
+    --shell-edge: 0px;
+    --shell-radius: 0px;
+  }
+
   .print-only {
     display: block;
   }

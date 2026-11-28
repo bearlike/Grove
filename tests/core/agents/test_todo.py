@@ -110,12 +110,13 @@ def test_malformed_input_degrades_to_empty_never_raises() -> None:
 
 def test_recognizes_returns_true_only_for_todo_tools() -> None:
     """``recognizes`` is the single predicate every adapter shares — exactly the
-    two known todo writers."""
+    three known todo writers (Claude Code, Codex, OpenCode)."""
     assert TodoList.recognizes("TodoWrite")
     assert TodoList.recognizes("update_plan")
+    assert TodoList.recognizes("todowrite")
     assert not TodoList.recognizes("Edit")
     assert not TodoList.recognizes("AskUserQuestion")
-    assert sorted(TODO_TOOL_NAMES) == ["TodoWrite", "update_plan"]
+    assert sorted(TODO_TOOL_NAMES) == ["TodoWrite", "todowrite", "update_plan"]
 
 
 def test_summary_reads_progress_and_active_item() -> None:

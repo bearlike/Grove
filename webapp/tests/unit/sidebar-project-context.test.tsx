@@ -72,12 +72,9 @@ describe("project sidebar context", () => {
     expect(html).toContain('role="combobox"');
     expect(html).toContain('aria-label="Project context"');
     expect(html).toContain('data-variant="outline"');
-    // Pinned against the action row's own source, not a second literal. `h-6`
-    // matters: without it the vendored `sm` wins and only the floor reads 24.
+    // `h-6` matters: without it the vendored `sm` wins and only the floor reads 24.
     expect(html).toContain("h-6");
     expect(html).toContain("min-h-[24px]");
-    expect(readFileSync("components/grove/fleet/fleet-tree.tsx", "utf8"))
-      .toContain("h-6 min-h-[24px]");
     expect(html).toContain("lucide-chevrons-up-down");
     expect(html).toContain("Grove — web");
   });
@@ -90,7 +87,7 @@ describe("project sidebar context", () => {
     expect(shell).toContain("const project = useProjectContext(stream.snapshot?.projects ?? []);");
     expect(shell.match(/<AppSidebar\b[\s\S]*?project=\{project\}[\s\S]*?\/>/g)).toHaveLength(2);
     expect(sidebar).toContain("project: ProjectContextController;");
-    expect(sidebar).toMatch(/<FleetTree\b[^>]*project=\{project\}[^>]*\/>/);
+    expect(sidebar).toMatch(/<FleetTree\b[^>]*project=\{project\}/);
     expect(tree).toContain("project: ProjectContextController;");
     expect(tree).not.toContain("useProjectContext(");
   });

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path
@@ -22,9 +22,20 @@ class SidebarPinRouter:
         pins: SidebarPinStore,
         workspaces: JsonWorkspaceStore,
         auth_dep: Callable[..., object],
+        elsewhere: Callable[[], Collection[str]] = tuple,
     ) -> None:
+        """Bind the pin list to the workspaces that may be pinned.
+
+        Args:
+            pins: The host-wide pin list.
+            workspaces: This daemon's own workspace records.
+            auth_dep: The session gate.
+            elsewhere: Workspaces this daemon lists and does not hold, which a
+                federation hub's nodes own. Empty on any other daemon.
+        """
         self._pins = pins
         self._workspaces = workspaces
+        self._elsewhere = elsewhere
         self._auth_dep = auth_dep
 
     def router(self) -> APIRouter:
@@ -34,11 +45,12 @@ class SidebarPinRouter:
         def _listing() -> list[str]:
             # Filtered to records that still exist: a killed workspace is no
             # longer displayed.
-            live = {s.id for s in self._workspaces.load_all()}
+            live = {s.id for s in self._workspaces.load_all()} | set(self._elsewhere())
             return [i for i in self._pins.pinned() if i in live]
 
         def _pin(workspace_id: str) -> list[str]:
-            self._workspaces.get(workspace_id)
+            if workspace_id not in self._elsewhere():
+                self._workspaces.get(workspace_id)
             self._pins.pin(workspace_id)
             return _listing()
 

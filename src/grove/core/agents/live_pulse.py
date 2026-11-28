@@ -12,6 +12,11 @@ Sources, all measured on Claude Code 2.1.289 (2026-10-10) without
 ``usage.output_tokens``; a root ``tool_use`` stays in flight until a ``user``
 frame carries its ``tool_result``; ``system/task_started`` / ``task_progress``
 / ``task_notification`` bracket a sub-agent and name its last tool.
+
+An owned OpenCode session folds into the same pulse from its server's events
+(measured on OpenCode 2.4.3, 2026-12-01). The owner forwards every event but
+the token deltas: a step, a block of reasoning or prose and a tool call each
+announce their start, and OpenCode states no running token estimate.
 """
 
 from __future__ import annotations
@@ -20,12 +25,24 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Final
 
+from grove.core.agents.opencode_wire import Event
 from grove.core.contracts.live import LivePulseView, LiveStep
 
 # A tool call's input is shown as a hint beside its name; the full body is the
 # transcript's job, so the loader takes one short line.
 _DETAIL_CHARS: Final = 80
-_DETAIL_KEYS: Final = ("description", "command", "file_path", "pattern", "url", "query", "prompt")
+_DETAIL_KEYS: Final = (
+    "description",
+    "command",
+    "file_path",
+    "path",
+    "pattern",
+    "url",
+    "query",
+    "prompt",
+)
+# Arguments that name a file: a glance needs the name, not the worktree prefix.
+_PATH_KEYS: Final = frozenset({"file_path", "path"})
 
 
 class LivePulse:
@@ -33,6 +50,7 @@ class LivePulse:
 
     __slots__ = (
         "_message_outputs",
+        "_session",
         "_since",
         "_step",
         "_subagent",
@@ -52,6 +70,9 @@ class LivePulse:
         # Per API response: one message id carries several frames that repeat
         # the same usage, so the turn total sums each id once, latest figure.
         self._message_outputs: dict[str, int] = {}
+        # The OpenCode session this pulse describes: the first one heard from,
+        # which is the owned one, since a sub-agent cannot exist before it runs.
+        self._session: str | None = None
         self._tools: dict[str, tuple[str, str | None]] = {}
         self._tool: str | None = None
         self._tool_detail: str | None = None
@@ -73,6 +94,8 @@ class LivePulse:
             self._user(frame, now)
         elif kind == "result":
             self._reset()
+        elif isinstance(kind, str) and kind.startswith(Event.PREFIX):
+            self._opencode(kind, frame.get("data"), now)
 
     def view(self) -> LivePulseView:
         return LivePulseView(
@@ -186,6 +209,71 @@ class LivePulse:
             self._enter("subagent" if self._subagents else "thinking", now)
             self._thinking = None
 
+    def _opencode(self, kind: str, data: object, now: datetime) -> None:
+        """Fold one OpenCode server event about the owned session.
+
+        Args:
+            kind: The event's ``type``.
+            data: Its ``data`` object; anything else changes nothing.
+            now: When the event was received.
+        """
+        if not isinstance(data, dict):
+            return
+        session = _text(data.get("sessionID"))
+        if self._session is None:
+            self._session = session
+        # A sub-agent's events ride the same stream and describe another run.
+        if session is None or session != self._session:
+            return
+        if kind in Event.RUN_ENDED:
+            self._reset()
+        elif kind in (Event.STEP_STARTED, Event.REASONING_STARTED):
+            # A step is one model request, and it deliberates before it writes.
+            if not self._tools:
+                self._enter("thinking", now)
+        elif kind == Event.TEXT_STARTED:
+            if not self._tools:
+                self._enter("generating", now)
+        elif kind == Event.STEP_ENDED:
+            tokens = data.get("tokens")
+            output = _int(tokens.get("output")) if isinstance(tokens, dict) else None
+            message_id = data.get("assistantMessageID")
+            if output is not None and isinstance(message_id, str):
+                self._message_outputs[message_id] = output
+                self.version += 1
+        elif isinstance(call_id := data.get("id"), str):
+            self._opencode_tool(kind, call_id, data, now)
+
+    def _opencode_tool(self, kind: str, call_id: str, data: dict[str, Any], now: datetime) -> None:
+        """Fold one event of an OpenCode tool call: named, given its arguments, or back.
+
+        Args:
+            kind: The event's ``type``.
+            call_id: The tool call the event is about.
+            data: The event's ``data`` object.
+            now: When the event was received.
+        """
+        if kind == Event.TOOL_INPUT_STARTED:
+            name = _text(data.get("name"))
+            if name is not None:
+                self._tools[call_id] = (name, None)
+                self._show_latest_tool()
+                self._enter("tool", now)
+                self.version += 1
+        elif kind == Event.TOOL_CALLED and call_id in self._tools:
+            # The arguments arrive whole here; while they streamed there was a
+            # name and nothing to say about it.
+            self._tools[call_id] = (self._tools[call_id][0], _detail(data.get("input")))
+            self._show_latest_tool()
+            self.version += 1
+        elif kind in Event.TOOL_SETTLED and self._tools.pop(call_id, None) is not None:
+            if self._tools:
+                self._show_latest_tool()
+                self.version += 1
+            else:
+                self._tool = self._tool_detail = None
+                self._enter("thinking", now)
+
     # ── state ─────────────────────────────────────────────────────────────
     def _enter(self, step: LiveStep | None, now: datetime) -> None:
         if step == self._step:
@@ -229,7 +317,7 @@ def _detail(tool_input: object) -> str | None:
         value = _text(tool_input.get(key))
         if value is not None:
             line = value.splitlines()[0]
-            if key == "file_path":
+            if key in _PATH_KEYS:
                 # The file's name is what a glance needs; the whole path is the
                 # transcript's job, and it is mostly the worktree prefix.
                 line = line.rstrip("/").rsplit("/", 1)[-1] or line

@@ -33,8 +33,9 @@ There are no extras to pick.
     onto your `$PATH`.
 
     ```bash
-    uv tool install grove-factory     # install the latest release
-    uv tool upgrade grove-factory     # pull a newer release later
+    uv tool install grove-factory            # install the latest release
+    uvx --from grove-factory grove setup     # set it up, see below
+    uv tool upgrade grove-factory            # pull a newer release later
     uv tool uninstall grove-factory   # remove
     ```
 
@@ -47,6 +48,7 @@ There are no extras to pick.
 
     ```bash
     pipx install grove-factory
+    ~/.local/bin/grove setup       # set it up, see below
     pipx upgrade grove-factory
     ```
 
@@ -56,10 +58,28 @@ There are no extras to pick.
 
     ```bash
     pip install --user grove-factory
+    python3 -m grove setup         # set it up, see below
     ```
 
     Re-run with `--upgrade` to update. On an externally managed Python,
     add `--break-system-packages`, or use pipx instead.
+
+### Set it up
+
+One command takes a fresh install to a running Grove. Each install tab above names it the way that installer can always find it, because a fresh install is not on every shell's `PATH` yet.
+
+```bash
+grove setup          # asks up to four questions
+grove setup --yes    # takes every default, for a script or your dotfiles
+```
+
+- It finds the agent CLIs you already have, Claude Code, Codex or OpenCode, and offers only those in every picker.
+- It starts the daemon and the web dashboard in the background, now and at every login.
+- It installs Grove's skills and MCP server into those agents.
+- It puts `grove` on your shell's `PATH` and installs tab completion, so the short command works from then on.
+- It ends with the dashboard address and the command for the terminal UI, and it is safe to run again.
+
+Every question is also a flag, such as `--agents claude,codex` or `--services off`. [Setup](use-setup.md) covers each question and the unattended form.
 
 ### Releases and updates
 
@@ -79,6 +99,8 @@ The dashboard ships inside the package, prebuilt, along with the Node.js
 runtime that serves it. There is nothing else to install, and a Node you
 already have is never touched.
 
+`grove setup` starts both as background services. To run them by hand instead, use two terminals.
+
 ```bash
 grove daemon serve     # terminal 1, the API on 127.0.0.1:7421
 grove web              # terminal 2, the dashboard on 127.0.0.1:3000
@@ -89,7 +111,7 @@ covers pairing, a phone on the LAN, and running both as services.
 
 ### Tab completion (optional)
 
-One command teaches your shell to complete Grove, including live values:
+`grove setup` installs this for you. On its own, one command teaches your shell to complete Grove, including live values:
 workspace ids, your configured agents, each agent's models, branches and
 sessions.
 

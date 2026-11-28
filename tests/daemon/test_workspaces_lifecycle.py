@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -9,6 +10,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from grove.core.agents.claude_code import _ClaudeHome
+from grove.core.agents.model import SessionSeed
+from grove.core.agents.opencode import OpencodeAdapter
+from grove.core.errors import SessionSeedError
 from grove.core.store import JsonWorkspaceStore
 from grove.daemon import build_app
 from tests.conftest import FakeTmux
@@ -110,6 +114,66 @@ def test_fork_returns_the_new_workspace(
     body = resp.json()
     assert body["id"] != created_ws
     assert body["title"] == "lifecycle test (fork)"
+
+
+def _claude_reply(home: Path, cwd: Path | str, session_id: str) -> None:
+    """A Claude transcript holding one prompt, which is a conversation to move."""
+    folder = home / "projects" / _ClaudeHome.encode_cwd(Path(cwd))
+    folder.mkdir(parents=True)
+    record = {
+        "type": "user",
+        "uuid": "u1",
+        "parentUuid": None,
+        "sessionId": session_id,
+        "cwd": str(cwd),
+        "timestamp": "2026-04-28T20:00:00.000Z",
+        "message": {"role": "user", "content": "Remember PELICAN."},
+    }
+    (folder / f"{session_id}.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+
+def test_fork_onto_another_agent_moves_the_conversation(
+    daemon: TestClient, created_ws: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "claude"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
+    source = JsonWorkspaceStore().get(created_ws)
+    assert source.agent_session_id is not None
+    _claude_reply(home, source.agent_cwd, source.agent_session_id)
+    seeds: list[SessionSeed] = []
+    monkeypatch.setattr(
+        OpencodeAdapter, "seed_session", lambda _self, seed, *, command: seeds.append(seed)
+    )
+
+    resp = daemon.post(f"/workspaces/{created_ws}/fork", json={"agent_name": "opencode"})
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["agent_name"] == "opencode"
+    moved = JsonWorkspaceStore().get(body["id"])
+    assert [seed.session_id for seed in seeds] == [moved.agent_session_id]
+    assert seeds[0].source_kind == "claude_code"
+
+
+def test_a_move_the_target_tool_refuses_is_502(
+    daemon: TestClient, created_ws: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "claude"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
+    source = JsonWorkspaceStore().get(created_ws)
+    assert source.agent_session_id is not None
+    _claude_reply(home, source.agent_cwd, source.agent_session_id)
+
+    def refuse(_self: OpencodeAdapter, seed: SessionSeed, *, command: str) -> None:
+        raise SessionSeedError("OpenCode did not import the conversation: Bad Request")
+
+    monkeypatch.setattr(OpencodeAdapter, "seed_session", refuse)
+
+    resp = daemon.post(f"/workspaces/{created_ws}/fork", json={"agent_name": "opencode"})
+
+    assert resp.status_code == 502
+    assert "session_seed_failed" in resp.text
+    assert len(daemon.get("/workspaces").json()) == 1
 
 
 def test_fork_of_a_sessionless_workspace_is_404(daemon: TestClient, tmp_repo: Path) -> None:

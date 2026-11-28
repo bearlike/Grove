@@ -6,7 +6,8 @@ import type { CommitSummaryView } from "@/lib/grove/api";
 import {
   CardCell,
   CardGrid,
-  SectionCard,
+  PanelSections,
+  PanelSection,
   CardScroll,
 } from "@/components/grove/card";
 import { RelativeTime } from "@/components/grove/relative-time";
@@ -95,8 +96,8 @@ export function ChangesTab({
   }
 
   return (
-    <CardGrid data-testid="changes-tab">
-      <SectionCard
+    <PanelSections data-testid="changes-tab">
+      <PanelSection
         icon={<GitCompareArrowsIcon />}
         title="Divergence"
         description={
@@ -149,9 +150,9 @@ export function ChangesTab({
             ))}
           </div>
         </div>
-      </SectionCard>
+      </PanelSection>
 
-      <SectionCard
+      <PanelSection
         icon={<GitCommitHorizontalIcon />}
         title="Commits"
         description={
@@ -196,7 +197,7 @@ export function ChangesTab({
               {commitList.map((commit) => (
                 <li
                   key={commit.sha}
-                  className="flex min-w-0 items-baseline gap-2 px-3 py-2"
+                  className="flex min-w-0 items-baseline gap-2 px-3 py-2.5"
                 >
                   <span className="shrink-0 font-mono text-xs text-content-tertiary">
                     {commit.sha.slice(0, 7)}
@@ -216,8 +217,8 @@ export function ChangesTab({
             </ul>
           </CardScroll>
         )}
-      </SectionCard>
-    </CardGrid>
+      </PanelSection>
+    </PanelSections>
   );
 }
 

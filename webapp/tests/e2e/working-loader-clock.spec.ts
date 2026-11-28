@@ -240,7 +240,7 @@ test.describe("reduced motion", () => {
       // label. The fake daemon's peek is id-agnostic, so the row route supplies
       // the workspace body while the synthetic activity supplies working state.
       await page.goto(`/w/${workingFleet().projects[0].workspaces[0].state.id}`);
-      await page.getByTestId("pane-transcript").click();
+      await page.getByTestId("pane-toggle").click();
       const label = page.getByTestId("working-loader").locator(".shimmer");
       await expect(label).toHaveText("Working");
       const animation = await label.evaluate((node) => {

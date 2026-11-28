@@ -12,7 +12,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 
-import { CardField, CardFields, CardRegion, SectionCard } from "@/components/grove/card";
+import { CardField, CardFields, PanelGroup, PanelSection } from "@/components/grove/card";
 import { HelpLabel } from "./help-hint";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,7 +41,9 @@ import {
   useSharePolicy,
   useUpdateWorkspace,
   useWorkspacePeek,
+  useWorkspaceRepo,
 } from "@/lib/grove/hooks";
+import type { RepoRef } from "@/lib/grove/api";
 
 const TTL_CHOICES = [
   { value: "86400", label: "1 day", seconds: 86_400 },
@@ -88,19 +90,20 @@ export function ShareCard({ workspaceId }: { workspaceId: string }) {
 
   const token = peek.data?.state.share_token ?? null;
   const url = token && origin ? `${origin}/public/${token}` : null;
-  const repoRoot = peek.data?.state.repo_root ?? null;
+  const repo = useWorkspaceRepo(peek.data?.state);
   const shareSessionId = peek.data?.state.share_session_id ?? null;
   const currentSessionId = primarySessionId(snapshot, workspaceId);
 
   return (
     <>
-      <SectionCard
+      <PanelSection
         icon={<GlobeIcon />}
         title="Sharing"
-        className="@xl:col-span-2"
+        summary={token ? "Public link on" : "Private"}
+        defaultOpen={false}
         data-testid="share-card"
       >
-        <div className="grid min-w-0 gap-3 @lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
           <WorkspaceShare
             token={token}
             url={url}
@@ -119,15 +122,15 @@ export function ShareCard({ workspaceId }: { workspaceId: string }) {
               }
             }}
           />
-          <div className="border-t border-border pt-3 @lg:border-t-0 @lg:border-l @lg:pt-0 @lg:pl-3">
-            {repoRoot ? (
-              <SharePolicy repoRoot={repoRoot} />
+          <div className="flex min-w-0 flex-col gap-3">
+            {repo ? (
+              <SharePolicy repo={repo} />
             ) : (
               <SharePolicySkeleton />
             )}
           </div>
         </div>
-      </SectionCard>
+      </PanelSection>
 
       <Dialog open={revokeOpen} onOpenChange={setRevokeOpen}>
         <DialogContent data-testid="share-revoke-dialog">
@@ -198,8 +201,8 @@ function WorkspaceShare({
   onPinCurrentSession: () => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <CardRegion>
+    <div className="flex min-w-0 flex-col gap-3">
+      <PanelGroup>
         <HelpLabel
           label="This workspace"
           tooltip="Anyone with the link can read Info, Changes, and the live transcript; never the terminal, files, or controls."
@@ -241,9 +244,9 @@ function WorkspaceShare({
             </Button>
           )}
         </div>
-      </CardRegion>
+      </PanelGroup>
       {token && (
-        <CardRegion>
+        <PanelGroup>
           <HelpLabel
             label="Once shared"
             tooltip="This link is read-only. Expiry changes affect new links; passcode changes apply to existing links immediately."
@@ -262,7 +265,7 @@ function WorkspaceShare({
           ) : (
             <p className="text-xs text-content-tertiary">Preparing public link…</p>
           )}
-        </CardRegion>
+        </PanelGroup>
       )}
       {error && (
         <p role="status" className="text-xs text-destructive">
@@ -333,9 +336,9 @@ function ShareTranscript({
 }
 
 /** Project-wide expiry and passcode controls beside the link they govern. */
-function SharePolicy({ repoRoot }: { repoRoot: string }) {
-  const policy = useSharePolicy(repoRoot);
-  const save = useSaveSharePolicy(repoRoot);
+function SharePolicy({ repo }: { repo: RepoRef }) {
+  const policy = useSharePolicy(repo);
+  const save = useSaveSharePolicy(repo);
   const [selectedTtl, setSelectedTtl] = useState<TtlChoice["value"] | null>(
     null,
   );
@@ -349,7 +352,7 @@ function SharePolicy({ repoRoot }: { repoRoot: string }) {
 
   if (policy.isError) {
     return (
-      <CardRegion>
+      <PanelGroup>
         <HelpLabel
           label="Project policy"
           tooltip="These settings apply to every shared workspace in this project."
@@ -370,7 +373,7 @@ function SharePolicy({ repoRoot }: { repoRoot: string }) {
             Retry
           </Button>
         </div>
-      </CardRegion>
+      </PanelGroup>
     );
   }
 
@@ -388,7 +391,7 @@ function SharePolicy({ repoRoot }: { repoRoot: string }) {
 
   return (
     <>
-      <CardRegion>
+      <PanelGroup>
         <HelpLabel
           label="Project policy"
           tooltip="These settings apply to every shared workspace in this project."
@@ -479,7 +482,7 @@ function SharePolicy({ repoRoot }: { repoRoot: string }) {
             {save.error.message}
           </p>
         )}
-      </CardRegion>
+      </PanelGroup>
 
       <PasscodeDialog
         open={passcodeOpen}
@@ -646,13 +649,13 @@ export function ttlChoice(value: string): TtlChoice {
 
 function SharePolicySkeleton() {
   return (
-    <CardRegion>
+    <PanelGroup>
       <HelpLabel
         label="Project policy"
         tooltip="These settings apply to every shared workspace in this project."
       />
       <Skeleton className="h-8 w-full" />
       <Skeleton className="h-8 w-32" />
-    </CardRegion>
+    </PanelGroup>
   );
 }

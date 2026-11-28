@@ -465,6 +465,8 @@ class JsonWorkspaceStore:
                 data.get("branch_provenance", BranchProvenance.GROVE_CREATED.value)
             ),
             placement=Placement(data.get("placement", Placement.WORKTREE.value)),
+            # `.get()` — absent on every record written before the correction existed.
+            work_path=data.get("work_path"),
             # `.get()` — absent on records written before nested-project cwd
             # existed; "" means the agent starts at the worktree root,
             # the historical shape.

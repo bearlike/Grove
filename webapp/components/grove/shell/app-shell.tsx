@@ -8,7 +8,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
@@ -20,6 +20,7 @@ import {
   EMPTY_PROGRESS,
   fleetAttention,
   fleetCounts,
+  quotaSummary,
   fleetProgress,
   projectContext,
   systemFacts,
@@ -27,7 +28,6 @@ import {
 } from "@/lib/grove/adapters";
 import { useUsageQuotas } from "@/lib/grove/hooks/usage";
 import { useMe, useWhoami } from "@/lib/grove/hooks";
-import { StatusFooter } from "@/components/grove/shell/status-footer";
 import { AnnotationHost } from "@/components/grove/annotation";
 import { AddProjectDialog } from "@/components/grove/projects";
 import { LaunchDraftProvider } from "@/components/grove/launch/launch-draft";
@@ -42,11 +42,12 @@ import {
 import { useProjectContext, scopeFleetRows } from "@/components/grove/fleet/project-context";
 import { useUnreadTracking } from "@/components/grove/fleet/unread";
 import type { FleetSearchController } from "@/components/grove/fleet/fleet-palette";
-import { AppSidebar } from "@/components/grove/shell/app-sidebar";
+import { AppSidebar, RailToggle } from "@/components/grove/shell/app-sidebar";
 import { RAIL_WIDTH } from "./rail-width";
 import {
   useRouteCollapse,
   useSidebarShortcuts,
+  hoverRail,
   useSidebarUi,
 } from "./sidebar-state";
 
@@ -130,12 +131,39 @@ function useFooterData(
     [connected, stream.snapshot],
   );
 
-  return { context, counts, accounts, system, connected, progress, attention };
+  const quota = useMemo(() => quotaSummary(accounts), [accounts]);
+  const usageAttention = quota.state === "exhausted" || quota.state === "near" || quota.state === "stale" ? quota.count : 0;
+
+  return { context, counts, accounts, system, connected, progress, attention, usageAttention };
 }
 
 /** The app's one shell, fleet stream, search controller, and app-level overlays. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const collapsed = useSidebarUi((state) => state.collapsed);
+  const peek = useSidebarUi((state) => state.collapsed && state.peek);
+  // WHERE THE POINTER IS decides whether the peek stays, not enter/leave pairs:
+  // a leave is never delivered when a preview card or menu unmounts under the
+  // pointer, and the rail then stayed up with nothing hovering it. Inside means
+  // left of the panel's edge, or in a menu the rail opened (never a tooltip).
+  const railRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!peek) return;
+    const onMove = (event: PointerEvent): void => {
+      const edge = railRef.current?.firstElementChild?.getBoundingClientRect().right ?? 0;
+      const target = event.target instanceof Element ? event.target : null;
+      const inMenu =
+        target?.closest("[data-radix-popper-content-wrapper], [role='dialog']") != null &&
+        target.closest("[role='tooltip'], [data-slot='tooltip-content']") == null;
+      hoverRail(event.clientX <= edge || inMenu);
+    };
+    const onExit = (): void => hoverRail(false);
+    document.addEventListener("pointermove", onMove);
+    document.documentElement.addEventListener("pointerleave", onExit);
+    return () => {
+      document.removeEventListener("pointermove", onMove);
+      document.documentElement.removeEventListener("pointerleave", onExit);
+    };
+  }, [peek]);
   const mobileOpen = useSidebarUi((state) => state.mobileOpen);
   const setMobileOpen = useSidebarUi((state) => state.setMobileOpen);
   const stream = useFleetStream();
@@ -152,10 +180,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/w/") ? (pathname.split("/")[2] ?? null) : null,
   );
 
+  const router = useRouter();
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
+      // Shift turns the search chord into Fleet's; the rail prints both.
+      if (event.shiftKey) {
+        if (mobileOpen) setMobileOpen(false);
+        router.push("/fleet");
+        return;
+      }
       if (!search.open) {
         searchOpener.current = document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -170,7 +205,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileOpen, search, setMobileOpen]);
+  }, [mobileOpen, router, search, setMobileOpen]);
 
   useEffect(() => {
     if (mobileOpen || !searchAfterSheet) return;
@@ -210,24 +245,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // The creation draft wraps the whole shell: the landing composer lives in
     // the page and More options in the overlays, and both edit ONE draft.
     <LaunchDraftProvider>
-    <div className="flex h-dvh w-full flex-col overflow-hidden">
+    <div className="shell-canvas flex h-dvh w-full flex-col overflow-hidden">
       <div className="relative flex min-h-0 w-full flex-1 overflow-hidden">
+      {/* THREE STATES. Open: in the flow at RAIL_WIDTH, drawn on the canvas with
+          no fill or rule of its own. Closed: a zero-width slot with the rail
+          transparent in place. Peek: still zero-width, so the page does not
+          move, with the rail fading in as a floating panel over it. */}
       <aside
         data-testid="app-sidebar"
         data-collapsed={collapsed}
+        data-peek={peek}
+        inert={collapsed && !peek}
+        ref={railRef}
         className={cn(
-          "bg-surface-sunken hidden h-full shrink-0 flex-col overflow-hidden border-r border-border transition-[width] duration-200 md:flex",
-          collapsed ? "w-12" : RAIL_WIDTH,
+          // No width tween: `shellTransition` slides a snapshot instead.
+          "shell-rail-slot relative z-30 hidden h-full shrink-0 md:block",
+          collapsed ? "w-0" : RAIL_WIDTH,
         )}
       >
-        <AppSidebar
-          collapsed={collapsed}
-          stream={stream}
-          project={project}
-          search={search}
-          onOpenSearch={openSearch}
-        />
+        <div
+          className={cn(
+            RAIL_WIDTH,
+            "flex h-full flex-col transition-[opacity,box-shadow,background-color,border-color] duration-150 ease-out motion-reduce:transition-none",
+            collapsed && !peek && "pointer-events-none opacity-0",
+            peek && "rail-peek",
+          )}
+        >
+          <AppSidebar
+            collapsed={false}
+            stream={stream}
+            project={project}
+            search={search}
+            onOpenSearch={openSearch}
+            fleetAttention={footer.attention}
+            usageAttention={footer.usageAttention}
+          />
+        </div>
       </aside>
+      <RailToggle />
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent
@@ -253,6 +308,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               project={project}
               search={search}
               onOpenSearch={openSearch}
+              fleetAttention={footer.attention}
+              usageAttention={footer.usageAttention}
               headerAction={
                 <SheetClose asChild>
                   <TooltipIconButton
@@ -270,13 +327,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </SheetContent>
       </Sheet>
 
-      <div className="bg-surface-sunken flex h-full min-w-0 flex-1 flex-col overflow-hidden px-2 pb-2 md:pl-0">
-        <div className="shell-panel flex min-h-0 flex-1 flex-col">
-          {/* The page, with an annotation pane beside it while one is open.
-              Inside the panel so the pane shares the page's clipping corner. */}
-          <AnnotationHost>{children}</AnnotationHost>
-          <AddProjectDialog />
-        </div>
+      {/* The stage holds the page panel, and an annotation panel beside it
+          while one is open. `AnnotationHost` draws both, so they share one gap. */}
+      <div className="shell-stage flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+        <AnnotationHost>{children}</AnnotationHost>
+        <AddProjectDialog />
       </div>
 
       <FleetOverlays
@@ -289,15 +344,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       />
       </div>
 
-      <StatusFooter
-        context={footer.context}
-        counts={footer.counts}
-        accounts={footer.accounts}
-        system={footer.system}
-        connected={footer.connected}
-        progress={footer.progress}
-        attention={footer.attention}
-      />
+
     </div>
     </LaunchDraftProvider>
   );

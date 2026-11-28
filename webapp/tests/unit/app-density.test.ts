@@ -21,7 +21,7 @@ const CSS = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf
 
 describe("app density", () => {
   it("scales the ROOT, so type and geometry move together", () => {
-    expect(CSS).toMatch(/html\s*\{\s*font-size:\s*80%;\s*\}/);
+    expect(CSS).toMatch(/html\s*\{\s*font-size:\s*90%;\s*\}/);
   });
 
   it("expresses it as a PERCENTAGE, never a px value", () => {

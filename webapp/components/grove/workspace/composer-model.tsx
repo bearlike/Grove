@@ -3,14 +3,36 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { ChevronDownIcon } from "lucide-react";
+
 import {
   ModelSelector,
+  modelSelectorTriggerVariants,
   type ModelOption,
 } from "@/components/assistant-ui/model-selector";
-import { ModelMark, enrichedCatalog, modelOptions } from "@/components/grove/model-option";
+import { MODEL_MENU_ROW, ModelMenuCurrent, ModelMenuRowText, ModelMenuRule } from "@/components/grove/model-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import { ComposerEffort } from "./composer-effort";
+import {
+  ModelMark,
+  ModelPickerMenu,
+  ModelRowBody,
+  enrichedCatalog,
+  modelOptions,
+  modelRows,
+  useModelPickerPrefs,
+  type ScoredModelOption,
+} from "@/components/grove/model-option";
 import { modelLabel } from "@/lib/grove/adapters/model";
 import { ControlTip } from "./composer-tip";
-import { useModels, useSessionControls, useSwitchModel, useWorkspace } from "@/lib/grove/hooks";
+import {
+  useModels,
+  useSessionControls,
+  useSwitchModel,
+  useWorkspace,
+  useWorkspaceRepo,
+} from "@/lib/grove/hooks";
 
 type RequestedModel = {
   id: string;
@@ -19,6 +41,9 @@ type RequestedModel = {
 
 /**
  * The running session's model control, composed into the workspace composer.
+ *
+ * ONE trigger opens a short menu: the current model, the effort row and "More
+ * models", each of the last two opening its list beside the menu.
  *
  * `models` is the agent's switch vocabulary while `current_model` is a provider
  * report from the transcript, so only an exact catalog match selects a row.
@@ -31,7 +56,9 @@ export function ComposerModel({
   readonly workspaceId: string;
 }): React.ReactNode {
   const [open, setOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [requested, setRequested] = useState<RequestedModel | null>(null);
+  const [requestedEffort, setRequestedEffort] = useState<string | null>(null);
   const controls = useSessionControls(workspaceId);
   const switchModel = useSwitchModel(workspaceId);
   const currentModel = controls.data?.current_model ?? null;
@@ -42,7 +69,7 @@ export function ComposerModel({
   // it can — the two answer different questions about the same ids.
   const workspace = useWorkspace(workspaceId);
   const catalog = useModels(
-    workspace.data?.repo_root ?? null,
+    useWorkspaceRepo(workspace.data),
     workspace.data?.agent_name ?? null,
   );
   const entries = useMemo(
@@ -52,10 +79,12 @@ export function ComposerModel({
   const { namespace, options } = useMemo(() => modelOptions(entries), [entries]);
   // A delivery in flight disables every row rather than the control, so the
   // menu still reads while it cannot act.
-  const models = useMemo<readonly ModelOption[]>(
+  const models = useMemo<readonly ScoredModelOption[]>(
     () => options.map((option) => ({ ...option, disabled: switchModel.isPending })),
     [options, switchModel.isPending],
   );
+  const prefs = useModelPickerPrefs();
+  const rows = useMemo(() => modelRows(models, prefs, namespace || undefined), [models, prefs, namespace]);
   // One precedence, read twice: as text for the trigger, and as an id whenever
   // either half is present. Only an id gets a brand mark and the namespace fold
   // — "Agent default" is the VALUE an omitted `--model` produces, not a name.
@@ -69,6 +98,8 @@ export function ComposerModel({
   const declaredName = labelId
     ? (catalog.data?.find((option) => option.id === labelId)?.name ?? null)
     : null;
+
+  const labelText = labelId ? (declaredName ?? modelLabel(labelId, namespace)) : label;
 
   const stateNote = requested
     ? "Requested model; waiting for the agent report"
@@ -86,44 +117,30 @@ export function ComposerModel({
     // INTO the menu (below): on the row it was a lone lowercase word beside two
     // controls, which reads as decoration rather than as a reported fact.
     <div className="flex min-w-0 items-center gap-1">
-      <ModelSelector.Root
-        models={models}
-        value={requested?.id ?? (currentModel && ids.includes(currentModel) ? currentModel : "")}
+      <Popover
         open={open}
-        onOpenChange={setOpen}
-        onValueChange={(id) => {
-          switchModel.mutate(id, {
-            onSuccess: () => {
-              setRequested({ id, reportedModel: currentModel });
-              toast.success("Model request delivered", {
-                description: "Waiting for the agent to report its model.",
-              });
-            },
-            onError: (error) => {
-              toast.error("Couldn’t deliver model request", {
-                description: error.message,
-              });
-            },
-          });
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setListOpen(false);
         }}
       >
-        {/* Trigger appends its own chevron, so `asChild` would give Radix two
-            children and crash the page. Compose the selector's trigger directly. */}
+        {/* The tip's trigger is a wrapper span, so the popover trigger keeps the
+            slot the composer theme keys on. */}
         <ControlTip tip={`Model. ${stateNote}`} suppressed={open}>
-          <ModelSelector.Trigger
-            variant="outline"
-            size="sm"
+          <PopoverTrigger
+            data-slot="model-selector-trigger"
+            data-variant="outline"
+            data-size="sm"
             disabled={controls.isPending}
             aria-label="Model"
             aria-description={stateNote}
-            className="min-h-[24px] max-w-[240px]"
+            className={cn(modelSelectorTriggerVariants({ variant: "outline", size: "sm" }), "min-h-[24px] max-w-[240px]")}
             data-testid="composer-model-trigger"
           >
             {labelId && <ModelMark id={labelId} />}
-            <span className="truncate">
-              {labelId ? (declaredName ?? modelLabel(labelId, namespace)) : label}
-            </span>
-          </ModelSelector.Trigger>
+            <span className="truncate">{labelText}</span>
+            <ChevronDownIcon className="size-4 opacity-50" />
+          </PopoverTrigger>
         </ControlTip>
         {requested && (
           <span
@@ -134,18 +151,25 @@ export function ComposerModel({
             data-testid="composer-model-pending"
           />
         )}
-        <ModelSelector.Content
+        <PopoverContent
           align="start"
-          searchable
+          sideOffset={6}
+          className="bg-popover flex w-72 flex-col rounded-xl p-1"
+          aria-label="Model and effort"
           data-testid="composer-model-menu"
-          aria-label="Choose model"
         >
-          <ModelSelector.Search />
-          {/* This menu contains choices for the live session; its trigger alone
-              names the omitted-model fallback. */}
+          <ModelMenuCurrent
+            mark={labelId ? <ModelMark id={labelId} /> : undefined}
+            name={labelText}
+            description={
+              requested
+                ? "Requested; waiting for the agent report"
+                : (models.find((model) => model.id === labelId)?.description ?? null)
+            }
+          />
           {controls.data?.permission_mode && (
             <div
-              className="flex items-center justify-between gap-2 px-2 py-1 text-content-tertiary"
+              className="flex items-center justify-between gap-2 px-3 pb-2 text-xs text-content-tertiary"
               title="The permission mode this session prompts with by default"
               data-testid="composer-permission-mode"
             >
@@ -153,25 +177,82 @@ export function ComposerModel({
               <span className="truncate">{controls.data.permission_mode}</span>
             </div>
           )}
-          <ModelSelector.List>
-            <ModelSelector.Empty />
-            <ModelSelector.Group heading={namespace || undefined}>
-              {models.map((model) => (
-                // The 26px fixed height this row used to carry was sized for a
-                // one-line label; a row now holds a name over its context
-                // window, so pinning it crushed two lines into one line's
-                // space. The vendored row sizes itself — let it.
-                <ModelSelector.Item
-                  key={model.id}
-                  model={model}
-                  title={model.id}
-                  data-testid="composer-model-item"
-                />
-              ))}
-            </ModelSelector.Group>
-          </ModelSelector.List>
-        </ModelSelector.Content>
-      </ModelSelector.Root>
+          <ComposerEffort
+            workspaceId={workspaceId}
+            requested={requestedEffort}
+            onRequested={(level) => {
+              setRequestedEffort(level);
+              setOpen(false);
+            }}
+          />
+          <ModelMenuRule />
+          <ModelSelector.Root
+            models={models}
+            value={requested?.id ?? (currentModel && ids.includes(currentModel) ? currentModel : "")}
+            open={listOpen}
+            onOpenChange={setListOpen}
+            onValueChange={(id) => {
+              setOpen(false);
+              switchModel.mutate(id, {
+                onSuccess: () => {
+                  setRequested({ id, reportedModel: currentModel });
+                  toast.success("Model request delivered", {
+                    description: "Waiting for the agent to report its model.",
+                  });
+                },
+                onError: (error) => {
+                  toast.error("Couldn’t deliver model request", {
+                    description: error.message,
+                  });
+                },
+              });
+            }}
+          >
+            <ModelSelector.Trigger
+              variant="ghost"
+              aria-label="More models"
+              className={MODEL_MENU_ROW}
+              data-testid="composer-more-models"
+            >
+              <ModelMenuRowText label="More models" />
+            </ModelSelector.Trigger>
+            <ModelSelector.Content
+              side="right"
+              align="start"
+              searchable
+              data-testid="composer-model-list"
+              aria-label="Choose model"
+              // Wider than the vendored w-72 so a name still reads beside three badges.
+              className="w-96"
+            >
+              <div className="flex items-center" data-testid="model-picker-search">
+                <div className="min-w-0 flex-1">
+                  <ModelSelector.Search />
+                </div>
+                <ModelPickerMenu />
+              </div>
+              <ModelSelector.List>
+                <ModelSelector.Empty />
+                {rows.map((group) => (
+                  <ModelSelector.Group key={group.heading ?? ""} heading={group.heading}>
+                    {group.options.map((model) => (
+                      // The vendored row sizes itself: a name over its context window.
+                      <ModelSelector.Item
+                        key={model.id}
+                        model={model}
+                        title={model.id}
+                        data-testid="composer-model-item"
+                      >
+                        {model.badge ? <ModelRowBody model={model} /> : undefined}
+                      </ModelSelector.Item>
+                    ))}
+                  </ModelSelector.Group>
+                ))}
+              </ModelSelector.List>
+            </ModelSelector.Content>
+          </ModelSelector.Root>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

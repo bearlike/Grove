@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 
 import { LaunchPill, type LaunchPillOption } from "../control-pill";
-import { useLaunchControls, useLaunchProblem } from "../launch-state";
+import { useLaunchControls, useLaunchRepo, useLaunchProblem } from "../launch-state";
 import { useWorkspaceDefaults } from "@/lib/grove/hooks/launch";
 
 /**
@@ -20,8 +20,9 @@ const REPOSITORY_ROOT = ".";
 /** The directory within the new worktree where the selected agent starts. */
 export function WorkingDirectoryPill(): ReactNode {
   const { values, set } = useLaunchControls();
+  const repo = useLaunchRepo();
   const problem = useLaunchProblem("projectCwd");
-  const defaults = useWorkspaceDefaults(values.repoRoot);
+  const defaults = useWorkspaceDefaults(repo);
   const configured = defaults.data?.agent_cwds ?? [];
   const nestedProjectCwd =
     values.selectedProjectCwd !== null &&

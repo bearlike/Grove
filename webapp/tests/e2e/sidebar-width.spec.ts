@@ -22,7 +22,7 @@ for (const fontSize of ["80%", "100%"] as const) {
     // on rendered geometry rather than merely matching the constant's spelling.
     await expect.poll(() => rail.evaluate((el) =>
       el.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize),
-    )).toBeCloseTo(23.8, 2);
+    )).toBeCloseTo(20.944, 2);
 
     const actions = rail.getByTestId("fleet-create-rail").locator("..");
     const boxes = await actions.locator("a, button").evaluateAll((elements) =>
@@ -52,6 +52,6 @@ for (const fontSize of ["80%", "100%"] as const) {
     await page.getByTestId("shell-sidebar-toggle").click();
     await expect.poll(() => rail.evaluate((el) =>
       el.getBoundingClientRect().width / parseFloat(getComputedStyle(document.documentElement).fontSize),
-    )).toBeCloseTo(3, 2);
+    )).toBeCloseTo(0, 2);
   });
 }

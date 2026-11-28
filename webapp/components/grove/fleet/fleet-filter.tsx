@@ -28,8 +28,9 @@ import {
   type FleetFacets,
   type FleetFilter,
 } from "./filter";
-import { agentGlyph, agentLabel } from "./tokens";
-import type { AgentState } from "./types";
+import { NODE_GLYPH } from "@/components/grove/entity";
+import { agentGlyph, agentLabel, runtimeGlyph, runtimeLabel } from "./tokens";
+import type { AgentState, Runtime } from "./types";
 
 /** Project hide sets belong to the dashboard, not beside a project scope control. */
 export function showsProjectHideControls(
@@ -63,13 +64,14 @@ export function FleetFilterMenu({
         : [...filter.hiddenStates, state],
     });
 
-  const toggleProject = (repoRoot: string): void =>
-    onFilterChange({
-      ...filter,
-      hiddenProjects: filter.hiddenProjects.includes(repoRoot)
-        ? filter.hiddenProjects.filter((held) => held !== repoRoot)
-        : [...filter.hiddenProjects, repoRoot],
-    });
+  const toggleProject = (key: string): void =>
+    onFilterChange({ ...filter, hiddenProjects: toggled(filter.hiddenProjects, key) });
+
+  const toggleNode = (node: string): void =>
+    onFilterChange({ ...filter, hiddenNodes: toggled(filter.hiddenNodes, node) });
+
+  const toggleRuntime = (runtime: Runtime): void =>
+    onFilterChange({ ...filter, hiddenRuntimes: toggled(filter.hiddenRuntimes, runtime) });
 
   return (
     <DropdownMenu>
@@ -78,9 +80,10 @@ export function FleetFilterMenu({
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
         <Button
-          variant={compact ? "outline" : "ghost"}
+          variant="ghost"
           size="sm"
-          className={compact ? "bg-transparent dark:bg-transparent border-edge-control size-6 min-h-[24px] min-w-[24px] px-1.5 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11" : "h-7 shrink-0 gap-1.5 px-2"}
+          // In the rail it sits in the rows' trailing column, borderless like the "+" below it.
+          className={compact ? "mr-0.5 size-7 min-h-[28px] min-w-[28px] px-1.5 text-content-tertiary hover:text-content-primary [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11" : "h-7 shrink-0 gap-1.5 px-2"}
           aria-label={
             filter.groupBy === "project"
               ? "Filter workspaces, grouped by project"
@@ -91,7 +94,7 @@ export function FleetFilterMenu({
           data-testid="fleet-filter-trigger"
           data-active={active > 0}
         >
-          <ListFilterIcon className="size-3.5" aria-hidden />
+          <ListFilterIcon className={compact ? "size-4" : "size-3.5"} aria-hidden />
           {compact ? null : <span className="text-xs">Filters</span>}
           {active > 0 ? (
             <Badge variant="secondary" className="px-1 text-xs tabular-nums">
@@ -176,19 +179,59 @@ export function FleetFilterMenu({
           </>
         ) : null}
 
+        {/* One machine is not a choice, so the fleet names its nodes only when
+            it spans more than one. */}
+        {facets.nodes.length > 1 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Node</DropdownMenuLabel>
+            {facets.nodes.map(({ node, count }) => (
+              <FilterCheckbox
+                key={node}
+                checked={!filter.hiddenNodes.includes(node)}
+                onCheckedChange={() => toggleNode(node)}
+                count={count}
+                testId={`fleet-filter-node-${node}`}
+                icon={NODE_GLYPH}
+              >
+                <span className="truncate">{node}</span>
+              </FilterCheckbox>
+            ))}
+          </>
+        ) : null}
+
+        {facets.runtimes.length > 0 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Runtime</DropdownMenuLabel>
+            {facets.runtimes.map(({ runtime, count }) => (
+              <FilterCheckbox
+                key={runtime}
+                checked={!filter.hiddenRuntimes.includes(runtime)}
+                onCheckedChange={() => toggleRuntime(runtime)}
+                count={count}
+                testId={`fleet-filter-runtime-${runtime}`}
+                icon={runtimeGlyph(runtime)}
+              >
+                <span className="truncate">{runtimeLabel(runtime)}</span>
+              </FilterCheckbox>
+            ))}
+          </>
+        ) : null}
+
         {showsProjectHideControls(variant, facets) ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Project</DropdownMenuLabel>
-            {facets.projects.map(({ repoRoot, repoName, count }) => (
+            {facets.projects.map(({ key, repoName, node, count }) => (
               <FilterCheckbox
-                key={repoRoot}
-                checked={!filter.hiddenProjects.includes(repoRoot)}
-                onCheckedChange={() => toggleProject(repoRoot)}
+                key={key}
+                checked={!filter.hiddenProjects.includes(key)}
+                onCheckedChange={() => toggleProject(key)}
                 count={count}
-                testId={`fleet-filter-project-${repoRoot}`}
+                testId={`fleet-filter-project-${key}`}
               >
-                <span className="truncate">{repoName}</span>
+                <span className="truncate">{node === null ? repoName : `${repoName} on ${node}`}</span>
               </FilterCheckbox>
             ))}
           </>
@@ -215,6 +258,11 @@ export function FleetFilterMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** A hide set with `value` flipped: in if it was out, out if it was in. */
+function toggled<T>(held: readonly T[], value: T): T[] {
+  return held.includes(value) ? held.filter((other) => other !== value) : [...held, value];
 }
 
 /** A persistent native menu checkbox with the fleet's count and mark slots. */

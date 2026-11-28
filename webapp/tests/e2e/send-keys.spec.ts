@@ -12,7 +12,7 @@ const WORKSPACE_ID = FIXTURE_WORKSPACES[0].id;
  */
 async function openSendKeys(page: Page) {
   await page.goto(`/w/${WORKSPACE_ID}`);
-  await page.getByTestId("pane-work").click();
+  await page.getByTestId("pane-toggle").click();
   await page.getByTestId("work-panel-tab-controls").click();
   const card = page.getByTestId("send-keys-card");
   await expect(card).toBeVisible();

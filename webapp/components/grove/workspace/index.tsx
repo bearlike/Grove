@@ -1,26 +1,24 @@
 "use client";
 
-import { Activity, useCallback, useEffect, useRef, useState } from "react";
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Columns2Icon,
   GlobeIcon,
-  MessageSquareTextIcon,
   PanelRightIcon,
-  type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useDefaultLayout, type LayoutStorage } from "react-resizable-panels";
+import { useDefaultLayout, usePanelRef, type LayoutStorage } from "react-resizable-panels";
 
 import { ErrorState } from "@/components/elements/error-state";
+import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { useCloseAnnotationOnUnmount } from "@/components/grove/annotation";
 import { ShellHeader } from "@/components/grove/shell/shell-header";
+import { shellTransition } from "@/components/grove/shell/shell-motion";
 import { useSidebarUi } from "@/components/grove/shell/sidebar-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SplitHandle } from "@/components/grove/split-handle";
 import { ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { Tabs } from "@/components/ui/tabs";
-import { AdaptiveTabsList, AdaptiveTabsTrigger } from "./adaptive-tabs";
+import { cn } from "@/lib/utils";
 import {
   findWorkspaceActivity,
   primarySessionId,
@@ -36,6 +34,8 @@ import {
   useWorkspaceActivity,
   useWorkspacePeek,
   useWorkspaceSessions,
+  useWorkspaceNode,
+  useWorkspaceRepo,
 } from "@/lib/grove/hooks";
 import { useGroveThread } from "@/lib/grove/runtime";
 
@@ -58,13 +58,14 @@ import { useWorkspaceOnboardingDemands } from "@/components/grove/onboarding";
 
 const SPLIT_MIN_WIDTH = 1024;
 
-/** The tour's asks this page owns; the composer takes `workspace-prompt` itself. */
+/** The tour's asks this page owns. */
 const TOUR_KINDS = ["pane", "work-tab"] as const;
 
 /** The split's persisted layout key, and the panel ids that layout is keyed by
  * — the ids must match the panels mounted at that moment or the restore lands
  * on the wrong panes. */
-const SPLIT_STORAGE_ID = "grove-workspace-split";
+// `-40`: the default moved to 60/40, and a ratio saved under the old key would hide that.
+const SPLIT_STORAGE_ID = "grove-workspace-split-40";
 const SPLIT_PANELS = ["transcript", "work"];
 
 /**
@@ -121,10 +122,9 @@ function writePaneStorage(key: string, value: string): void {
 /**
  * The workspace surface: the conversation on the left, the work on the right.
  *
- * ONE row of chrome above the content. The pane switcher, the agent's state and
- * the interrupt all ride the header's `actions` slot — that is what the slot is
- * for, and four stacked strips left a gap where the transcript should have
- * been. The plan card moved to the composer, in the thread's own footer.
+ * ONE row of chrome above the content, and it opens the transcript's panel.
+ * Wide, the transcript and the work panel are two shell panels with the
+ * shell's gap between them; narrow, one pane shows inside the page panel.
  *
  * How the page gets its BOUNDED height — without a magic header constant — is
  * explained on `Surface` below, which is what enforces it.
@@ -136,6 +136,8 @@ function writePaneStorage(key: string, value: string): void {
 export function Workspace({ id }: { id: string }) {
   const router = useRouter();
   const peek = useWorkspacePeek(id);
+  const repo = useWorkspaceRepo(peek.data?.state);
+  const node = useWorkspaceNode(id);
   const commits = useWorkspaceCommits(id);
   const { snapshot } = useActivityStream();
   // The per-workspace read is the SOURCE for this page and the snapshot is the
@@ -269,6 +271,23 @@ export function Workspace({ id }: { id: string }) {
     selectWorkTab("diagram");
   }, [diagramSessionId, selectWorkTab]);
 
+  // WIDE, THE SPLIT STAYS MOUNTED and the work panel collapses to nothing, so
+  // toggling it never remounts either pane. The slide is the toggle's
+  // `shellTransition`; the panels themselves change size in one step.
+  const workPanelRef = usePanelRef();
+  const workOpenSize = useRef(0);
+  // The panel's size FOLLOWS the toggle, checked after every render and again
+  // when the group first measures (`onResize` below): the group mounts late,
+  // behind a width check, and restores a saved open layout whatever the toggle
+  // says. Left open while hidden, it showed with no divider and inert content.
+  const syncWorkPanel = () => {
+    const panel = workPanelRef.current;
+    if (!panel || panel.isCollapsed() === !showSplit) return;
+    if (showSplit) panel.expand();
+    else panel.collapse();
+  };
+  useLayoutEffect(syncWorkPanel);
+
   const changeView = (next: PaneView) => {
     setSelection((current) => ({ ...current, view: next }));
     writePaneStorage(viewStorageKey(id), next);
@@ -382,45 +401,56 @@ export function Workspace({ id }: { id: string }) {
       peek={peek.data}
       activity={activity}
       commits={commits.data}
-      repoRoot={peek.data.state.repo_root}
+      repo={repo}
+      node={node}
       privileged={{
         peek: peek.data,
         onKilled: leave,
         canInterrupt: peek.data.state.native ? canInterruptNative(peek.data.state) : thread.working,
-        onExpandDiagram: () => {
-          selectWorkTab("diagram");
-          changeView("work");
-          useSidebarUi.getState().setCollapsed(true);
-          useSidebarUi.getState().setMobileOpen(false);
-        },
+        onExpandDiagram: () =>
+          shellTransition(() => {
+            selectWorkTab("diagram");
+            changeView("work");
+            useSidebarUi.getState().setCollapsed(true);
+            useSidebarUi.getState().setMobileOpen(false);
+          }),
       }}
       tab={workTab}
       onTabChange={selectWorkTab}
     />
   );
 
+  // The header opens the TRANSCRIPT's panel: beside the work panel its band and
+  // the work tabs close on one line, and alone it spans the page.
+  const header = (
+    <ShellHeader
+      title={title}
+      actions={
+        <HeaderActions
+          isPublic={peek.data.state.share_token !== null}
+          toggleDocked={!showSplit}
+        />
+      }
+    />
+  );
+
   return (
     <Surface>
-      <ShellHeader
-        title={title}
-        actions={
-          <HeaderActions
-            view={paneView}
-            onChange={changeView}
-            splitOffered={wideEnoughToSplit}
-            isPublic={peek.data.state.share_token !== null}
-          />
-        }
-      />
+      <PaneToggle view={paneView} onChange={changeView} splitOffered={wideEnoughToSplit} />
       <div
         className="flex min-h-0 min-w-0 flex-1 flex-col"
         data-testid="workspace-page"
       >
-        {showSplit ? (
-          // Each pane is its own scroll owner, so a long transcript never drags
-          // the terminal with it. `autoSaveId` persists the ratio; the vendored
+        {wideEnoughToSplit ? (
+          // Two shell panels with the shell's gap between them. Each pane is
+          // its own scroll owner, so a long transcript never drags the
+          // terminal with it. `autoSaveId` persists the ratio; the vendored
           // handle brings keyboard resizing with it, which a pointer-drag div
-          // would not.
+          // would not. The pane's own div carries the layout and the surface:
+          // `Panel` owns its element's display and overflow and drops the
+          // className. `h-full` is load-bearing — the panel wraps its child in
+          // its OWN `overflow:auto` box, so a height-less child grows to its
+          // full content and that box becomes the scroll owner.
           <ResizablePanelGroup
             id={SPLIT_STORAGE_ID}
             orientation="horizontal"
@@ -428,28 +458,41 @@ export function Workspace({ id }: { id: string }) {
             onLayoutChanged={splitLayout.onLayoutChanged}
             className="min-h-0 flex-1"
           >
-            {/* The pane's own div carries the layout and the surface: `Panel`
-                owns its element's display and overflow outright and drops the
-                className, so styling it there silently does nothing.
-                `h-full` is the load-bearing part — the panel wraps its child in
-                its OWN `overflow:auto` box, so a height-less child grows to its
-                full content and that box becomes the scroll owner instead of
-                the transcript. The visible symptom is a sticky composer
-                stranded seventy thousand pixels down. */}
-            <ResizablePanel id={SPLIT_PANELS[0]} defaultSize="55" minSize="30">
-              <div className="bg-background flex h-full min-h-0 min-w-0 flex-col">
-                {transcript}
+            <ResizablePanel id={SPLIT_PANELS[0]} defaultSize="60" minSize="30">
+              <div className="shell-panel flex h-full min-h-0 min-w-0 flex-col" data-shell-pane="main">
+                {header}
+                {/* Named for the slide: the transcript centres its column, so
+                    its picture is anchored on its centre (see `globals.css`). */}
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-shell-pane="body">
+                  {transcript}
+                </div>
               </div>
             </ResizablePanel>
-            <SplitHandle />
-            <ResizablePanel id={SPLIT_PANELS[1]} defaultSize="45" minSize="25">
-              <div className="bg-background flex h-full min-h-0 min-w-0 flex-col">
-                {workPanel}
+            <SplitHandle disabled={!showSplit} />
+            <ResizablePanel
+              id={SPLIT_PANELS[1]}
+              defaultSize="40"
+              minSize="25"
+              collapsible
+              collapsedSize={0}
+              panelRef={workPanelRef}
+              // Dragged shut, the panel is hidden: the toggle follows. Only an
+              // open → closed move counts, never the first measure.
+              onResize={(size) => {
+                const wasOpen = workOpenSize.current > 0;
+                workOpenSize.current = size.asPercentage;
+                if (wasOpen && size.asPercentage === 0 && showSplit) changeView("transcript");
+                else if (size.asPercentage > 0 && !showSplit) queueMicrotask(syncWorkPanel);
+              }}
+            >
+              <div className="shell-panel pane-toggle-room flex h-full min-h-0 min-w-0 flex-col" data-shell-pane="side" inert={!showSplit}>
+                {workMounted && workPanel}
               </div>
             </ResizablePanel>
           </ResizablePanelGroup>
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {header}
             {/* Both panes stay mounted once visited: `<Activity mode="hidden">`
                 keeps a pane's component state and DOM intact while switching
                 away from it, instead of tearing it down and rebuilding it from
@@ -500,67 +543,94 @@ export function Workspace({ id }: { id: string }) {
  * here is what lets each pane below own its own scroll.
  */
 function Surface({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>;
+  // `relative` anchors the pane toggle; pages still never position themselves.
+  return <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>;
 }
 
 /**
- * WHICH PANE IS SHOWING. Nothing else.
+ * What the header reports beside the title, and room for the pane toggle.
  *
- * IT NAVIGATES; it does not act, and it no longer reports. Send keys used to
- * sit here, which made this strip one verb wide and put a control that talks to
- * a terminal beside the control that chooses a pane; it is a card on Controls
- * now. The agent's status pill followed it out, for the neighbouring reason:
- * a scrolling sentence of the agent's own prose, sitting one gap from the pane
- * tabs, was the widest and most restless thing in a 32px band whose whole job
- * is to stay still and let you aim at it. The claim itself is not lost — the
- * same `PhaseView` note renders on the Task card, where a reader who came to
- * read a status can read it without it moving.
+ * It no longer acts or narrates. Send keys is a card on Controls, and the
+ * agent's status note renders on the Task card, where it can be read without
+ * a scrolling sentence moving inside a band whose job is to stay still.
  */
 function HeaderActions({
-  view,
-  onChange,
-  splitOffered,
   isPublic,
+  toggleDocked,
 }: {
-  view: PaneView;
-  onChange: (view: PaneView) => void;
-  splitOffered: boolean;
   isPublic: boolean;
+  /** The pane toggle sits over this band, so the band keeps its slot. */
+  toggleDocked: boolean;
 }) {
-  const options: readonly PaneView[] = splitOffered
-    ? ["transcript", "work", "split"]
-    : ["transcript", "work"];
-
   return (
-    <div className="workspace-pane-actions flex min-w-0 flex-1 items-center gap-2 self-stretch">
+    <div className="workspace-pane-actions flex min-w-0 items-center gap-2 self-stretch">
       {isPublic && (
         <Badge variant="secondary" className="shrink-0">
           <GlobeIcon aria-hidden />
           Public
         </Badge>
       )}
-      <Tabs className="min-w-0 flex-1 self-stretch" value={view} onValueChange={(value) => onChange(value as PaneView)}>
-        <AdaptiveTabsList className="h-full" aria-label="Workspace panes">
-          {options.map((option) => {
-            const { label, Icon } = PANE_CHROME[option];
-            return (
-              <AdaptiveTabsTrigger
-                key={option}
-                value={option}
-                label={label}
-                icon={Icon}
-                data-testid={`pane-${option}`}
-              />
-            );
-          })}
-        </AdaptiveTabsList>
-      </Tabs>
+      {toggleDocked ? <span aria-hidden className={PANE_TOGGLE_BOX} /> : null}
     </div>
   );
 }
 
-const PANE_CHROME: Record<PaneView, { label: string; Icon: LucideIcon }> = {
-  transcript: { label: "Transcript", Icon: MessageSquareTextIcon },
-  work: { label: "Work", Icon: PanelRightIcon },
-  split: { label: "Split", Icon: Columns2Icon },
+/** One target and offset for the fixed toggle and the header's slot. */
+const PANE_TOGGLE_BOX = "header-toggle pane-toggle-box shrink-0";
+
+/**
+ * WHICH PANE IS SHOWING. Nothing else.
+ *
+ * ONE toggle at ONE fixed point, the rail toggle's twin: the surface's top
+ * right corner. It belongs to the header's band while the work panel is away
+ * and to the work panel's band once that has slid in, without moving.
+ */
+function PaneToggle({
+  view,
+  onChange,
+  splitOffered,
+}: {
+  view: PaneView;
+  onChange: (view: PaneView) => void;
+  splitOffered: boolean;
+}) {
+  // Two states, one control: the transcript alone, or the transcript's
+  // companion — beside it where the window has room, instead of it where not.
+  const other: PaneView = splitOffered ? "split" : "work";
+  const on = view !== "transcript";
+
+  return (
+    <div
+      className="workspace-header shell-pane-toggle pointer-events-none absolute z-10 flex items-center border-b border-transparent pr-4"
+      // Split, the band it sits over is inside a panel's edge.
+      data-split={splitOffered}
+    >
+      <TooltipIconButton
+        variant="ghost"
+        size="icon"
+        tooltip={on ? "Hide panel" : "Show panel"}
+        side="bottom"
+        aria-pressed={on}
+        aria-label={`${on ? "Hide" : "Show"} ${PANE_CHROME[other].label.toLowerCase()} view`}
+        onClick={() =>
+          // Opening the panel hides the rail in the same commit, so both slide together.
+          shellTransition(() => {
+            if (!on) useSidebarUi.getState().setCollapsed(true);
+            onChange(on ? "transcript" : other);
+          })
+        }
+        // The left toggle's twin: same target, icon, tone and mirrored inset.
+        className={cn(PANE_TOGGLE_BOX, "pointer-events-auto")}
+        data-testid="pane-toggle"
+      >
+        <PanelRightIcon className="header-panel-icon size-4" />
+      </TooltipIconButton>
+    </div>
+  );
+}
+
+const PANE_CHROME: Record<PaneView, { label: string }> = {
+  transcript: { label: "Transcript" },
+  work: { label: "Work" },
+  split: { label: "Split" },
 };

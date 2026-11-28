@@ -164,9 +164,11 @@ names live (`--no-reinstall` / `--no-webapp` / `--no-daemon` / `--no-mcp` narrow
 it). It builds on the Node inside Grove's venv, never the host's, and it is safe
 to run unattended: the new dashboard is built beside the live one and swapped in
 only on success, and a webapp unit from the older `npm run start` layout is
-migrated to `grove web` and restored automatically if it does not serve. Work
-the steps by hand when Grove is not under systemd here, or when you are
-diagnosing rather than updating.
+migrated to `grove web` and restored automatically if it does not serve. It
+restarts systemd units on Linux and launchd agents on macOS. When it finds
+neither it ends on a yellow line naming each surface it left running the
+previous build, and that line is not a success. Work the steps by hand when you
+are diagnosing rather than updating.
 
 ```bash
 # Daemon — always restart after a code update that touches the daemon/engine:
@@ -187,9 +189,17 @@ systemctl --user list-unit-files 'grove-*.service' | grep -q grove-mcp \
 # Tell them to quit any open `grove` TUI and run `grove` again.
 ```
 
-If Grove is not run under systemd on this host, restart whatever owns each
-process (a tmux window, a terminal, a supervisor). The mechanism differs; the
-principle ("long-lived process must be restarted") does not.
+**On macOS the services are launchd agents**, `com.grove.daemon` and
+`com.grove.webapp` in `~/Library/LaunchAgents`, written by `grove setup` or
+`grove service install`.
+Every `systemctl --user restart grove-<name>` in this skill is
+`launchctl kickstart -k gui/$(id -u)/com.grove.<name>` there,
+`launchctl print gui/$(id -u)/com.grove.<name>` shows state and pid, and the logs
+are `~/Library/Logs/grove/<name>.log`.
+
+If neither manager runs Grove on this host, restart whatever owns each process
+(a tmux window, a terminal, a supervisor). The mechanism differs; the principle
+("long-lived process must be restarted") does not.
 
 ## 5. Verify — prove each surface loaded the new code
 
@@ -301,8 +311,9 @@ systemctl --user list-units 'grove-*'          # the Grove services on this host
 systemctl --user cat grove-daemon grove-webapp # ExecStart, ports, Environment, drop-ins
 ```
 
-The systemd units are rendered from `packaging/systemd/*.service.in` templates via
-`make systemd*` targets; the daemon often needs a PATH drop-in so its init scripts
+`grove setup` and `grove service install` write the units on both platforms, from
+templates in `src/grove/core/data/services/`. `make systemd*` renders the same
+systemd templates for a checkout that wants custom ports; the daemon often needs a PATH drop-in so its init scripts
 find the user's real toolchain (systemd user units do not source the shell
 profile). If a per-host detail was non-obvious to recover, save it to memory so
 the next session starts ahead.

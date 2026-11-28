@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { XIcon } from "lucide-react";
 import { TourProvider, useTour, type PopoverContentProps, type StepType } from "@reactour/tour";
@@ -17,7 +17,7 @@ import { useSidebarUi } from "@/components/grove/shell/sidebar-state";
 import { installDemoInterceptor } from "./demo-interceptor";
 import { DEMO_WORKSPACE_ID, withDemoWorkspace, withoutDemoWorkspace } from "./demo-workspace";
 import { hasSeen, markSeen, useOnboardingUi } from "./onboarding-store";
-import { buildSteps, type OnboardingStep, type TourContext } from "./steps";
+import { ONBOARDING_STEPS, type OnboardingStep } from "./steps";
 
 /**
  * The guided tour, mounted ONCE in the shell.
@@ -88,6 +88,8 @@ function toReactour(steps: readonly OnboardingStep[]): StepType[] {
     selector: step.selector,
     position: step.position,
     content: step.title,
+    ...(step.highlight ? { highlightedSelectors: [...step.highlight] } : {}),
+    ...(step.padding ? { padding: { mask: [...step.padding] } } : {}),
   }));
 }
 
@@ -120,11 +122,7 @@ function TourBridge(): null {
   // text could only hedge. `demo-workspace.ts` is a fully populated workspace
   // with an open diagram, and `demo-interceptor.ts` serves it from the browser
   // for exactly as long as the tour is open; nothing reaches the daemon.
-  const context = useMemo<TourContext>(
-    () => ({ workspaceId: DEMO_WORKSPACE_ID, hasDiagram: true }),
-    [],
-  );
-  const steps = useMemo(() => buildSteps(context), [context]);
+  const steps = ONBOARDING_STEPS;
   const step: OnboardingStep | undefined = steps[currentStep];
 
   // reactour keeps `steps` in its own state, seeded once from the prop, so a
@@ -189,8 +187,10 @@ function TourBridge(): null {
         current ? withoutDemoWorkspace(current) : current,
       );
       setOpen(false);
+      // Left waiting for the landing page, which clears the brief the tour typed.
+      demandFor({ kind: "reset" });
     }
-  }, [isOpen, queryClient, router, setOpen]);
+  }, [demandFor, isOpen, queryClient, router, setOpen]);
 
   // Each step puts its page on screen, then posts its demand. The demand
   // waits in the store until the page that owns it mounts and takes it, so
@@ -198,10 +198,16 @@ function TourBridge(): null {
   useEffect(() => {
     if (!isOpen || !step) return;
     const want =
-      step.route === "landing" ? "/" : step.route === "workspace" ? `/w/${context.workspaceId}` : null;
+      step.route === "landing"
+        ? "/"
+        : step.route === "fleet"
+          ? "/fleet"
+          : step.route === "workspace"
+            ? `/w/${DEMO_WORKSPACE_ID}`
+            : null;
     if (want && pathname !== want) router.push(want);
     if (step.demand) demandFor(step.demand);
-  }, [context.workspaceId, demandFor, isOpen, pathname, router, step]);
+  }, [demandFor, isOpen, pathname, router, step]);
 
   // KEEP THE GEOMETRY HONEST. reactour measures its anchor on mount and on a
   // window `resize`, and on nothing else — so a chip staged by a demand, a
@@ -224,15 +230,30 @@ function TourBridge(): null {
     if (!isOpen || !step) return;
     let frame = 0;
     let last = "";
+    // A stop about a menu shows the menu: the trigger is clicked open the way
+    // a reader would, re-opened if a stray click dismissed it, and closed on
+    // the way out. Bounded, because a disabled trigger never opens.
+    let opens = 0;
+    const trigger = (): HTMLElement | null => (step.open ? document.querySelector<HTMLElement>(step.open) : null);
     const refresh = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        const anchor = document.querySelector(step.selector);
-        const rect = anchor?.getBoundingClientRect();
-        const key = rect
-          ? `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}`
-          : "none";
+        const menu = trigger();
+        if (menu && menu.getAttribute("aria-expanded") !== "true" && opens < 20) {
+          opens += 1;
+          menu.click();
+        }
+        // Every rectangle the hole is cut from, so a menu that mounted beside
+        // an unmoved trigger still re-measures.
+        const key = [step.selector, ...(step.highlight ?? [])]
+          .map((selector) => {
+            const rect = document.querySelector(selector)?.getBoundingClientRect();
+            return rect
+              ? `${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)},${Math.round(rect.height)}`
+              : "none";
+          })
+          .join("|");
         if (key === last) return;
         last = key;
         window.dispatchEvent(new Event("resize"));
@@ -248,6 +269,11 @@ function TourBridge(): null {
       mutations.disconnect();
       window.clearInterval(settle);
       if (frame) window.cancelAnimationFrame(frame);
+      // After this commit: a click flushes React, which cannot run inside a cleanup.
+      const menu = trigger();
+      window.setTimeout(() => {
+        if (menu?.getAttribute("aria-expanded") === "true") menu.click();
+      });
     };
   }, [isOpen, step]);
 

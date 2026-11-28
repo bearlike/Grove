@@ -464,6 +464,30 @@ async def test_update_workspace_forwards_only_the_fields_it_was_given(
     )
 
 
+async def test_update_workspace_carries_every_correction_to_the_daemon(
+    fake_client: FakeGroveClient,
+) -> None:
+    """One tool is the whole edit namespace: an agent that moved to another
+    worktree must be able to say so without a second tool to discover."""
+    tools = GroveTools(fake_client)
+
+    await tools.update_workspace(
+        "ws-1", worktree="/repo/.worktrees/x", base="origin/main", session="cafe"
+    )
+
+    assert fake_client.calls[-1] == (
+        "update_workspace",
+        {
+            "ws_id": "ws-1",
+            "title": None,
+            "description": None,
+            "worktree": "/repo/.worktrees/x",
+            "base": "origin/main",
+            "session": "cafe",
+        },
+    )
+
+
 async def test_update_workspace_clears_a_description_with_an_empty_string(
     fake_client: FakeGroveClient,
 ) -> None:
