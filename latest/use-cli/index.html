@@ -502,6 +502,30 @@
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -579,7 +603,7 @@
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -1934,17 +1958,29 @@ grove show a1b2 -l 5  # by id prefix, last 5 turns
 
 ### `grove edit`
 
-Changes a workspace title or description.
+Edits what Grove records about a workspace. Every edit is an option of this one command.
 
 ```bash
 grove edit [WORKSPACE] [--title TEXT] [--description TEXT]
+           [--worktree PATH] [--base REF] [--session ID]
 
 grove edit --title &#34;quota gateway&#34;    # from inside the worktree
 grove edit a1b2 -d &#34;spike, do not merge&#34;
 grove edit --description &#34;&#34;           # clear the description
+grove edit --worktree .               # my changes are in this worktree now
+grove edit --base origin/main         # compare the changes against main
+grove edit --worktree &#34;&#34;              # back to where the workspace was started
 ```
 
 A title is 1 to 120 characters, an empty description clears it, `--json` returns the record, and the TUI and web dashboard rename through [`grove edit`](#grove-edit) too.
+
+Three options correct what Grove recorded at create and cannot see change afterwards:
+
+- `--worktree` names the worktree the changes live in, for an agent that was started at the repo root and then moved its work into a worktree of its own. The changes tab, the branch and the commit list then read from there. It must be a worktree of the same repository. The workspace&#39;s own location, tmux session and phase file do not move.
+- `--base` sets the ref the changes are compared against, and re-anchors &#34;since created&#34; to the commit that ref points at now.
+- `--session` pins the agent session the workspace follows, as [`grove sessions remap`](#grove-sessions) does.
+
+Over MCP the same edits are the arguments of `grove_update_workspace`.
 
 ### `grove phase`
 
@@ -2078,6 +2114,7 @@ grove pause a1b2 --force        # drop worktree and session, keep the branch; --
 grove resume a1b2               # rebuild a paused workspace from its branch
 grove respawn a1b2              # recreate a vanished tmux session over the worktree
 grove fork a1b2                 # copy the conversation into a new workspace on its own worktree
+grove fork a1b2 --agent opencode   # the same copy, continued by another agent
 grove kill a1b2 --keep-branch -y   # remove the workspace; --delete-branch or --keep-branch override provenance, -y skips the prompt
 grove attach a1b2               # hand your terminal to the session
 grove shell a1b2                # an interactive shell inside the container
@@ -2085,7 +2122,9 @@ grove shell a1b2                # an interactive shell inside the container
 
 A native workspace attaches read only. Its pane is Grove&#39;s worker printing one protocol frame per line, so steer it with `grove message` or the dashboards.
 
-`grove fork` copies the conversation, not the files. The new workspace branches from the source&#39;s branch, so uncommitted changes stay behind, and the source keeps running. It works for Claude Code and Codex workspaces on the host. OpenCode is refused because its fork stays tied to the source directory. The web app offers the same action as **Fork conversation** in a workspace&#39;s options menu.
+`grove fork` copies the conversation, not the files. The new workspace branches from the source&#39;s branch, so uncommitted changes stay behind, and the source keeps running. It works for Claude Code, Codex and native OpenCode workspaces on the host. The web app offers the same action as **Fork conversation** in a workspace&#39;s options menu, where **Same agent** is this fork.
+
+`--agent` runs the copy on another agent. An agent of another kind takes the conversation only when its tool can start a session from a history it did not write, which today is OpenCode. See [Move a conversation into OpenCode](agents-opencode.md#move-a-conversation-into-opencode). The web app lists those agents in the same **Fork conversation** menu, under **Another agent**.
 
 ### `grove control`
 
@@ -2241,7 +2280,7 @@ grove config show | jq &#39;.worktree.root_template&#39;   # the resolved cascad
 grove config add-project /path/to/other-project    # register a repo for host wide views
 grove config init --with-onboarding                # write .grove/config.json, install skills, register MCP
 grove config schema --stdout                       # the JSON Schema, to disk without the flag
-grove skills install -t user --agent claude        # Grove skills for claude | codex | all
+grove skills install -t user --agent claude        # Grove skills for claude | codex | opencode | all
 grove mcp install --target project --agent claude  # this install as an MCP server
 grove init devcontainer --force                    # a default .devcontainer/devcontainer.json
 grove doctor --json                                # container requirements, as a table without the flag
@@ -2251,9 +2290,33 @@ grove debug                                        # every resolved path and whe
 
 `grove init devcontainer` and `grove doctor` serve [Container Workspaces](features-containers.md).
 
+### `grove setup`
+
+Takes a fresh install to a running Grove: the agent CLIs you have, background services, skills and your shell. It asks up to four questions, and each one is also a flag with a `GROVE_SETUP_*` environment twin. See [Setup](use-setup.md).
+
+```bash
+grove setup                              # the wizard
+grove setup --yes                        # every default, never prompts
+grove setup --agents claude,codex        # or all, or none
+grove setup --services lan               # local (default), lan or off
+grove setup --no-skills --no-shell       # skip the agents&#39; skills, PATH and completion
+```
+
+Without a terminal it never prompts, so the same command runs unattended. It only adds agents to your roster and never removes one you declared.
+
+### `grove service`
+
+Runs the daemon and the dashboard under launchd on macOS or systemd on Linux, starting at every login.
+
+```bash
+grove service install          # start both now, loopback only
+grove service install --lan    # the dashboard reachable from your network
+grove service uninstall        # stop both and remove them
+```
+
 ### `grove daemon serve`
 
-Runs the daemon behind the [web dashboard](use-webapp.md). See the [systemd user service](use-webapp.md#always-on-with-systemd).
+Runs the daemon behind the [web dashboard](use-webapp.md). See the [user service](use-webapp.md#always-on-as-a-service).
 
 ```bash
 grove daemon serve              # 127.0.0.1:7421
@@ -2478,14 +2541,25 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>grove<span class="w"> </span>show<span class="w"> </span>a1b2<span class="w"> </span>-l<span class="w"> </span><span class="m">5</span><span class="w">  </span><span class="c1"># by id prefix, last 5 turns</span>
 </span></code></pre></div>
 <h3 id="grove-edit"><code>grove edit</code></h3>
-<p>Changes a workspace title or description.</p>
+<p>Edits what Grove records about a workspace. Every edit is an option of this one command.</p>
 <div class="language-bash codehilite"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>grove<span class="w"> </span>edit<span class="w"> </span><span class="o">[</span>WORKSPACE<span class="o">]</span><span class="w"> </span><span class="o">[</span>--title<span class="w"> </span>TEXT<span class="o">]</span><span class="w"> </span><span class="o">[</span>--description<span class="w"> </span>TEXT<span class="o">]</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>grove<span class="w"> </span>edit<span class="w"> </span>--title<span class="w"> </span><span class="s2">&quot;quota gateway&quot;</span><span class="w">    </span><span class="c1"># from inside the worktree</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>grove<span class="w"> </span>edit<span class="w"> </span>a1b2<span class="w"> </span>-d<span class="w"> </span><span class="s2">&quot;spike, do not merge&quot;</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>grove<span class="w"> </span>edit<span class="w"> </span>--description<span class="w"> </span><span class="s2">&quot;&quot;</span><span class="w">           </span><span class="c1"># clear the description</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">           </span><span class="o">[</span>--worktree<span class="w"> </span>PATH<span class="o">]</span><span class="w"> </span><span class="o">[</span>--base<span class="w"> </span>REF<span class="o">]</span><span class="w"> </span><span class="o">[</span>--session<span class="w"> </span>ID<span class="o">]</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>grove<span class="w"> </span>edit<span class="w"> </span>--title<span class="w"> </span><span class="s2">&quot;quota gateway&quot;</span><span class="w">    </span><span class="c1"># from inside the worktree</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>grove<span class="w"> </span>edit<span class="w"> </span>a1b2<span class="w"> </span>-d<span class="w"> </span><span class="s2">&quot;spike, do not merge&quot;</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>grove<span class="w"> </span>edit<span class="w"> </span>--description<span class="w"> </span><span class="s2">&quot;&quot;</span><span class="w">           </span><span class="c1"># clear the description</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>grove<span class="w"> </span>edit<span class="w"> </span>--worktree<span class="w"> </span>.<span class="w">               </span><span class="c1"># my changes are in this worktree now</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>grove<span class="w"> </span>edit<span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w">         </span><span class="c1"># compare the changes against main</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>grove<span class="w"> </span>edit<span class="w"> </span>--worktree<span class="w"> </span><span class="s2">&quot;&quot;</span><span class="w">              </span><span class="c1"># back to where the workspace was started</span>
 </span></code></pre></div>
 <p>A title is 1 to 120 characters, an empty description clears it, <code>--json</code> returns the record, and the <abbr title="Terminal User Interface">TUI</abbr> and web dashboard rename through <a href="#grove-edit"><code>grove edit</code></a> too.</p>
+<p>Three options correct what Grove recorded at create and cannot see change afterwards:</p>
+<ul>
+<li><code>--worktree</code> names the worktree the changes live in, for an agent that was started at the repo root and then moved its work into a worktree of its own. The changes tab, the branch and the commit list then read from there. It must be a worktree of the same repository. The workspace's own location, tmux session and phase file do not move.</li>
+<li><code>--base</code> sets the ref the changes are compared against, and re-anchors "since created" to the commit that ref points at now.</li>
+<li><code>--session</code> pins the agent session the workspace follows, as <a href="#grove-sessions"><code>grove sessions remap</code></a> does.</li>
+</ul>
+<p>Over <abbr title="Model Context Protocol">MCP</abbr> the same edits are the arguments of <code>grove_update_workspace</code>.</p>
 <h3 id="grove-phase"><code>grove phase</code></h3>
 <p>Sets or reads <a href="../features-status/#the-third-axis-task-phase">task phase</a>.</p>
 <div class="language-bash codehilite"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>grove<span class="w"> </span>phase<span class="w"> </span><span class="o">[</span>REF<span class="o">]</span><span class="w"> </span><span class="o">[</span>PHASE<span class="o">]</span><span class="w"> </span><span class="o">[</span>--note<span class="w"> </span>TEXT<span class="o">]</span><span class="w"> </span><span class="o">[</span>--ticket<span class="w"> </span>PROVIDER:ID<span class="o">]</span><span class="w"> </span><span class="o">[</span>--blocked<span class="o">]</span><span class="w">   </span><span class="c1"># set</span>
@@ -2537,7 +2611,7 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
 </span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>grove<span class="w"> </span>sessions<span class="w"> </span>recollect<span class="w"> </span>7b3f2c1a<span class="w"> </span>--last<span class="w"> </span><span class="m">3</span><span class="w"> </span>--json
 </span></code></pre></div>
 <h4 id="grove-sessions-remap"><code>grove sessions remap</code></h4>
-<p>Pins the workspace primary session. See <a href="https://github.com/bearlike/Grove/blob/89e04b0e/src/grove/tui/cli_sessions.py" target="_blank" rel="noopener noreferrer" class="md-coderef md-coderef--file"><span class="md-coderef__label"><svg class="md-coderef__icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"></path></svg>cli_sessions.py</span></a>.</p>
+<p>Pins the workspace primary session. See <a href="https://github.com/bearlike/Grove/blob/f78e2e15/src/grove/tui/cli_sessions.py" target="_blank" rel="noopener noreferrer" class="md-coderef md-coderef--file"><span class="md-coderef__label"><svg class="md-coderef__icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"></path></svg>cli_sessions.py</span></a>.</p>
 <div class="language-bash codehilite"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>grove<span class="w"> </span>sessions<span class="w"> </span>remap<span class="w"> </span>WORKSPACE<span class="w"> </span>SESSION
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>
 </span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>grove<span class="w"> </span>sessions<span class="w"> </span>remap<span class="w"> </span>a1b2<span class="w"> </span>cafef00d
@@ -2584,12 +2658,14 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
 </span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>grove<span class="w"> </span>resume<span class="w"> </span>a1b2<span class="w">               </span><span class="c1"># rebuild a paused workspace from its branch</span>
 </span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a>grove<span class="w"> </span>respawn<span class="w"> </span>a1b2<span class="w">              </span><span class="c1"># recreate a vanished tmux session over the worktree</span>
 </span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a>grove<span class="w"> </span>fork<span class="w"> </span>a1b2<span class="w">                 </span><span class="c1"># copy the conversation into a new workspace on its own worktree</span>
-</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>grove<span class="w"> </span><span class="nb">kill</span><span class="w"> </span>a1b2<span class="w"> </span>--keep-branch<span class="w"> </span>-y<span class="w">   </span><span class="c1"># remove the workspace; --delete-branch or --keep-branch override provenance, -y skips the prompt</span>
-</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>grove<span class="w"> </span>attach<span class="w"> </span>a1b2<span class="w">               </span><span class="c1"># hand your terminal to the session</span>
-</span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>grove<span class="w"> </span>shell<span class="w"> </span>a1b2<span class="w">                </span><span class="c1"># an interactive shell inside the container</span>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>grove<span class="w"> </span>fork<span class="w"> </span>a1b2<span class="w"> </span>--agent<span class="w"> </span>opencode<span class="w">   </span><span class="c1"># the same copy, continued by another agent</span>
+</span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a>grove<span class="w"> </span><span class="nb">kill</span><span class="w"> </span>a1b2<span class="w"> </span>--keep-branch<span class="w"> </span>-y<span class="w">   </span><span class="c1"># remove the workspace; --delete-branch or --keep-branch override provenance, -y skips the prompt</span>
+</span><span id="__span-14-8"><a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a>grove<span class="w"> </span>attach<span class="w"> </span>a1b2<span class="w">               </span><span class="c1"># hand your terminal to the session</span>
+</span><span id="__span-14-9"><a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a>grove<span class="w"> </span>shell<span class="w"> </span>a1b2<span class="w">                </span><span class="c1"># an interactive shell inside the container</span>
 </span></code></pre></div>
 <p>A native workspace attaches read only. Its pane is Grove's worker printing one protocol frame per line, so steer it with <code>grove message</code> or the dashboards.</p>
-<p><code>grove fork</code> copies the conversation, not the files. The new workspace branches from the source's branch, so uncommitted changes stay behind, and the source keeps running. It works for Claude Code and Codex workspaces on the host. OpenCode is refused because its fork stays tied to the source directory. The web app offers the same action as <strong>Fork conversation</strong> in a workspace's options menu.</p>
+<p><code>grove fork</code> copies the conversation, not the files. The new workspace branches from the source's branch, so uncommitted changes stay behind, and the source keeps running. It works for Claude Code, Codex and native OpenCode workspaces on the host. The web app offers the same action as <strong>Fork conversation</strong> in a workspace's options menu, where <strong>Same agent</strong> is this fork.</p>
+<p><code>--agent</code> runs the copy on another agent. An agent of another kind takes the conversation only when its tool can start a session from a history it did not write, which today is OpenCode. See <a href="../agents-opencode/#move-a-conversation-into-opencode">Move a conversation into OpenCode</a>. The web app lists those agents in the same <strong>Fork conversation</strong> menu, under <strong>Another agent</strong>.</p>
 <h3 id="grove-control"><code>grove control</code></h3>
 <p>Triggers a running session's own controls: a compaction, a model switch, a slash command, a skill, or a configured <a href="../configure-agents/#grove-commands">Grove command</a>. With no <code>-w</code> it addresses the caller's own session, so an agent can compact itself; a person passes a workspace id.</p>
 <div class="language-bash codehilite"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>grove<span class="w"> </span>control<span class="w"> </span>ls<span class="w"> </span><span class="o">[</span>-w<span class="w"> </span>WORKSPACE<span class="o">]</span><span class="w"> </span><span class="o">[</span>--json<span class="o">]</span><span class="w">     </span><span class="c1"># what this session can be sent</span>
@@ -2710,7 +2786,7 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
 </span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>grove<span class="w"> </span>config<span class="w"> </span>add-project<span class="w"> </span>/path/to/other-project<span class="w">    </span><span class="c1"># register a repo for host wide views</span>
 </span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>grove<span class="w"> </span>config<span class="w"> </span>init<span class="w"> </span>--with-onboarding<span class="w">                </span><span class="c1"># write .grove/config.json, install skills, register MCP</span>
 </span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a>grove<span class="w"> </span>config<span class="w"> </span>schema<span class="w"> </span>--stdout<span class="w">                       </span><span class="c1"># the JSON Schema, to disk without the flag</span>
-</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>grove<span class="w"> </span>skills<span class="w"> </span>install<span class="w"> </span>-t<span class="w"> </span>user<span class="w"> </span>--agent<span class="w"> </span>claude<span class="w">        </span><span class="c1"># Grove skills for claude | codex | all</span>
+</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a>grove<span class="w"> </span>skills<span class="w"> </span>install<span class="w"> </span>-t<span class="w"> </span>user<span class="w"> </span>--agent<span class="w"> </span>claude<span class="w">        </span><span class="c1"># Grove skills for claude | codex | opencode | all</span>
 </span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>grove<span class="w"> </span>mcp<span class="w"> </span>install<span class="w"> </span>--target<span class="w"> </span>project<span class="w"> </span>--agent<span class="w"> </span>claude<span class="w">  </span><span class="c1"># this install as an MCP server</span>
 </span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a>grove<span class="w"> </span>init<span class="w"> </span>devcontainer<span class="w"> </span>--force<span class="w">                    </span><span class="c1"># a default .devcontainer/devcontainer.json</span>
 </span><span id="__span-24-8"><a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a>grove<span class="w"> </span>doctor<span class="w"> </span>--json<span class="w">                                </span><span class="c1"># container requirements, as a table without the flag</span>
@@ -2718,22 +2794,37 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
 </span><span id="__span-24-10"><a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a>grove<span class="w"> </span>debug<span class="w">                                        </span><span class="c1"># every resolved path and whether config loaded</span>
 </span></code></pre></div>
 <p><code>grove init devcontainer</code> and <code>grove doctor</code> serve <a href="../features-containers/">Container Workspaces</a>.</p>
+<h3 id="grove-setup"><code>grove setup</code></h3>
+<p>Takes a fresh install to a running Grove: the agent CLIs you have, background services, skills and your shell. It asks up to four questions, and each one is also a flag with a <code>GROVE_SETUP_*</code> environment twin. See <a href="../use-setup/">Setup</a>.</p>
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>grove<span class="w"> </span>setup<span class="w">                              </span><span class="c1"># the wizard</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>grove<span class="w"> </span>setup<span class="w"> </span>--yes<span class="w">                        </span><span class="c1"># every default, never prompts</span>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>grove<span class="w"> </span>setup<span class="w"> </span>--agents<span class="w"> </span>claude,codex<span class="w">        </span><span class="c1"># or all, or none</span>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a>grove<span class="w"> </span>setup<span class="w"> </span>--services<span class="w"> </span>lan<span class="w">               </span><span class="c1"># local (default), lan or off</span>
+</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>grove<span class="w"> </span>setup<span class="w"> </span>--no-skills<span class="w"> </span>--no-shell<span class="w">       </span><span class="c1"># skip the agents&#39; skills, PATH and completion</span>
+</span></code></pre></div>
+<p>Without a terminal it never prompts, so the same command runs unattended. It only adds agents to your roster and never removes one you declared.</p>
+<h3 id="grove-service"><code>grove service</code></h3>
+<p>Runs the daemon and the dashboard under launchd on macOS or systemd on Linux, starting at every login.</p>
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>grove<span class="w"> </span>service<span class="w"> </span>install<span class="w">          </span><span class="c1"># start both now, loopback only</span>
+</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>grove<span class="w"> </span>service<span class="w"> </span>install<span class="w"> </span>--lan<span class="w">    </span><span class="c1"># the dashboard reachable from your network</span>
+</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>grove<span class="w"> </span>service<span class="w"> </span>uninstall<span class="w">        </span><span class="c1"># stop both and remove them</span>
+</span></code></pre></div>
 <h3 id="grove-daemon-serve"><code>grove daemon serve</code></h3>
-<p>Runs the daemon behind the <a href="../use-webapp/">web dashboard</a>. See the <a href="../use-webapp/#always-on-with-systemd">systemd user service</a>.</p>
-<div class="language-bash codehilite"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>grove<span class="w"> </span>daemon<span class="w"> </span>serve<span class="w">              </span><span class="c1"># 127.0.0.1:7421</span>
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>grove<span class="w"> </span>daemon<span class="w"> </span>serve<span class="w"> </span>--port<span class="w"> </span><span class="m">7777</span>
+<p>Runs the daemon behind the <a href="../use-webapp/">web dashboard</a>. See the <a href="../use-webapp/#always-on-as-a-service">user service</a>.</p>
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>grove<span class="w"> </span>daemon<span class="w"> </span>serve<span class="w">              </span><span class="c1"># 127.0.0.1:7421</span>
+</span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>grove<span class="w"> </span>daemon<span class="w"> </span>serve<span class="w"> </span>--port<span class="w"> </span><span class="m">7777</span>
 </span></code></pre></div>
 <p><code>--host</code> defaults to loopback on purpose, see <a href="../use-auth/#the-security-model">the security model</a>. <code>--port 0</code> picks a free one and <code>--print-port</code> prints it once listening.</p>
 <h3 id="grove-auth"><code>grove auth</code></h3>
 <p>Manages pairing requests and active sessions. See <a href="../use-auth/">authentication</a>.</p>
-<div class="language-bash codehilite"><pre><span></span><code><span id="__span-26-1"><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>grove<span class="w"> </span>auth<span class="w"> </span>pending<span class="w">                 </span><span class="c1"># requests waiting for approval, with their codes</span>
-</span><span id="__span-26-2"><a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>grove<span class="w"> </span>auth<span class="w"> </span>approve<span class="w"> </span>&lt;challenge-id&gt;<span class="w">  </span><span class="c1"># or deny</span>
-</span><span id="__span-26-3"><a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a>grove<span class="w"> </span>auth<span class="w"> </span>sessions<span class="w">                </span><span class="c1"># active sessions</span>
-</span><span id="__span-26-4"><a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>grove<span class="w"> </span>auth<span class="w"> </span>revoke<span class="w"> </span>&lt;session-id&gt;
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>grove<span class="w"> </span>auth<span class="w"> </span>pending<span class="w">                 </span><span class="c1"># requests waiting for approval, with their codes</span>
+</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>grove<span class="w"> </span>auth<span class="w"> </span>approve<span class="w"> </span>&lt;challenge-id&gt;<span class="w">  </span><span class="c1"># or deny</span>
+</span><span id="__span-28-3"><a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>grove<span class="w"> </span>auth<span class="w"> </span>sessions<span class="w">                </span><span class="c1"># active sessions</span>
+</span><span id="__span-28-4"><a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a>grove<span class="w"> </span>auth<span class="w"> </span>revoke<span class="w"> </span>&lt;session-id&gt;
 </span></code></pre></div>
 <h2 id="grove_debug1"><code>GROVE_DEBUG=1</code></h2>
 <p>Sets standard error logging to <code>DEBUG</code> for one command while standard output stays pipeable JSON.</p>
-<div class="language-bash codehilite"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="nv">GROVE_DEBUG</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>grove<span class="w"> </span>ls
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="nv">GROVE_DEBUG</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>grove<span class="w"> </span>ls
 </span></code></pre></div>
 <h2 id="tab-completion">Tab completion</h2>
 <p>Install completion for your shell.</p>
@@ -2743,8 +2834,8 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
 <li><code>grove completions show --shell zsh</code> prints a script for dotfiles.</li>
 <li>Completion omits unavailable values.</li>
 </ul>
-<div class="language-bash codehilite"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>grove<span class="w"> </span>completions<span class="w"> </span>install<span class="w">          </span><span class="c1"># detects zsh, bash or fish</span>
-</span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="nb">exec</span><span class="w"> </span><span class="nv">$SHELL</span><span class="w">                        </span><span class="c1"># start a new shell to pick it up</span>
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>grove<span class="w"> </span>completions<span class="w"> </span>install<span class="w">          </span><span class="c1"># detects zsh, bash or fish</span>
+</span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="nb">exec</span><span class="w"> </span><span class="nv">$SHELL</span><span class="w">                        </span><span class="c1"># start a new shell to pick it up</span>
 </span></code></pre></div>
 <h3 id="what-completes">What completes</h3>
 <ul>
@@ -2760,9 +2851,9 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
 <li>To tell this apart from an install problem, run the round trip by hand with the command below.</li>
 <li>Candidates printed means Grove is fine and the shell is discarding them. Nothing printed is a real fault worth reporting.</li>
 </ul>
-<div class="language-zsh codehilite"><pre><span></span><code><span id="__span-29-1"><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>zstyle<span class="w"> </span><span class="s1">&#39;:autocomplete:&#39;</span><span class="w"> </span>timeout<span class="w"> </span><span class="m">3</span>
+<div class="language-zsh codehilite"><pre><span></span><code><span id="__span-31-1"><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>zstyle<span class="w"> </span><span class="s1">&#39;:autocomplete:&#39;</span><span class="w"> </span>timeout<span class="w"> </span><span class="m">3</span>
 </span></code></pre></div>
-<div class="language-bash codehilite"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="nb">time</span><span class="w"> </span><span class="o">(</span><span class="w"> </span>env<span class="w"> </span><span class="nv">_TYPER_COMPLETE_ARGS</span><span class="o">=</span><span class="s2">&quot;grove show &quot;</span><span class="w"> </span><span class="nv">_GROVE_COMPLETE</span><span class="o">=</span>complete_zsh<span class="w"> </span>grove<span class="w"> </span><span class="o">)</span>
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-32-1"><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="nb">time</span><span class="w"> </span><span class="o">(</span><span class="w"> </span>env<span class="w"> </span><span class="nv">_TYPER_COMPLETE_ARGS</span><span class="o">=</span><span class="s2">&quot;grove show &quot;</span><span class="w"> </span><span class="nv">_GROVE_COMPLETE</span><span class="o">=</span>complete_zsh<span class="w"> </span>grove<span class="w"> </span><span class="o">)</span>
 </span></code></pre></div>
 <h2 id="see-also">See also</h2>
 <ul>
@@ -2895,6 +2986,30 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -2972,7 +3087,7 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -4406,6 +4521,18 @@ time ( env _TYPER_COMPLETE_ARGS=&#34;grove show &#34; _GROVE_COMPLETE=complete_z
                 Admin commands
             </a>
             
+            
+            <a href="#grove-setup"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                grove setup
+            </a>
+            
+            <a href="#grove-service"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                grove service
+            </a>
             
             <a href="#grove-daemon-serve"
                 class="mewbo-toc__link"

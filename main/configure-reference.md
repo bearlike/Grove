@@ -251,6 +251,7 @@ Federate several Grove daemons behind one hub.
 | `reconnect_ceiling_seconds` | `number` | `30.0` | Longest wait between a node's reconnect attempts; the backoff starts at one second and doubles up to this. |
 | `request_timeout_seconds` | `number` | `30.0` | Per request timeout on every daemon-to-daemon call. |
 | `role` | `string \| null` | unset | `hub` keeps the node catalog and forwards workspace verbs to their owners; `node` registers with `hub_url` and keeps full authority over its own workspaces. Required once federation is enabled. |
+| `runs_workspaces` | `boolean` | `false` | Let a hub run workspaces of its own. A create that names no node and no selector then stays on the hub, as it would on a plain daemon. Off, a hub with any node places every create on a node and holds metadata only. |
 | `unreachable_after_seconds` | `number` | `60.0` | How long the hub waits without a heartbeat before listing a node as unreachable. Unreachable is a state; nothing is killed. |
 
 ## `fleet_digest`
@@ -345,8 +346,12 @@ How a model id READS in a picker, as distinct from what it costs.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `aliases` | `object` | unset | A model id to every other spelling of the same model across agents and profiles, such as ``"opus": ["litellm/opus"]``. The key is the id ``display_names``, ``scores``, ``output_costs`` and ``speeds`` are keyed by, and a listed spelling reads that id's entries unless it has its own. Exact match and display only: the id sent to a provider never changes. A spelling is listed under one id only, and is never a key itself. |
 | `catalog_ttl_seconds` | `number` | `300.0` | How long a discovered model list is reused before the agent's own CLI is asked again; 0 asks every time. |
 | `display_names` | `object` | unset | Model id to the name a picker prints for it. Exact match only, because a prefix rule would silently name a model the operator never saw. An id with no entry keeps its own spelling rather than being guessed at. |
+| `output_costs` | `object` | unset | Model id to its price in USD per million output tokens, shown as a picker badge. Display only and exact match, like ``scores``; the usage audit prices from ``usage.pricing``, never from here. |
+| `scores` | `object` | unset | Model id to a 0-100 quality score a picker shows as a badge beside the name. Exact match only, like ``display_names``; an id with no entry shows no badge. Grove never fetches or derives one, so the operator decides which benchmark it means. |
+| `speeds` | `object` | unset | Model id to its typical output speed in tokens per second, shown as a picker badge. |
 
 ## `notifications`
 

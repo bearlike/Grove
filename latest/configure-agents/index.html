@@ -502,6 +502,30 @@
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -579,7 +603,7 @@
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -1912,11 +1936,15 @@ Three agents have first party native adapters. All three run without the agent&#
 | Capability | [Claude Code](agents-claude-code.md) | [Codex](agents-codex.md) | [OpenCode](agents-opencode.md) |
 |---|---|---|---|
 | Transport | JSON streaming through `claude -p` | JSON RPC through `codex app-server` | HTTP and events through `opencode serve` |
-| Message acknowledgement | Matching replay confirms delivery | Submission is queued, not proof of delivery | The reply itself confirms delivery |
-| Model change | Provider validates before success | App server records the setting | Applied per message |
-| Questions | Structured `AskUserQuestion` | `request_user_input` requires Codex plan collaboration mode | Answered when OpenCode raises one |
-| Tool approvals | Not answered by this adapter | Accept or decline supported command and file changes | Once, always or reject |
+| Message acknowledgement | Matching replay confirms delivery | Submission is queued, not proof of delivery | Submission is queued, not proof of delivery |
+| Model change | Provider validates before success | App server records the setting | Server records the setting |
+| Questions | Structured `AskUserQuestion` | `request_user_input` requires Codex plan collaboration mode | The `question` tool&#39;s form, answered field by field |
+| Tool approvals | Not answered by this adapter | Accept or decline supported command and file changes | Once, always or reject, for sub-agents too |
 | Plan approval | Requires the interactive terminal | No general plan approval control | No general plan approval control |
+| Session identity | Grove picks the id | Codex picks the id | Grove picks the id |
+| Fork | A copy under a new id | A new thread | A copy moved into the new worktree |
+| Take a conversation from another agent | No | No | Yes, through its own session import |
+| Sub-agents | Threads inside the session | Separate threads | Child sessions under their parent |
 | Transcript | One file per session | One file per session | One shared database, read only |
 
 ## Agent spec fields
@@ -2007,7 +2035,8 @@ A Grove command chains session controls under one name you type as `/grove:&lt;n
 - **`{model}` is the model you started on.** It is read once when the command begins, so a command can move to a fast model for one job and hand the session back exactly where it was.
 - **Grove runs it, the agent never sees it.** Type it in the composer, pass it to `grove message` or `grove control run grove:&lt;name&gt;`, or pick it from the `/` menu and the Controls tab, where it is listed first. A mistyped name is refused and nothing reaches the agent.
 - **It stops at the first step that did not finish.** A refused model or a failed compaction ends the command there, and each step is logged in the workspace&#39;s **Stream** tab.
-- **It needs a native Claude Code session**, the one runtime that reports when a step is done. A terminal workspace refuses the command rather than guess. After upgrading Grove, respawn a session before its first command, because a session started on an older Grove hands the command to the agent as a message.
+- **It needs a native Claude Code or OpenCode session**, the runtimes that report when a step is done. A terminal workspace and a Codex session refuse the command rather than guess.
+- **`kinds` keeps a command to the agents it was written for.** A step is in one tool&#39;s own words, a model id above all, so a command built for Claude Code names a model OpenCode does not have. Set `&#34;kinds&#34;: [&#34;claude_code&#34;]` and it is offered and run only there. Leave it out and every agent that can run a command gets it. After upgrading Grove, respawn a session before its first command, because a session started on an older Grove hands the command to the agent as a message.
 
 ```json title=&#34;.grove/config.json&#34;
 {
@@ -2253,31 +2282,55 @@ Set `builtin_agents: false` and your `agents` list becomes the whole roster, an 
 <td>Message acknowledgement</td>
 <td>Matching replay confirms delivery</td>
 <td>Submission is queued, not proof of delivery</td>
-<td>The reply itself confirms delivery</td>
+<td>Submission is queued, not proof of delivery</td>
 </tr>
 <tr>
 <td>Model change</td>
 <td>Provider validates before success</td>
 <td>App server records the setting</td>
-<td>Applied per message</td>
+<td>Server records the setting</td>
 </tr>
 <tr>
 <td>Questions</td>
 <td>Structured <code>AskUserQuestion</code></td>
 <td><code>request_user_input</code> requires Codex plan collaboration mode</td>
-<td>Answered when OpenCode raises one</td>
+<td>The <code>question</code> tool's form, answered field by field</td>
 </tr>
 <tr>
 <td>Tool approvals</td>
 <td>Not answered by this adapter</td>
 <td>Accept or decline supported command and file changes</td>
-<td>Once, always or reject</td>
+<td>Once, always or reject, for sub-agents too</td>
 </tr>
 <tr>
 <td>Plan approval</td>
 <td>Requires the interactive terminal</td>
 <td>No general plan approval control</td>
 <td>No general plan approval control</td>
+</tr>
+<tr>
+<td>Session identity</td>
+<td>Grove picks the id</td>
+<td>Codex picks the id</td>
+<td>Grove picks the id</td>
+</tr>
+<tr>
+<td>Fork</td>
+<td>A copy under a new id</td>
+<td>A new thread</td>
+<td>A copy moved into the new worktree</td>
+</tr>
+<tr>
+<td>Take a conversation from another agent</td>
+<td>No</td>
+<td>No</td>
+<td>Yes, through its own session import</td>
+</tr>
+<tr>
+<td>Sub-agents</td>
+<td>Threads inside the session</td>
+<td>Separate threads</td>
+<td>Child sessions under their parent</td>
 </tr>
 <tr>
 <td>Transcript</td>
@@ -2458,7 +2511,8 @@ Set `builtin_agents: false` and your `agents` list becomes the whole roster, an 
 <li><strong><code>{model}</code> is the model you started on.</strong> It is read once when the command begins, so a command can move to a fast model for one job and hand the session back exactly where it was.</li>
 <li><strong>Grove runs it, the agent never sees it.</strong> Type it in the composer, pass it to <code>grove message</code> or <code>grove control run grove:&lt;name&gt;</code>, or pick it from the <code>/</code> menu and the Controls tab, where it is listed first. A mistyped name is refused and nothing reaches the agent.</li>
 <li><strong>It stops at the first step that did not finish.</strong> A refused model or a failed compaction ends the command there, and each step is logged in the workspace's <strong>Stream</strong> tab.</li>
-<li><strong>It needs a native Claude Code session</strong>, the one runtime that reports when a step is done. A terminal workspace refuses the command rather than guess. After upgrading Grove, respawn a session before its first command, because a session started on an older Grove hands the command to the agent as a message.</li>
+<li><strong>It needs a native Claude Code or OpenCode session</strong>, the runtimes that report when a step is done. A terminal workspace and a Codex session refuse the command rather than guess.</li>
+<li><strong><code>kinds</code> keeps a command to the agents it was written for.</strong> A step is in one tool's own words, a model id above all, so a command built for Claude Code names a model OpenCode does not have. Set <code>"kinds": ["claude_code"]</code> and it is offered and run only there. Leave it out and every agent that can run a command gets it. After upgrading Grove, respawn a session before its first command, because a session started on an older Grove hands the command to the agent as a message.</li>
 </ul>
 <div class="language-json codehilite"><span class="filename">.grove/config.json</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">&quot;macros&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
@@ -2618,6 +2672,30 @@ Set `builtin_agents: false` and your `agents` list becomes the whole roster, an 
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -2695,7 +2773,7 @@ Set `builtin_agents: false` and your `agents` list becomes the whole roster, an 
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard

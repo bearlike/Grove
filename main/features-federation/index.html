@@ -502,6 +502,30 @@
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -579,7 +603,7 @@
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -1911,7 +1935,7 @@ A create sent to the hub lands on one node. The hub picks it by filtering in the
 - **The least-loaded node wins**, measured as workspaces over capacity, so a big node and a small one fill evenly. A node with no declared capacity is unbounded.
 - **A project is matched by its remote, never its path.** Every clone URL form normalizes to the same name, so the hub places a create only where that project already exists. A repository with no hosted remote cannot be federated, and Grove says so.
 - **A project can require labels once.** `scheduling.require` in the project&#39;s config sets the default selector, so a repository can say &#34;EU residency only&#34; without every caller repeating it. A create&#39;s own selector still wins.
-- **The hub is never a candidate once a node has registered**, because it holds metadata, not workspaces. With no nodes at all it is an ordinary daemon and creates locally.
+- **A hub holds metadata unless you let it run workspaces.** By default a hub with any node places every create on a node. Set `federation.node.runs_workspaces` and the hub keeps a create that names it, or names no node and no selector, as a plain daemon would. With no nodes at all a hub always creates locally.
 
 ## Choosing a node and a runtime { .ms-h2-icon data-icon=&#34;grid&#34; }
 
@@ -1927,6 +1951,32 @@ grove create feature-x --node build-eu-1 --runtime container
 - **`--runtime` takes `host`, `container` or the name of a remote runtime block.** On a hub, only a node that configures that block is a candidate.
 - **The web composer offers both as pickers.** It lists this daemon first, then each reachable node with the runtimes it reports, and the TUI&#39;s create form offers the remote runtimes too. A remote runtime or a node is chosen per create and never saved as a default.
 - **Omit both and nothing changes.** The hub picks the least-loaded node that fits, and the node uses its own default runtime.
+
+## One dashboard for every node { .ms-h2-icon data-icon=&#34;grid&#34; }
+
+The hub&#39;s dashboard lists every reachable node&#39;s workspaces beside its own, and each one names the node it runs on.
+
+- **The fleet is a union.** The hub follows each node&#39;s event stream and joins its rows into the one stream your browser reads. A workspace created on a node, from the hub or on the node itself, appears without a reload.
+- **Everything about a node&#39;s workspace works from the hub.** Its transcript, terminal, diff and controls are the node&#39;s own, forwarded as you use them.
+- **The composer asks the node you pick.** Choose a node and the form lists that node&#39;s projects, agents, models, branches and runtimes, because a checkout lives on one machine.
+- **The filter narrows by node and by runtime.** Both sit beside the agent state filter.
+- **A node out of sight leaves the list.** Its workspaces keep running and return with its next heartbeat.
+
+Usage, the session catalog and the gallery still describe the daemon you are signed in to.
+
+## Naming a node in a request { .ms-h2-icon data-icon=&#34;route&#34; }
+
+Any request may name the node that should answer it. Add `?node=&lt;name&gt;` and the hub forwards the request whole.
+
+```bash
+curl &#34;$HUB/agents?repo=/home/build/app&amp;node=build-eu-1&#34;
+curl -X POST &#34;$HUB/workspaces?node=build-eu-1&#34; -d &#39;{&#34;repo_root&#34;: &#34;/home/build/app&#34;}&#39;
+```
+
+- **The path is the node&#39;s own.** A named request is not translated, so `repo` is a path on that node.
+- **The hub&#39;s own name means the hub.** Leaving `node` off means the same.
+- **A named create still respects the node.** A draining node or one at capacity refuses it, and the hub records the new workspace&#39;s owner at once.
+- **An unknown node is a 404 and one out of sight is a 503.** Both answers sit behind the hub&#39;s sign in.
 
 ## Heartbeats, drain and losing sight { .ms-h2-icon data-icon=&#34;flow&#34; }
 
@@ -1955,7 +2005,7 @@ Each heartbeat is a full registration, so the hub&#39;s view converges within on
 
 ## Configuration { .ms-h2-icon data-icon=&#34;plug&#34; }
 
-Federation is off unless a user or machine layer turns it on. A committed project config can never enable it. A block that fails to validate disables federation with one warning rather than stopping the daemon, and `grove federation check` dry-runs the same validation.
+Federation is off unless a user or machine layer turns it on. A committed project config can never enable it. One person&#39;s machines need no identity provider. Pairing and the host&#39;s own credentials keep working until you configure [OIDC sign in](use-auth.md), which then becomes the only way in. A block that fails to validate disables federation with one warning rather than stopping the daemon, and `grove federation check` dry-runs the same validation.
 
 ```json title=&#34;~/.config/grove/config.json&#34;
 {
@@ -2129,7 +2179,7 @@ Every field is in the [Configuration Reference](configure-reference.md).
 <li><strong>The least-loaded node wins</strong>, measured as workspaces over capacity, so a big node and a small one fill evenly. A node with no declared capacity is unbounded.</li>
 <li><strong>A project is matched by its remote, never its path.</strong> Every clone URL form normalizes to the same name, so the hub places a create only where that project already exists. A repository with no hosted remote cannot be federated, and Grove says so.</li>
 <li><strong>A project can require labels once.</strong> <code>scheduling.require</code> in the project's config sets the default selector, so a repository can say "EU residency only" without every caller repeating it. A create's own selector still wins.</li>
-<li><strong>The hub is never a candidate once a node has registered</strong>, because it holds metadata, not workspaces. With no nodes at all it is an ordinary daemon and creates locally.</li>
+<li><strong>A hub holds metadata unless you let it run workspaces.</strong> By default a hub with any node places every create on a node. Set <code>federation.node.runs_workspaces</code> and the hub keeps a create that names it, or names no node and no selector, as a plain daemon would. With no nodes at all a hub always creates locally.</li>
 </ul>
 <h2 class="ms-h2-icon" data-icon="grid" id="choosing-a-node-and-a-runtime">Choosing a node and a runtime</h2>
 <p>A create can name exactly where it runs instead of leaving the choice to the hub. Every node reports the remote runtimes it configures on each heartbeat, so the hub knows which node can run which <a href="../features-runtimes/">runtime</a>.</p>
@@ -2142,6 +2192,27 @@ Every field is in the [Configuration Reference](configure-reference.md).
 <li><strong><code>--runtime</code> takes <code>host</code>, <code>container</code> or the name of a remote runtime block.</strong> On a hub, only a node that configures that block is a candidate.</li>
 <li><strong>The web composer offers both as pickers.</strong> It lists this daemon first, then each reachable node with the runtimes it reports, and the <abbr title="Terminal User Interface">TUI</abbr>'s create form offers the remote runtimes too. A remote runtime or a node is chosen per create and never saved as a default.</li>
 <li><strong>Omit both and nothing changes.</strong> The hub picks the least-loaded node that fits, and the node uses its own default runtime.</li>
+</ul>
+<h2 class="ms-h2-icon" data-icon="grid" id="one-dashboard-for-every-node">One dashboard for every node</h2>
+<p>The hub's dashboard lists every reachable node's workspaces beside its own, and each one names the node it runs on.</p>
+<ul>
+<li><strong>The fleet is a union.</strong> The hub follows each node's event stream and joins its rows into the one stream your browser reads. A workspace created on a node, from the hub or on the node itself, appears without a reload.</li>
+<li><strong>Everything about a node's workspace works from the hub.</strong> Its transcript, terminal, diff and controls are the node's own, forwarded as you use them.</li>
+<li><strong>The composer asks the node you pick.</strong> Choose a node and the form lists that node's projects, agents, models, branches and runtimes, because a checkout lives on one machine.</li>
+<li><strong>The filter narrows by node and by runtime.</strong> Both sit beside the agent state filter.</li>
+<li><strong>A node out of sight leaves the list.</strong> Its workspaces keep running and return with its next heartbeat.</li>
+</ul>
+<p>Usage, the session catalog and the gallery still describe the daemon you are signed in to.</p>
+<h2 class="ms-h2-icon" data-icon="route" id="naming-a-node-in-a-request">Naming a node in a request</h2>
+<p>Any request may name the node that should answer it. Add <code>?node=&lt;name&gt;</code> and the hub forwards the request whole.</p>
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>curl<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$HUB</span><span class="s2">/agents?repo=/home/build/app&amp;node=build-eu-1&quot;</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$HUB</span><span class="s2">/workspaces?node=build-eu-1&quot;</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;repo_root&quot;: &quot;/home/build/app&quot;}&#39;</span>
+</span></code></pre></div>
+<ul>
+<li><strong>The path is the node's own.</strong> A named request is not translated, so <code>repo</code> is a path on that node.</li>
+<li><strong>The hub's own name means the hub.</strong> Leaving <code>node</code> off means the same.</li>
+<li><strong>A named create still respects the node.</strong> A draining node or one at capacity refuses it, and the hub records the new workspace's owner at once.</li>
+<li><strong>An unknown node is a 404 and one out of sight is a 503.</strong> Both answers sit behind the hub's sign in.</li>
 </ul>
 <h2 class="ms-h2-icon" data-icon="flow" id="heartbeats-drain-and-losing-sight">Heartbeats, drain and losing sight</h2>
 <p>Each heartbeat is a full registration, so the hub's view converges within one beat and a hub restart rebuilds itself from the next round.</p>
@@ -2206,24 +2277,24 @@ Every field is in the [Configuration Reference](configure-reference.md).
 </table></div>
 <p><code>grove node ping</code> stops at the first hop that fails and prefixes the refusal with the side that refused, so DNS, TLS and a revoked key each read as what they are.</p>
 <h2 class="ms-h2-icon" data-icon="plug" id="configuration">Configuration</h2>
-<p>Federation is off unless a user or machine layer turns it on. A committed project config can never enable it. A block that fails to validate disables federation with one warning rather than stopping the daemon, and <code>grove federation check</code> dry-runs the same validation.</p>
-<div class="language-json codehilite"><span class="filename">~/.config/grove/config.json</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">&quot;federation&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">&quot;enabled&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">&quot;node&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">      </span><span class="nt">&quot;role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;node&quot;</span><span class="p">,</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">      </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;build-eu-1&quot;</span><span class="p">,</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">      </span><span class="nt">&quot;hub_url&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;https://hub.example.com&quot;</span><span class="p">,</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">      </span><span class="nt">&quot;advertise_url&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;https://build-eu-1.example.com&quot;</span><span class="p">,</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">      </span><span class="nt">&quot;join_token_env&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;GROVE_JOIN_TOKEN&quot;</span><span class="p">,</span>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">      </span><span class="nt">&quot;labels&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;residency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu&quot;</span><span class="w"> </span><span class="p">},</span>
-</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">      </span><span class="nt">&quot;capacity&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span>
-</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="p">}</span>
+<p>Federation is off unless a user or machine layer turns it on. A committed project config can never enable it. One person's machines need no identity provider. Pairing and the host's own credentials keep working until you configure <a href="../use-auth/">OIDC sign in</a>, which then becomes the only way in. A block that fails to validate disables federation with one warning rather than stopping the daemon, and <code>grove federation check</code> dry-runs the same validation.</p>
+<div class="language-json codehilite"><span class="filename">~/.config/grove/config.json</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">&quot;federation&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">&quot;enabled&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nt">&quot;node&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">      </span><span class="nt">&quot;role&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;node&quot;</span><span class="p">,</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">      </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;build-eu-1&quot;</span><span class="p">,</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">      </span><span class="nt">&quot;hub_url&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;https://hub.example.com&quot;</span><span class="p">,</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">      </span><span class="nt">&quot;advertise_url&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;https://build-eu-1.example.com&quot;</span><span class="p">,</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">      </span><span class="nt">&quot;join_token_env&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;GROVE_JOIN_TOKEN&quot;</span><span class="p">,</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">      </span><span class="nt">&quot;labels&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;residency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu&quot;</span><span class="w"> </span><span class="p">},</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">      </span><span class="nt">&quot;capacity&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span>
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>A project's own placement default lives in its committed config:</p>
-<div class="language-json codehilite"><span class="filename">.grove/config.json</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">&quot;scheduling&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;require&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;residency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<div class="language-json codehilite"><span class="filename">.grove/config.json</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">&quot;scheduling&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;require&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;residency&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;eu&quot;</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
 </span></code></pre></div>
 <p>Every field is in the <a href="../configure-reference/">Configuration Reference</a>.</p>
 <h2 id="see-also">See also</h2>
@@ -2355,6 +2426,30 @@ Every field is in the [Configuration Reference](configure-reference.md).
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -2432,7 +2527,7 @@ Every field is in the [Configuration Reference](configure-reference.md).
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -3736,6 +3831,20 @@ Every field is in the [Configuration Reference](configure-reference.md).
                 class="mewbo-toc__link"
                 data-active="false" data-depth="2">
                 Choosing a node and a runtime
+            </a>
+            
+            
+            <a href="#one-dashboard-for-every-node"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="2">
+                One dashboard for every node
+            </a>
+            
+            
+            <a href="#naming-a-node-in-a-request"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="2">
+                Naming a node in a request
             </a>
             
             

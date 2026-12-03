@@ -97,7 +97,7 @@ flowchart TB
 - **The CLI uses the device flow.** `grove auth login` prints a short code and a URL, you approve it in any browser, and the CLI saves the resulting Grove session with owner-only permissions so every local client acts as you. `grove auth logout` forgets it.
 - **The daemon trusts nothing it did not verify.** Both flows hand the ID token to the daemon once, it checks the signature against the issuer's published keys, and it answers with an ordinary Grove session. A forged token fails there, whatever the client claimed.
 - **Any OIDC provider works.** Grove reads the issuer's discovery document, and it picks up a rotated signing key on the next sign-in without a restart.
-- **Daemons never sign in this way.** Federated daemons trust each other through their own per-node key, so a person's login plays no part in daemon-to-daemon calls. In a federation, device pairing is refused, because a paired device names no person.
+- **Daemons never sign in this way.** Federated daemons trust each other through their own per-node key, so a person's login plays no part in daemon-to-daemon calls. In a federation whose people sign in, device pairing is refused, because a paired device names no person. A federation with no issuer configured is one person's machines and keeps pairing.
 
 ## Mine and everyone
 

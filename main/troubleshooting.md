@@ -165,6 +165,16 @@ Set `kind` to `claude_code`, `codex`, `opencode`, or `mewbo` and confirm with
 [Agents](configure-agents.md#telling-grove-what-kind-of-agent-it-is).
 `grove sessions list` finds sessions whatever the `kind`.
 
+## An OpenCode workspace starts and then shows nothing
+
+The Stream tab shows the worker's first line and then stops, or reports
+`OpenCode server opened no session`. The installed OpenCode is version 1, which
+served a different API. Grove needs OpenCode 2.
+
+Check with `opencode --version` and upgrade with `opencode upgrade`.
+`grove setup` prints the version it found beside the path. See
+[OpenCode](agents-opencode.md).
+
 ## Spinners never stop, or events reach the dashboard seconds late
 
 A workspace whose agent finished long ago still shows the working animation,
@@ -235,7 +245,8 @@ several long-lived surfaces and updating the package does not restart what is
 already running.
 
 Upgrade with `uv tool upgrade grove-factory`, then relaunch `grove` for the CLI
-and TUI. Restart the daemon with `systemctl --user restart grove-daemon`, and
+and TUI. Restart the daemon with `systemctl --user restart grove-daemon` on Linux or
+`launchctl kickstart -k gui/$(id -u)/com.grove.daemon` on macOS, and
 restart `grove web` if it is running. From a checkout, also rebuild the dashboard
 before restarting it, since the production server serves a pre-built bundle and
 new routes stay silently absent otherwise. A checkout install is editable, so

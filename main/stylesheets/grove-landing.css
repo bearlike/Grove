@@ -542,14 +542,14 @@ body:has(.grove-landing) { overflow: hidden; }
      as one block of mixed type. */
   .grove-landing__copy p { max-width: 38rem; margin-top: clamp(1rem, 2.4svh, 1.4rem); font-size: 1.0625rem; line-height: 1.5; }
   .grove-landing__support { --support-tile: 2.5rem; gap: .45rem; margin-top: clamp(1.1rem, 2.6svh, 1.5rem); }
-  /* On mobile, installation is a reminder rather than the main task. Keep
-     the first command usable; desktop retains the explanations and extras. */
+  /* On mobile the card keeps both commands, install then setup, because the
+     second is how a fresh install becomes usable. Desktop adds the side notes
+     and the footer. */
   .grove-landing__install { max-width: 22rem; margin-top: 1rem; padding: .25rem; border-radius: calc(var(--install-radius) + .25rem); }
   .grove-landing__install-tabs { gap: .125rem; margin-bottom: .25rem; }
   .grove-landing__install-tab { min-width: 0; min-height: 1.5rem; padding: 0 .5rem; font-family: var(--font-mono); font-size: .75rem; }
   .grove-landing__install-panel { padding: .5rem .625rem; font-size: .6875rem; line-height: 1.5; row-gap: 0; }
   .grove-landing__install-panel > .grove-landing__install-note,
-  .grove-landing__install-panel > code ~ code,
   .grove-landing__install-footer { display: none; }
   .grove-landing__actions { margin-top: clamp(1.2rem, 2.8svh, 1.6rem); gap: .7rem; }
   .grove-landing__button { padding: 0 .6rem 0 0; gap: .45rem; }

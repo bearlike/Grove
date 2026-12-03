@@ -1015,6 +1015,12 @@
           "description": "`hub` keeps the node catalog and forwards workspace verbs to their owners;\n`node` registers with `hub_url` and keeps full authority over its own\nworkspaces. Required once federation is enabled.",
           "title": "Role"
         },
+        "runs_workspaces": {
+          "default": false,
+          "description": "Let a hub run workspaces of its own. A create that names no node and no\nselector then stays on the hub, as it would on a plain daemon. Off, a hub\nwith any node places every create on a node and holds metadata only.",
+          "title": "Runs Workspaces",
+          "type": "boolean"
+        },
         "unreachable_after_seconds": {
           "default": 60.0,
           "description": "How long the hub waits without a heartbeat before listing a node as\nunreachable. Unreachable is a state; nothing is killed.",
@@ -1646,13 +1652,29 @@
     },
     "MacroSpec": {
       "additionalProperties": false,
-      "description": "One Grove command: an ordered list of session controls run as ``/grove:<name>``.\n\nEach step is one slash-command line delivered to the agent, and the next\nstep starts only once the agent reports the previous one finished. That\nordering is the point: firing ``/model``, ``/compact`` and ``/model`` back to\nback lets the switch back land before the compaction runs. ``{model}``\nexpands to the model the session was on when the command started, so a\ncommand can switch away and come back. Runs on native Claude Code\nsessions, the one runtime that reports when each step completes.",
+      "description": "One Grove command: an ordered list of session controls run as ``/grove:<name>``.\n\nEach step is one slash-command line delivered to the agent, and the next\nstep starts only once the agent reports the previous one finished. That\nordering is the point: firing ``/model``, ``/compact`` and ``/model`` back to\nback lets the switch back land before the compaction runs. ``{model}``\nexpands to the model the session was on when the command started, so a\ncommand can switch away and come back. Runs on native Claude Code and\nOpenCode sessions, the runtimes that report when each step completes.",
       "properties": {
         "description": {
           "default": "",
           "description": "One line shown beside the command in the composer's ``/`` menu and the Controls tab.",
           "title": "Description",
           "type": "string"
+        },
+        "kinds": {
+          "default": [],
+          "description": "The agent kinds this command is offered to and may run on. Empty offers\nit to every kind that can run one. A step is in one tool's own vocabulary\n(a model id above all), so a command written for Claude Code names a model\nOpenCode does not have, and scoping it keeps it off sessions it would stop on.",
+          "items": {
+            "enum": [
+              "claude_code",
+              "codex",
+              "opencode",
+              "generic",
+              "mewbo"
+            ],
+            "type": "string"
+          },
+          "title": "Kinds",
+          "type": "array"
         },
         "steps": {
           "description": "Slash-command lines run in order: ``/model <id>``, ``/compact``, ``/model {model}``.",
@@ -1761,6 +1783,17 @@
       "additionalProperties": false,
       "description": "How a model id READS in a picker, as distinct from what it costs.\n\nA provider id is an address, not a name: a gateway publishes\n``anthropic-gpt-5.6-luna`` and every catalog endpoint measured on the\nreference host publishes no display name beside it. So the name is declared\nhere rather than derived \u2014 an operator names the models their fleet actually\nruns, and a model nobody named keeps its id.\n\nDisplay only. Nothing here ever changes what is sent to a provider, which is\nwhat keeps a rename safe for a workspace already pinned to the id.",
       "properties": {
+        "aliases": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "A model id to every other spelling of the same model across agents and profiles,\nsuch as ``\"opus\": [\"litellm/opus\"]``. The key is the id ``display_names``, ``scores``,\n``output_costs`` and ``speeds`` are keyed by, and a listed spelling reads that id's\nentries unless it has its own. Exact match and display only: the id sent to a provider\nnever changes. A spelling is listed under one id only, and is never a key itself.",
+          "title": "Aliases",
+          "type": "object"
+        },
         "catalog_ttl_seconds": {
           "default": 300.0,
           "description": "How long a discovered model list is reused before the agent's own CLI is asked\nagain; 0 asks every time.",
@@ -1774,6 +1807,30 @@
           },
           "description": "Model id to the name a picker prints for it. Exact match only, because a prefix\nrule would silently name a model the operator never saw. An id with no entry keeps\nits own spelling rather than being guessed at.",
           "title": "Display Names",
+          "type": "object"
+        },
+        "output_costs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Model id to its price in USD per million output tokens, shown as a picker badge.\nDisplay only and exact match, like ``scores``; the usage audit prices from\n``usage.pricing``, never from here.",
+          "title": "Output Costs",
+          "type": "object"
+        },
+        "scores": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Model id to a 0-100 quality score a picker shows as a badge beside the name.\nExact match only, like ``display_names``; an id with no entry shows no badge. Grove\nnever fetches or derives one, so the operator decides which benchmark it means.",
+          "title": "Scores",
+          "type": "object"
+        },
+        "speeds": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Model id to its typical output speed in tokens per second, shown as a picker badge.",
+          "title": "Speeds",
           "type": "object"
         }
       },
@@ -3126,19 +3183,20 @@
           "type": "string"
         },
         "text": {
-          "description": "The instruction itself. ``{title}``, ``{phase}``, ``{age}`` and ``{missing}`` are\nfilled in where the condition knows them; any other brace is left as written.",
+          "description": "The instruction itself. ``{title}``, ``{phase}``, ``{age}``, ``{missing}``,\n``{worktree}`` and ``{shown}`` are filled in where the condition knows them; any\nother brace is left as written.",
           "maxLength": 4000,
           "minLength": 1,
           "title": "Text",
           "type": "string"
         },
         "when": {
-          "description": "What fires the rule. ``session_start``: the agent's first working moment.\n``compaction``: the agent's context was just compacted. ``phase_stale``: the agent\nreported a phase and has not changed it for ``after_minutes`` while it kept working.\n``unnamed``: the workspace still carries a generated title or has no description.\n``manual``: never on its own; only ``grove trigger fire`` sends it.",
+          "description": "What fires the rule. ``session_start``: the agent's first working moment.\n``compaction``: the agent's context was just compacted. ``phase_stale``: the agent\nreported a phase and has not changed it for ``after_minutes`` while it kept working.\n``unnamed``: the workspace still carries a generated title or has no description.\n``worktree_moved``: the agent's latest file edit is in another worktree of the same\nrepository than the one the workspace shows.\n``manual``: never on its own; only ``grove trigger fire`` sends it.",
           "enum": [
             "session_start",
             "compaction",
             "phase_stale",
             "unnamed",
+            "worktree_moved",
             "manual"
           ],
           "title": "When",

@@ -52,7 +52,7 @@ it. Read down a table to see what an area covers. Follow a link for the depth.
 | Native sessions | Grove owns each Claude Code, Codex and OpenCode session by default, routes its controls through the provider protocol, lets each workspace override the mode, and names the event log tab Stream. | [Agents](configure-agents.md#native-sessions-and-terminal-twins) |
 | Claude Code adapter | Confirmed message delivery, validated model changes and structured questions over JSON streaming. | [Claude Code](agents-claude-code.md) |
 | Codex adapter | Turn steering with expected turn checks, plus command and file change approvals over JSON RPC. | [Codex](agents-codex.md) |
-| OpenCode adapter | A Grove owned HTTP server, per session event filtering and a read only shared transcript database. | [OpenCode](agents-opencode.md) |
+| OpenCode adapter | A Grove owned OpenCode 2 server, with approvals, question forms, forks, todo lists and child sessions, over a read only shared transcript database. A Claude Code or Codex conversation can be forked onto it. | [OpenCode](agents-opencode.md) |
 | Compaction record | Each context cut reports the tokens dropped, its duration and the model that compacted. | [Agent activity](features-activity.md#where-the-context-was-compacted) |
 | Grove commands | `/grove:<name>` runs a configured chain of session controls in order, such as compacting on a fast model and switching back. | [Choosing an agent](configure-agents.md#grove-commands) |
 | Peek rail | Read the selected pane live without attaching. | [Peek rail](features-activity.md#the-peek-rail) |

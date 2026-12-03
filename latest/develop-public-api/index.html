@@ -502,6 +502,30 @@
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -579,7 +603,7 @@
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -4016,7 +4040,7 @@ should steer.</p>
 
 
 <h3 id="grove.core.WorkspaceManager.fork" class="doc doc-heading">
-            <code class="codehilite language-python"><span class="n">fork</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">created_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">LOCAL_SUBJECT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
+            <code class="codehilite language-python"><span class="n">fork</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">agent_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">created_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">LOCAL_SUBJECT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
 
 </h3>
 
@@ -4029,6 +4053,9 @@ its own worktree on a new branch cut from the source's branch, the same
 agent and session mode, and the session the source is using right now
 (<code>_todo_session_id</code>, so a Codex workspace or a rotated Claude id still
 resolves). Uncommitted changes in the source do not carry over.</p>
+<p>Naming another agent moves the conversation to it. An agent of the same
+kind forks as before. An agent of another kind is seeded from the
+source's message spine, and launches in its own default session mode.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -4056,6 +4083,22 @@ resolves). Uncommitted changes in the source do not carry over.</p>
             </td>
             <td>
                 <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>agent_name</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The agent the fork runs, or <code>None</code> for the source's own.</p>
+              </div>
+            </td>
+            <td>
+                  <code>None</code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -5183,6 +5226,120 @@ left the allowed directories.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="grove.core.WorkspaceManager.read_attachment" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">read_attachment</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">attachment_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArtifactContent</span></code>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Read back one file a person attached to a message in this workspace.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>workspace_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The workspace the file was uploaded to.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>attachment_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The upload's id. It is pattern-checked before it is
+joined onto a path, so a client can never name one.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="grove.core.artifacts.ArtifactContent">ArtifactContent</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The file's name and bytes as they are on disk now.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="grove.core.errors.ArtifactUnavailable">ArtifactUnavailable</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>No such attachment, its worktree is gone, or
+the entry is a symlink (an agent can write under the root, and
+a link there must not read some other file back to a browser).</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="grove.core.WorkspaceManager.read_diagram" class="doc doc-heading">
             <code class="codehilite language-python"><span class="n">read_diagram</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DiagramDocumentView</span></code>
 
@@ -5789,12 +5946,13 @@ has no native control channel to carry it.</p>
 
         <p>Switch the running session's model where the agent exposes a switch
 control.</p>
-<p>claude_code/codex expose it as the interactive <code>/model &lt;id&gt;</code> slash
-command, delivered through the same steer path as :meth:<code>invoke_control</code>
-(the provider boundary — the command shape is the tool's, the id forwarded
+<p>A native session takes the provider's own control verb. A claude_code or
+codex terminal takes the interactive <code>/model &lt;id&gt;</code> slash command,
+delivered through the same steer path as :meth:<code>invoke_control</code> (the
+provider boundary — the command shape is the tool's, the id forwarded
 verbatim, never interpreted). A kind with no model-switch channel (a bare
-shell, a remote session whose model is fixed at create) raises
-<code>CapabilityUnavailable</code>.</p>
+shell, a remote session whose model is fixed at create, an OpenCode
+terminal) raises <code>CapabilityUnavailable</code>.</p>
 
 
     </div>
@@ -5996,15 +6154,32 @@ the facts beside it. A workspace created with <code>brief</code> off gets no
 
 
 <h3 id="grove.core.WorkspaceManager.update" class="doc doc-heading">
-            <code class="codehilite language-python"><span class="n">update</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">share</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">share_ttl_seconds</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">share_session_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
+            <code class="codehilite language-python"><span class="n">update</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">share</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">share_ttl_seconds</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">share_session_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">worktree</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">,</span> <span class="n">session</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">_Unset</span> <span class="o">=</span> <span class="n">_UNSET</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
 
 </h3>
 
 
     <div class="doc doc-contents ">
 
-        <p>Rename the title, set/clear the description, or share the workspace.</p>
-<p>Metadata-only — never touches the worktree, the tmux session, or
+        <p>Edit what Grove records about a workspace: the one seam for every correction.</p>
+<p><code>worktree</code>, <code>base</code> and <code>session</code> CORRECT what Grove inferred at
+create and can no longer see for itself. An agent started at the repo
+root routinely runs <code>git worktree add</code> and carries on there, and from
+then on the changes, the branch and the commits Grove shows describe a
+checkout nobody is working in.</p>
+<ul>
+<li><code>worktree</code> names the worktree the changes now live in. It must be a
+  worktree of this repository. <code>None</code> or <code>""</code> clears the correction.
+  It is stored as <code>work_path</code> and read by the git-facing reads only;
+  <code>worktree_path</code> is identity and is never rewritten (the phase file,
+  the tmux cwd, attachments and kill key on it). The branch shown then
+  follows that worktree's live HEAD.</li>
+<li><code>base</code> re-anchors "since created": it sets <code>base_branch</code> to the
+  ref and <code>base_commit</code> to the commit it resolves to right now.</li>
+<li><code>session</code> pins the primary agent session, exactly as
+  :meth:<code>remap_session</code> does. It resolves before anything is written.</li>
+</ul>
+<p>Otherwise metadata-only — never touches the worktree, the tmux session, or
 the branch. Title is the slug seed for the worktree path and tmux
 session name <em>at create time</em>; both are persisted strings after
 that and renaming the title does NOT rebuild them. The user keeps
@@ -7832,6 +8007,51 @@ worktree root — the historical behavior.</p>
 
 
 
+<h3 id="grove.core.WorkspaceState.changes_root" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">changes_root</span><span class="p">:</span> <span class="n">Path</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The worktree whose branch, diff and dirty files this workspace shows.</p>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="pathlib.Path">Path</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>work_path</code> when a correction was recorded, else <code>worktree_path</code>.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
 <h3 id="grove.core.WorkspaceState.diff_base" class="doc doc-heading">
             <code class="codehilite language-python"><span class="n">diff_base</span><span class="p">:</span> <span class="nb">str</span></code>
 
@@ -9336,9 +9556,13 @@ field optional, like every other launch flag here.</p>
 <p>The source session is left untouched and keeps running; the new workspace
 gets its own session id (<code>claude --resume &lt;id&gt; --fork-session</code>, <code>codex
 fork &lt;id&gt;</code> or Codex <code>thread/fork</code>). Unlike a plain resume this works for a
-native session too. An agent whose tool cannot fork (OpenCode, mewbo
-or generic) is refused with <code>ResumeNotSupported</code> (422) before any side
-effect. Requires <code>resume_session_id</code>. Create-only, never persisted.</p>
+native session too. An agent whose tool cannot fork (a terminal OpenCode,
+mewbo or generic) is refused with <code>ResumeNotSupported</code> (422) before any
+side effect. Requires <code>resume_session_id</code>. Create-only, never persisted.</p>
+<p>A source session of ANOTHER agent kind makes the copy a migration. It is
+accepted only where the agent's summary says <code>seedable</code>, host runtime
+only, and the new session is written from the source's messages before the
+launch. <code>SessionSeedError</code> (502) when the target tool refuses them.</p>
 
     </div>
 
@@ -9837,6 +10061,31 @@ request boundary.</p>
 
 
 
+<h3 id="grove.core.UpdateWorkspaceRequest.base" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">base</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">min_length</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">512</span><span class="p">)</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The ref "since created" is measured from. Sets <code>base_branch</code> to it and
+<code>base_commit</code> to the commit it resolves to now. <code>None</code> / omitted leaves
+both unchanged.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
 <h3 id="grove.core.UpdateWorkspaceRequest.description" class="doc doc-heading">
             <code class="codehilite language-python"><span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">2000</span><span class="p">)</span></code>
 
@@ -9854,6 +10103,32 @@ request boundary.</p>
 unchanged. Empty string clears the description. <code>max_length</code> is
 a soft cap that mirrors the engine's validation — clients should
 truncate for the textarea, the engine is the source of truth.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="grove.core.UpdateWorkspaceRequest.session" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">session</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">min_length</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The agent session to pin as this workspace's primary, as a unique
+id-prefix. <code>None</code> / omitted leaves it unchanged. The same operation as
+<code>PUT /workspaces/{id}/session</code>, offered here so one request can carry
+every correction.</p>
 
     </div>
 
@@ -9943,6 +10218,33 @@ pointer that answers 200.</p>
 
         <p>New title. <code>None</code> / omitted leaves the title unchanged. Must be
 1..120 characters when present.</p>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="grove.core.UpdateWorkspaceRequest.worktree" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">worktree</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">4096</span><span class="p">)</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The worktree the workspace's changes now live in, for an agent that moved
+its work out of the checkout it was started in. Any path inside a worktree
+of the same repository. <code>None</code> / omitted leaves it unchanged; <code>""</code>
+clears the correction. It moves what the changes, branch and commit reads
+look at and nothing else: <code>worktree_path</code> is identity and stays.</p>
 
     </div>
 
@@ -10519,6 +10821,30 @@ response can include them in the JSON payload.</p>
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -10596,7 +10922,7 @@ response can include them in the JSON payload.</p>
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -12474,6 +12800,12 @@ response can include them in the JSON payload.</p>
                 read_artifact
             </a>
             
+            <a href="#grove.core.WorkspaceManager.read_attachment"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                read_attachment
+            </a>
+            
             <a href="#grove.core.WorkspaceManager.read_diagram"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="3">
@@ -13021,6 +13353,12 @@ response can include them in the JSON payload.</p>
                 agent_cwd
             </a>
             
+            <a href="#grove.core.WorkspaceState.changes_root"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                changes_root
+            </a>
+            
             <a href="#grove.core.WorkspaceState.diff_base"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="3">
@@ -13397,10 +13735,22 @@ response can include them in the JSON payload.</p>
             </a>
             
             
+            <a href="#grove.core.UpdateWorkspaceRequest.base"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                base
+            </a>
+            
             <a href="#grove.core.UpdateWorkspaceRequest.description"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="3">
                 description
+            </a>
+            
+            <a href="#grove.core.UpdateWorkspaceRequest.session"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                session
             </a>
             
             <a href="#grove.core.UpdateWorkspaceRequest.share"
@@ -13419,6 +13769,12 @@ response can include them in the JSON payload.</p>
                 class="mewbo-toc__link"
                 data-active="false" data-depth="3">
                 title
+            </a>
+            
+            <a href="#grove.core.UpdateWorkspaceRequest.worktree"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                worktree
             </a>
             
             

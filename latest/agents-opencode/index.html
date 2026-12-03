@@ -502,6 +502,30 @@
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -579,7 +603,7 @@
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -1869,14 +1893,25 @@
 
 ## Control an OpenCode session from Grove
 
-OpenCode ships a headless HTTP server. Grove starts `opencode serve` on loopback, creates a session against it and follows that session&#39;s events, so you steer the work from the web dashboard, the TUI or MCP.
+OpenCode 2 ships a headless HTTP server. Grove starts `opencode serve` on loopback, opens a session on it and follows that session&#39;s events, so you steer the work from the web dashboard, the TUI or MCP.
 
-- **The server is Grove&#39;s, and so is the session.** Grove spawns the server, reads the address it prints and owns the session it creates on it.
-- **A message is confirmed by the reply.** The prompt route answers with the assistant turn itself, so delivery is evidence rather than an acknowledgement.
-- **Interrupt aborts the running turn.** A long tool call stops without ending the session.
-- **Approvals come to you.** Grove answers a pending permission request with once, always or reject.
-- **Compact and commands are the server&#39;s own verbs.** Grove asks OpenCode to summarize the session or run a discovered command rather than typing into a terminal.
-- **Models come from the server.** Grove reads the providers OpenCode itself reports, so the picker offers what this installation can actually run.
+- **Grove needs OpenCode 2.** OpenCode 1 served a different API and is no longer supported.
+- **The server is Grove&#39;s.** Grove starts it per workspace behind a password minted for that launch.
+- **Grove names the session.** OpenCode accepts the id Grove picks, so a workspace always knows which session is its own and a respawn continues it.
+- **The session carries the workspace&#39;s title.** OpenCode&#39;s own apps list it under the name it has in Grove, and renaming the workspace renames it there.
+- **Your OpenCode setup is used as it is.** Providers, models, agents, skills, MCP servers and permissions come from your own OpenCode configuration.
+- **Reasoning is a closed thought row.** What the model worked out between two tool calls sits with those calls and opens on a click. It is not printed as a reply.
+- **The working line says what the step is.** Thinking, writing, or the tool that is running and what it was given, as OpenCode&#39;s own app shows it.
+- **A message is queued, then delivered.** OpenCode accepts a prompt into the session&#39;s inbox and the agent picks it up at its next step.
+- **Interrupt stops the running agent.** A long tool call ends without ending the session.
+- **Approvals and questions come to you.** Grove shows a permission request or a question form and sends your answer back.
+- **Compact, commands and model switches are the server&#39;s own verbs.** Nothing is typed into a terminal.
+- **[Grove commands](configure-agents.md#grove-commands) run here too.** Each step waits for the server to say the agent has stopped.
+- **The first task waits for the greeting.** Grove greets a new session before it sends your task, and queues the task behind that greeting so the two are never answered as one. Every later message steers: OpenCode hands it to the agent before its next model call, even while it is working.
+- **A fork copies the conversation into a new worktree.** The source session is left untouched.
+- **A conversation can move in from another agent.** Fork a Claude Code or Codex workspace onto an OpenCode agent and it carries on from the same history.
+- **Grove&#39;s own tools reach the agent.** Grove adds its MCP server to the configuration of the server it starts, for that workspace only, and writes nothing to your files.
+- **The todo list shows up.** OpenCode&#39;s todo tool is off by default. A native session switches it on for itself, and the checklist renders in Grove.
 
 ## Where Grove reads and writes
 
@@ -1885,33 +1920,94 @@ OpenCode keeps every session in one database and serves it over HTTP. Grove talk
 ```mermaid
 flowchart LR
     G[&#34;Grove worker&#34;] --&gt;|&#34;HTTP, per-launch password&#34;| S[&#34;opencode serve&#34;]
-    S --&gt;|&#34;SSE /event&#34;| G
+    S --&gt;|&#34;events&#34;| G
     S --&gt;|&#34;writes&#34;| DB[&#34;opencode/opencode.db&#34;]
     DB --&gt;|&#34;read only&#34;| D[&#34;Grove daemon&#34;]
 ```
 
-- **The server is loopback only** and guarded by a password minted for that launch, so nothing else on the host can drive it.
-- **Messages, interrupts, compaction and approvals are the server&#39;s own routes**, and its event stream is filtered to the session Grove owns.
-- **The transcript is read from the shared database**, read only, so your history stays OpenCode&#39;s to manage.
-- **Grove passes no MCP server or hooks to OpenCode.** The first-turn brief and every reminder arrive as messages.
+- **The server is loopback only.** Nothing else on the host can drive it without the password.
+- **The event stream is shared by every session on the server.** Grove acts on its own session and on the sub-agents that session starts.
+- **The transcript is read from the shared database.** Your history stays OpenCode&#39;s to manage, and a paused or killed workspace does not take its transcript with it.
 
-## One server, many sessions
+## What the dashboard shows
 
-This is the difference from the two adapters that speak over a pipe. A pipe is one session by construction. An OpenCode server hosts many, so Grove filters its event stream to the session it owns and ignores every frame belonging to another.
+| You see | Where it comes from |
+|---|---|
+| Working, waiting, blocked or failed | OpenCode closes every run with a marker naming how it ended |
+| Tool cards with a duration and an exit code | OpenCode times each call and records a shell command&#39;s exit status |
+| File edits as diffs | The `edit` and `write` tools |
+| Questions as choice cards | The `question` tool and the form OpenCode raises for it |
+| A compaction marker with its summary | OpenCode&#39;s own compaction record |
+| The todo checklist | The `todowrite` tool |
+| Messages still waiting to be delivered | OpenCode&#39;s own inbox, which holds a message until the agent takes it |
+| Sub-agents under their parent | Each sub-agent is a session of its own that names its parent |
+| Grove&#39;s reminders and mail from other agents as notices | Grove fences both, so neither counts as something you typed |
+| Cost, time to first token and the context meter | Events from the owned server, on a native session only |
 
-That shapes two things you can see. Grove reads the session your workspace created and no other, even when the same server is busy elsewhere. And the transcript lives in one shared database rather than a file per session.
+## Native and terminal
 
-## The database is read only
+A native session is the default and gives you every control above. The terminal twin `opencode-terminal` runs OpenCode&#39;s own TUI in the pane instead.
 
-OpenCode keeps every session on the host in a single SQLite database. Grove opens it read only and never writes to it, so your history stays OpenCode&#39;s to manage.
+| | Native `opencode` | Terminal `opencode-terminal` |
+|---|---|---|
+| First task | Sent as the first prompt | Passed as `--prompt` |
+| Model at launch | The model you pick | OpenCode&#39;s configured model |
+| Interrupt, compact, switch model from Grove | Yes | No, use the TUI |
+| Answer approvals from Grove | Yes | No, answer in the TUI |
+| Fork | Yes | No |
+| Take a conversation from another agent | Yes | Yes |
+| Resume another session by id | No, a native launch opens its own | Yes, with `--session` |
+| Respawn after a crash | Continues the same session | Continues the same session |
 
-The practical consequence is that a paused or killed workspace does not take its transcript with it. The record stays where OpenCode put it.
+OpenCode 2&#39;s TUI takes no model flag, so a terminal session starts on the model in your OpenCode configuration and you switch inside the TUI.
 
-## Known limitations
+## Move a conversation into OpenCode
 
-- **A failed tool can leave the turn unfinished.** Measured on OpenCode 1.18.18, a tool call that fails stays reported as running and the turn does not settle. Interrupt is the way out.
-- **Grove targets the stable routes.** The newer `/api` routes accept a custom provider and then fail after the request has already succeeded, so Grove does not use them.
-- **Permission policy stays OpenCode&#39;s.** Grove answers a prompt when one arrives. It does not set the policy that decides whether one arrives at all.
+Fork a workspace onto an OpenCode agent and OpenCode continues the other agent&#39;s conversation in a new worktree. The source workspace keeps running.
+
+```bash
+grove fork a1b2 --agent opencode
+```
+
+In the web app, open a workspace&#39;s options menu, choose **Fork conversation** and pick the agent under **Another agent**.
+
+Grove reads the source conversation with the reader it already uses for that agent and hands it to OpenCode&#39;s own `session import`. No transcript file is converted, and the source is never written.
+
+| Carried | How it arrives |
+|---|---|
+| Your prompts and the agent&#39;s replies | As they were, in order and with their times |
+| Tool calls with their arguments and results | Under OpenCode&#39;s own tool names where it has the tool, so the agent keeps calling tools that exist |
+| A failed tool call | As a failed call with its error text |
+| A compaction | As a compaction with its summary, so OpenCode sends the summary and what followed |
+| Grove&#39;s notices and mail from other agents | As notices, never as something you typed |
+
+Not carried:
+
+- **Reasoning.** Claude Code records a signature without the text, and a provider may refuse reasoning it did not sign.
+- **Sub-agent transcripts.** The call that started a sub-agent and its result are carried. The sub-agent&#39;s own session is not.
+- **Images and other attachments.** Only text moves.
+- **Uncommitted changes.** A fork branches from the source&#39;s branch.
+- **A tool call still running at the moment of the fork.** It arrives as a failed call that says so.
+
+The new session starts on the OpenCode agent&#39;s default model. Grove fails the fork if OpenCode stores fewer messages than it was given, so a workspace never launches into a partial history.
+
+Moving a conversation out of OpenCode into another agent is not supported yet.
+
+## Permissions
+
+OpenCode decides when to ask. Grove answers a request with once, always or reject.
+
+Add `--auto` to the command to approve every request that your OpenCode rules do not deny. A terminal session passes the flag to the TUI. A native session answers each request once on your behalf, because `opencode serve` does not accept the flag.
+
+```json title=&#34;.grove/config.json&#34;
+{
+  &#34;agents&#34;: [
+    { &#34;name&#34;: &#34;opencode&#34;, &#34;command&#34;: &#34;opencode --auto&#34;, &#34;kind&#34;: &#34;opencode&#34; }
+  ]
+}
+```
+
+`--auto` lets the agent run commands and edit files without asking. Deny rules in your OpenCode configuration still apply.
 
 ## Configuration
 
@@ -1923,7 +2019,7 @@ The practical consequence is that a paused or killed workspace does not take its
 }
 ```
 
-Pick a model and an agent per workspace with `GROVE_OPENCODE_MODEL` and `GROVE_OPENCODE_AGENT` on the agent&#39;s own `env`. Leave both unset and Grove uses the model and default agent from your OpenCode configuration.
+Pick a model in the create form, or pin one for an agent with `GROVE_OPENCODE_MODEL` on its `env`. Pin an OpenCode agent with `GROVE_OPENCODE_AGENT`. Leave both unset and Grove uses the model and default agent from your OpenCode configuration.
 
 ```json title=&#34;.grove/config.json&#34;
 {
@@ -1938,13 +2034,42 @@ Pick a model and an agent per workspace with `GROVE_OPENCODE_MODEL` and `GROVE_O
 }
 ```
 
-A model reads as `provider/model`, matching OpenCode&#39;s own configuration. Grove forwards whatever you name without validating it.
+A model reads as `provider/model`, the ids `opencode models` prints. Add `#variant` to select a reasoning variant that model offers. Grove forwards whatever you name without validating it.
+
+## Traces
+
+With [telemetry](features-telemetry.md) enabled, Grove exports an OpenCode session to your OpenTelemetry backend as a trace of its own making.
+
+| Span | What it carries |
+|---|---|
+| One agent span per turn | The turn&#39;s whole duration |
+| One generation span per model call | The model, token counts with cache and reasoning, the time the call started, its first token and its end |
+| One tool span per call | Arguments, result and duration |
+
+Nothing else records an OpenCode session&#39;s content, so Grove owns it without being told. If you add an emitter of your own, hand the content back.
+
+```json title=&#34;.grove/config.json&#34;
+{
+  &#34;telemetry&#34;: {
+    &#34;content_owner&#34;: { &#34;opencode&#34;: &#34;external&#34; }
+  }
+}
+```
+
+OpenCode measures each model call, so a generation span here has a real width. Claude Code and Codex stamp a message once, and theirs are zero wide.
+
+## Known limitations
+
+- **No effort control.** OpenCode names its reasoning variants for each model, so Grove offers no single effort ladder. Select a variant with the model id instead.
+- **A terminal session has a todo list only if you enable it.** Set `experimental.todo` to `true` in your OpenCode configuration. A native session needs nothing.
+- **A remote workspace has no mirrored transcript.** The database is written in place and cannot be copied as it grows.
+- **OpenCode acknowledges any model id.** A mistyped model is accepted and fails on the next request.
 
 ## See also
 
-- [Agents](configure-agents.md): choosing between native, headed and headless.
-- [Claude Code](agents-claude-code.md) and [Codex](agents-codex.md): the other native adapters.
-- [Agent activity and sessions](features-activity.md): what the transcript unlocks.
+- [Agents](configure-agents.md) compares native, headed and headless launches.
+- [Claude Code](agents-claude-code.md) and [Codex](agents-codex.md) are the other native adapters.
+- [Agent activity and sessions](features-activity.md) covers what the transcript unlocks.
 "
       data-copy-label="Copy page" data-copied-label="Copied"
       data-copy-failed-label="Copy failed" aria-label="Copy page"
@@ -2051,65 +2176,263 @@ A model reads as `provider/model`, matching OpenCode&#39;s own configuration. Gr
   </div>
   <div class="typography w-full flex-1 *:data-[slot=alert]:first:mt-0">
     <h2 id="control-an-opencode-session-from-grove">Control an OpenCode session from Grove</h2>
-<p>OpenCode ships a headless HTTP server. Grove starts <code>opencode serve</code> on loopback, creates a session against it and follows that session's events, so you steer the work from the web dashboard, the <abbr title="Terminal User Interface">TUI</abbr> or <abbr title="Model Context Protocol">MCP</abbr>.</p>
+<p>OpenCode 2 ships a headless HTTP server. Grove starts <code>opencode serve</code> on loopback, opens a session on it and follows that session's events, so you steer the work from the web dashboard, the <abbr title="Terminal User Interface">TUI</abbr> or <abbr title="Model Context Protocol">MCP</abbr>.</p>
 <ul>
-<li><strong>The server is Grove's, and so is the session.</strong> Grove spawns the server, reads the address it prints and owns the session it creates on it.</li>
-<li><strong>A message is confirmed by the reply.</strong> The prompt route answers with the assistant turn itself, so delivery is evidence rather than an acknowledgement.</li>
-<li><strong>Interrupt aborts the running turn.</strong> A long tool call stops without ending the session.</li>
-<li><strong>Approvals come to you.</strong> Grove answers a pending permission request with once, always or reject.</li>
-<li><strong>Compact and commands are the server's own verbs.</strong> Grove asks OpenCode to summarize the session or run a discovered command rather than typing into a terminal.</li>
-<li><strong>Models come from the server.</strong> Grove reads the providers OpenCode itself reports, so the picker offers what this installation can actually run.</li>
+<li><strong>Grove needs OpenCode 2.</strong> OpenCode 1 served a different <abbr title="Application Programming Interface">API</abbr> and is no longer supported.</li>
+<li><strong>The server is Grove's.</strong> Grove starts it per workspace behind a password minted for that launch.</li>
+<li><strong>Grove names the session.</strong> OpenCode accepts the id Grove picks, so a workspace always knows which session is its own and a respawn continues it.</li>
+<li><strong>The session carries the workspace's title.</strong> OpenCode's own apps list it under the name it has in Grove, and renaming the workspace renames it there.</li>
+<li><strong>Your OpenCode setup is used as it is.</strong> Providers, models, agents, skills, <abbr title="Model Context Protocol">MCP</abbr> servers and permissions come from your own OpenCode configuration.</li>
+<li><strong>Reasoning is a closed thought row.</strong> What the model worked out between two tool calls sits with those calls and opens on a click. It is not printed as a reply.</li>
+<li><strong>The working line says what the step is.</strong> Thinking, writing, or the tool that is running and what it was given, as OpenCode's own app shows it.</li>
+<li><strong>A message is queued, then delivered.</strong> OpenCode accepts a prompt into the session's inbox and the agent picks it up at its next step.</li>
+<li><strong>Interrupt stops the running agent.</strong> A long tool call ends without ending the session.</li>
+<li><strong>Approvals and questions come to you.</strong> Grove shows a permission request or a question form and sends your answer back.</li>
+<li><strong>Compact, commands and model switches are the server's own verbs.</strong> Nothing is typed into a terminal.</li>
+<li><strong><a href="../configure-agents/#grove-commands">Grove commands</a> run here too.</strong> Each step waits for the server to say the agent has stopped.</li>
+<li><strong>The first task waits for the greeting.</strong> Grove greets a new session before it sends your task, and queues the task behind that greeting so the two are never answered as one. Every later message steers: OpenCode hands it to the agent before its next model call, even while it is working.</li>
+<li><strong>A fork copies the conversation into a new worktree.</strong> The source session is left untouched.</li>
+<li><strong>A conversation can move in from another agent.</strong> Fork a Claude Code or Codex workspace onto an OpenCode agent and it carries on from the same history.</li>
+<li><strong>Grove's own tools reach the agent.</strong> Grove adds its <abbr title="Model Context Protocol">MCP</abbr> server to the configuration of the server it starts, for that workspace only, and writes nothing to your files.</li>
+<li><strong>The todo list shows up.</strong> OpenCode's todo tool is off by default. A native session switches it on for itself, and the checklist renders in Grove.</li>
 </ul>
 <h2 id="where-grove-reads-and-writes">Where Grove reads and writes</h2>
 <p>OpenCode keeps every session in one database and serves it over HTTP. Grove talks to the server it started and reads the database without ever writing to it.</p>
 <pre class="mermaid"><code>flowchart LR
     G["Grove worker"] --&gt;|"HTTP, per-launch password"| S["opencode serve"]
-    S --&gt;|"SSE /event"| G
+    S --&gt;|"events"| G
     S --&gt;|"writes"| DB["opencode/opencode.db"]
     DB --&gt;|"read only"| D["Grove daemon"]</code></pre>
 <ul>
-<li><strong>The server is loopback only</strong> and guarded by a password minted for that launch, so nothing else on the host can drive it.</li>
-<li><strong>Messages, interrupts, compaction and approvals are the server's own routes</strong>, and its event stream is filtered to the session Grove owns.</li>
-<li><strong>The transcript is read from the shared database</strong>, read only, so your history stays OpenCode's to manage.</li>
-<li><strong>Grove passes no <abbr title="Model Context Protocol">MCP</abbr> server or hooks to OpenCode.</strong> The first-turn brief and every reminder arrive as messages.</li>
+<li><strong>The server is loopback only.</strong> Nothing else on the host can drive it without the password.</li>
+<li><strong>The event stream is shared by every session on the server.</strong> Grove acts on its own session and on the sub-agents that session starts.</li>
+<li><strong>The transcript is read from the shared database.</strong> Your history stays OpenCode's to manage, and a paused or killed workspace does not take its transcript with it.</li>
 </ul>
-<h2 id="one-server-many-sessions">One server, many sessions</h2>
-<p>This is the difference from the two adapters that speak over a pipe. A pipe is one session by construction. An OpenCode server hosts many, so Grove filters its event stream to the session it owns and ignores every frame belonging to another.</p>
-<p>That shapes two things you can see. Grove reads the session your workspace created and no other, even when the same server is busy elsewhere. And the transcript lives in one shared database rather than a file per session.</p>
-<h2 id="the-database-is-read-only">The database is read only</h2>
-<p>OpenCode keeps every session on the host in a single SQLite database. Grove opens it read only and never writes to it, so your history stays OpenCode's to manage.</p>
-<p>The practical consequence is that a paused or killed workspace does not take its transcript with it. The record stays where OpenCode put it.</p>
-<h2 id="known-limitations">Known limitations</h2>
-<ul>
-<li><strong>A failed tool can leave the turn unfinished.</strong> Measured on OpenCode 1.18.18, a tool call that fails stays reported as running and the turn does not settle. Interrupt is the way out.</li>
-<li><strong>Grove targets the stable routes.</strong> The newer <code>/api</code> routes accept a custom provider and then fail after the request has already succeeded, so Grove does not use them.</li>
-<li><strong>Permission policy stays OpenCode's.</strong> Grove answers a prompt when one arrives. It does not set the policy that decides whether one arrives at all.</li>
-</ul>
-<h2 id="configuration">Configuration</h2>
-<div class="language-json codehilite"><span class="filename">.grove/config.json</span><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">&quot;agents&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;command&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;kind&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="w"> </span><span class="p">}</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">}</span>
+<h2 id="what-the-dashboard-shows">What the dashboard shows</h2>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th>You see</th>
+<th>Where it comes from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Working, waiting, blocked or failed</td>
+<td>OpenCode closes every run with a marker naming how it ended</td>
+</tr>
+<tr>
+<td>Tool cards with a duration and an exit code</td>
+<td>OpenCode times each call and records a shell command's exit status</td>
+</tr>
+<tr>
+<td>File edits as diffs</td>
+<td>The <code>edit</code> and <code>write</code> tools</td>
+</tr>
+<tr>
+<td>Questions as choice cards</td>
+<td>The <code>question</code> tool and the form OpenCode raises for it</td>
+</tr>
+<tr>
+<td>A compaction marker with its summary</td>
+<td>OpenCode's own compaction record</td>
+</tr>
+<tr>
+<td>The todo checklist</td>
+<td>The <code>todowrite</code> tool</td>
+</tr>
+<tr>
+<td>Messages still waiting to be delivered</td>
+<td>OpenCode's own inbox, which holds a message until the agent takes it</td>
+</tr>
+<tr>
+<td>Sub-agents under their parent</td>
+<td>Each sub-agent is a session of its own that names its parent</td>
+</tr>
+<tr>
+<td>Grove's reminders and mail from other agents as notices</td>
+<td>Grove fences both, so neither counts as something you typed</td>
+</tr>
+<tr>
+<td>Cost, time to first token and the context meter</td>
+<td>Events from the owned server, on a native session only</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="native-and-terminal">Native and terminal</h2>
+<p>A native session is the default and gives you every control above. The terminal twin <code>opencode-terminal</code> runs OpenCode's own <abbr title="Terminal User Interface">TUI</abbr> in the pane instead.</p>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th></th>
+<th>Native <code>opencode</code></th>
+<th>Terminal <code>opencode-terminal</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>First task</td>
+<td>Sent as the first prompt</td>
+<td>Passed as <code>--prompt</code></td>
+</tr>
+<tr>
+<td>Model at launch</td>
+<td>The model you pick</td>
+<td>OpenCode's configured model</td>
+</tr>
+<tr>
+<td>Interrupt, compact, switch model from Grove</td>
+<td>Yes</td>
+<td>No, use the <abbr title="Terminal User Interface">TUI</abbr></td>
+</tr>
+<tr>
+<td>Answer approvals from Grove</td>
+<td>Yes</td>
+<td>No, answer in the <abbr title="Terminal User Interface">TUI</abbr></td>
+</tr>
+<tr>
+<td>Fork</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Take a conversation from another agent</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Resume another session by id</td>
+<td>No, a native launch opens its own</td>
+<td>Yes, with <code>--session</code></td>
+</tr>
+<tr>
+<td>Respawn after a crash</td>
+<td>Continues the same session</td>
+<td>Continues the same session</td>
+</tr>
+</tbody>
+</table></div>
+<p>OpenCode 2's <abbr title="Terminal User Interface">TUI</abbr> takes no model flag, so a terminal session starts on the model in your OpenCode configuration and you switch inside the <abbr title="Terminal User Interface">TUI</abbr>.</p>
+<h2 id="move-a-conversation-into-opencode">Move a conversation into OpenCode</h2>
+<p>Fork a workspace onto an OpenCode agent and OpenCode continues the other agent's conversation in a new worktree. The source workspace keeps running.</p>
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>grove<span class="w"> </span>fork<span class="w"> </span>a1b2<span class="w"> </span>--agent<span class="w"> </span>opencode
 </span></code></pre></div>
-<p>Pick a model and an agent per workspace with <code>GROVE_OPENCODE_MODEL</code> and <code>GROVE_OPENCODE_AGENT</code> on the agent's own <code>env</code>. Leave both unset and Grove uses the model and default agent from your OpenCode configuration.</p>
+<p>In the web app, open a workspace's options menu, choose <strong>Fork conversation</strong> and pick the agent under <strong>Another agent</strong>.</p>
+<p>Grove reads the source conversation with the reader it already uses for that agent and hands it to OpenCode's own <code>session import</code>. No transcript file is converted, and the source is never written.</p>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th>Carried</th>
+<th>How it arrives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Your prompts and the agent's replies</td>
+<td>As they were, in order and with their times</td>
+</tr>
+<tr>
+<td>Tool calls with their arguments and results</td>
+<td>Under OpenCode's own tool names where it has the tool, so the agent keeps calling tools that exist</td>
+</tr>
+<tr>
+<td>A failed tool call</td>
+<td>As a failed call with its error text</td>
+</tr>
+<tr>
+<td>A compaction</td>
+<td>As a compaction with its summary, so OpenCode sends the summary and what followed</td>
+</tr>
+<tr>
+<td>Grove's notices and mail from other agents</td>
+<td>As notices, never as something you typed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Not carried:</p>
+<ul>
+<li><strong>Reasoning.</strong> Claude Code records a signature without the text, and a provider may refuse reasoning it did not sign.</li>
+<li><strong>Sub-agent transcripts.</strong> The call that started a sub-agent and its result are carried. The sub-agent's own session is not.</li>
+<li><strong>Images and other attachments.</strong> Only text moves.</li>
+<li><strong>Uncommitted changes.</strong> A fork branches from the source's branch.</li>
+<li><strong>A tool call still running at the moment of the fork.</strong> It arrives as a failed call that says so.</li>
+</ul>
+<p>The new session starts on the OpenCode agent's default model. Grove fails the fork if OpenCode stores fewer messages than it was given, so a workspace never launches into a partial history.</p>
+<p>Moving a conversation out of OpenCode into another agent is not supported yet.</p>
+<h2 id="permissions">Permissions</h2>
+<p>OpenCode decides when to ask. Grove answers a request with once, always or reject.</p>
+<p>Add <code>--auto</code> to the command to approve every request that your OpenCode rules do not deny. A terminal session passes the flag to the <abbr title="Terminal User Interface">TUI</abbr>. A native session answers each request once on your behalf, because <code>opencode serve</code> does not accept the flag.</p>
 <div class="language-json codehilite"><span class="filename">.grove/config.json</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">&quot;agents&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="p">{</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">      </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode-review&quot;</span><span class="p">,</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">      </span><span class="nt">&quot;command&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">      </span><span class="nt">&quot;kind&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">      </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;GROVE_OPENCODE_AGENT&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;plan&quot;</span><span class="w"> </span><span class="p">}</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span><span class="p">]</span>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="p">}</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;command&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode --auto&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;kind&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="w"> </span><span class="p">}</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>A model reads as <code>provider/model</code>, matching OpenCode's own configuration. Grove forwards whatever you name without validating it.</p>
+<p><code>--auto</code> lets the agent run commands and edit files without asking. Deny rules in your OpenCode configuration still apply.</p>
+<h2 id="configuration">Configuration</h2>
+<div class="language-json codehilite"><span class="filename">.grove/config.json</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">&quot;agents&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;command&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;kind&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="w"> </span><span class="p">}</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>Pick a model in the create form, or pin one for an agent with <code>GROVE_OPENCODE_MODEL</code> on its <code>env</code>. Pin an OpenCode agent with <code>GROVE_OPENCODE_AGENT</code>. Leave both unset and Grove uses the model and default agent from your OpenCode configuration.</p>
+<div class="language-json codehilite"><span class="filename">.grove/config.json</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">&quot;agents&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="p">{</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="nt">&quot;name&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode-review&quot;</span><span class="p">,</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="nt">&quot;command&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="nt">&quot;kind&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;opencode&quot;</span><span class="p">,</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">      </span><span class="nt">&quot;env&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;GROVE_OPENCODE_AGENT&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;plan&quot;</span><span class="w"> </span><span class="p">}</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">  </span><span class="p">]</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>A model reads as <code>provider/model</code>, the ids <code>opencode models</code> prints. Add <code>#variant</code> to select a reasoning variant that model offers. Grove forwards whatever you name without validating it.</p>
+<h2 id="traces">Traces</h2>
+<p>With <a href="../features-telemetry/">telemetry</a> enabled, Grove exports an OpenCode session to your OpenTelemetry backend as a trace of its own making.</p>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th>Span</th>
+<th>What it carries</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>One agent span per turn</td>
+<td>The turn's whole duration</td>
+</tr>
+<tr>
+<td>One generation span per model call</td>
+<td>The model, token counts with cache and reasoning, the time the call started, its first token and its end</td>
+</tr>
+<tr>
+<td>One tool span per call</td>
+<td>Arguments, result and duration</td>
+</tr>
+</tbody>
+</table></div>
+<p>Nothing else records an OpenCode session's content, so Grove owns it without being told. If you add an emitter of your own, hand the content back.</p>
+<div class="language-json codehilite"><span class="filename">.grove/config.json</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">&quot;telemetry&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">&quot;content_owner&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;opencode&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;external&quot;</span><span class="w"> </span><span class="p">}</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="p">}</span>
+</span></code></pre></div>
+<p>OpenCode measures each model call, so a generation span here has a real width. Claude Code and Codex stamp a message once, and theirs are zero wide.</p>
+<h2 id="known-limitations">Known limitations</h2>
+<ul>
+<li><strong>No effort control.</strong> OpenCode names its reasoning variants for each model, so Grove offers no single effort ladder. Select a variant with the model id instead.</li>
+<li><strong>A terminal session has a todo list only if you enable it.</strong> Set <code>experimental.todo</code> to <code>true</code> in your OpenCode configuration. A native session needs nothing.</li>
+<li><strong>A remote workspace has no mirrored transcript.</strong> The database is written in place and cannot be copied as it grows.</li>
+<li><strong>OpenCode acknowledges any model id.</strong> A mistyped model is accepted and fails on the next request.</li>
+</ul>
 <h2 id="see-also">See also</h2>
 <ul>
-<li><a href="../configure-agents/">Agents</a>: choosing between native, headed and headless.</li>
-<li><a href="../agents-claude-code/">Claude Code</a> and <a href="../agents-codex/">Codex</a>: the other native adapters.</li>
-<li><a href="../features-activity/">Agent activity and sessions</a>: what the transcript unlocks.</li>
+<li><a href="../configure-agents/">Agents</a> compares native, headed and headless launches.</li>
+<li><a href="../agents-claude-code/">Claude Code</a> and <a href="../agents-codex/">Codex</a> are the other native adapters.</li>
+<li><a href="../features-activity/">Agent activity and sessions</a> covers what the transcript unlocks.</li>
 </ul>
   </div>
 </article>
@@ -2234,6 +2557,30 @@ A model reads as `provider/model`, matching OpenCode&#39;s own configuration. Gr
             
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../use-setup/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21.64 3.64l-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72M14 7l3 3M5 6v4m14 4v4M10 2v2M7 8H3m18 8h-4M11 3H9"/></svg>
+
+        
+        Setup
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     
     <button data-slot="collapsible-trigger" data-sidebar="menu-button" data-size="default" data-active="false"
         class="peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate hover:bg-sidebar-accent hover:text-sidebar-accent-foreground min-h-8 text-[0.8rem] font-normal leading-tight"
@@ -2311,7 +2658,7 @@ A model reads as `provider/model`, matching OpenCode&#39;s own configuration. Gr
         data-size="default" href="../use-webapp/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
-        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8m-2 4v-3.96v3.15M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></g></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10 14v4m8-13a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7m-4 4h4"/><rect width="7" height="12" x="15" y="9" rx="2"/></g></svg>
 
         
         Web Dashboard
@@ -3604,24 +3951,31 @@ A model reads as `provider/model`, matching OpenCode&#39;s own configuration. Gr
             </a>
             
             
-            <a href="#one-server-many-sessions"
+            <a href="#what-the-dashboard-shows"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="2">
-                One server, many sessions
+                What the dashboard shows
             </a>
             
             
-            <a href="#the-database-is-read-only"
+            <a href="#native-and-terminal"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="2">
-                The database is read only
+                Native and terminal
             </a>
             
             
-            <a href="#known-limitations"
+            <a href="#move-a-conversation-into-opencode"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="2">
-                Known limitations
+                Move a conversation into OpenCode
+            </a>
+            
+            
+            <a href="#permissions"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="2">
+                Permissions
             </a>
             
             
@@ -3629,6 +3983,20 @@ A model reads as `provider/model`, matching OpenCode&#39;s own configuration. Gr
                 class="mewbo-toc__link"
                 data-active="false" data-depth="2">
                 Configuration
+            </a>
+            
+            
+            <a href="#traces"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="2">
+                Traces
+            </a>
+            
+            
+            <a href="#known-limitations"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="2">
+                Known limitations
             </a>
             
             
