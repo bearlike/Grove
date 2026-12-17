@@ -90,13 +90,14 @@ describe("what a pill displays", () => {
     expect(placement).toContain('ariaLabel="Placement"');
   });
 
-  it("holds agent and profile in one menu, as two rows, the way project and placement share one", () => {
+  it("keeps agent and profile accessible even when the model list is empty", () => {
     const agent = readFileSync(`${CONTROLS_DIR}/agent-pill.tsx`, "utf8");
-    const row = readFileSync(`${CONTROLS_DIR}/control-row.tsx`, "utf8");
-    expect(agent).toContain("<LaunchPillMenu");
+    const model = readFileSync(`${CONTROLS_DIR}/model-pill.tsx`, "utf8");
     expect(agent).toContain('row="Agent"');
     expect(agent).toContain("<ProfilePill row />");
-    expect(row).not.toContain("<ProfilePill");
+    expect(model).toContain("{agent.rows}");
+    expect(model).toMatch(/<LaunchPillMenu[^>]*disabledReason=\{agent.disabledReason\}/);
+    expect(model).toMatch(/row="Model"[\s\S]*disabledReason=\{disabledReason\}/);
   });
 });
 

@@ -1239,7 +1239,7 @@ wheels = [
 
 [[package]]
 name = "mkdocs-shadcn-mewbo"
-version = "1.43.0"
+version = "1.44.0"
 source = { registry = "https://github.com/mewbo-com/mkdocs-shadcn/releases/expanded_assets/latest-master" }
 dependencies = [
     { name = "bottle" },
@@ -1248,9 +1248,9 @@ dependencies = [
     { name = "pygments" },
     { name = "pymdown-extensions" },
 ]
-sdist = { url = "https://github.com/mewbo-com/mkdocs-shadcn/releases/download/latest-master/mkdocs_shadcn_mewbo-1.43.0.tar.gz" }
+sdist = { url = "https://github.com/mewbo-com/mkdocs-shadcn/releases/download/latest-master/mkdocs_shadcn_mewbo-1.44.0.tar.gz" }
 wheels = [
-    { url = "https://github.com/mewbo-com/mkdocs-shadcn/releases/download/latest-master/mkdocs_shadcn_mewbo-1.43.0-py3-none-any.whl" },
+    { url = "https://github.com/mewbo-com/mkdocs-shadcn/releases/download/latest-master/mkdocs_shadcn_mewbo-1.44.0-py3-none-any.whl" },
 ]
 
 [[package]]

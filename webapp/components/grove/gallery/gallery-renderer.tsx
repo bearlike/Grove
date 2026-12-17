@@ -111,11 +111,10 @@ export function useGalleryRenderer(base: string | null): {
   return { frame, requestPreview, requestExport, exporting };
 }
 
-/** Save base64 PNG bytes as a download — no upload, no daemon round trip. */
-export function savePng(base64: string, filename: string): void {
+/** Save bytes the browser already holds as a download, with no daemon round trip. */
+export function saveBlob(blob: Blob, filename: string): void {
   if (typeof window === "undefined") return;
-  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+  const url = URL.createObjectURL(blob);
   const link = window.document.createElement("a");
   link.href = url;
   link.download = filename;
@@ -123,13 +122,13 @@ export function savePng(base64: string, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-/** Save a diagram's XML as its own `.drawio` — the bytes the daemon served, verbatim. */
+/** Save base64 PNG bytes as a download. */
+export function savePng(base64: string, filename: string): void {
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  saveBlob(new Blob([bytes], { type: "image/png" }), filename);
+}
+
+/** Save a diagram's XML as its own `.drawio`: the bytes the daemon served, verbatim. */
 export function saveDrawio(xml: string, filename: string): void {
-  if (typeof window === "undefined") return;
-  const url = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
-  const link = window.document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([xml], { type: "application/xml" }), filename);
 }

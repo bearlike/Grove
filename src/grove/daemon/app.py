@@ -50,7 +50,7 @@ from grove.core.agents import configure_transcript_caches, get_adapter, resolve_
 from grove.core.agents.base import SeedableAdapter
 from grove.core.agents.hook import HOOK_INGEST_ROUTE, ClaudeHook
 from grove.core.agents.registry import ModelProbeMemo
-from grove.core.auth import SessionStore
+from grove.core.auth import LOCAL_SUBJECT, SessionOrigin, SessionStore
 from grove.core.config import (
     DefaultsScope,
     GroveConfig,
@@ -70,7 +70,7 @@ from grove.core.contracts.activity import (
     WorkspaceActivityView,
 )
 from grove.core.contracts.agents import AgentSummaryView, ModelOptionView
-from grove.core.contracts.artifacts import ArtifactAttachRequest
+from grove.core.contracts.artifacts import ArtifactAttachRequest, ArtifactView
 from grove.core.contracts.assignment_events import AssignmentTicketEvent
 from grove.core.contracts.attachments import AttachmentUploadRequest, AttachmentView
 from grove.core.contracts.branch_info import BranchInfo
@@ -98,6 +98,7 @@ from grove.core.contracts.launch import (
     RuntimeOptionView,
 )
 from grove.core.contracts.live import LivePulseView
+from grove.core.contracts.mailboxes import HumanMailboxAddress, MailboxContact
 from grove.core.contracts.phase import PhaseView, SetPhaseRequest
 from grove.core.contracts.projects import AddProjectRequest, ProjectCandidatesView
 from grove.core.contracts.public import PublicWorkspaceView
@@ -184,10 +185,12 @@ from grove.core.idle import FreezeSpans, IdleRule, IdleWatcher
 from grove.core.issueops import AssigneePoller, IssueOpsEngine, TicketStatusPublisher
 from grove.core.launch_options import node_options, runtime_options
 from grove.core.loaded_source import LoadedSource
-from grove.core.mailboxes import MailboxDelivery
+from grove.core.mailbox_store import MailboxStore
+from grove.core.mailboxes import MailboxDelivery, MailboxHome
 from grove.core.manager import WorkspaceManager
 from grove.core.model_catalog import model_options
 from grove.core.native_owners import NativeOwnerRegistry
+from grove.core.notes import NoteStore
 from grove.core.notifications import NotificationBroker
 from grove.core.otel_resource import node_name
 from grove.core.pane_events import (
@@ -277,8 +280,10 @@ from grove.daemon.auth import (
 )
 from grove.daemon.federation import Federation, create_resolver
 from grove.daemon.fleet_digest import FleetDigestRouter
+from grove.daemon.inbox import InboxRouter
 from grove.daemon.mailbox_socket import MailboxSocket
-from grove.daemon.mailboxes import MailboxRouter, OwnerSteerClient
+from grove.daemon.mailboxes import ArtifactLookup, MailboxRouter, OwnerSteerClient
+from grove.daemon.notes import NoteRouter
 from grove.daemon.oidc import OidcVerifier
 from grove.daemon.repos import RepoRegistry
 from grove.daemon.request_audit import RequestAudit
@@ -830,6 +835,68 @@ def _trigger_fleet(registry: RepoRegistry) -> Fleet:
     return fleet
 
 
+def _people_contacts(auth_store: SessionStore, *, include_host: bool) -> list[MailboxContact]:
+    """Build directory rows for active signed-in people and optionally the host user.
+
+    Args:
+        auth_store: Session store holding active sign-ins.
+        include_host: Whether to include this host's own local mailbox.
+
+    Returns:
+        Contacts with ``provider="person"``, ``runtime="human"``, ``live=True``.
+    """
+    now = datetime.now(UTC)
+    seen: dict[tuple[str, str], str] = {}
+    for session in auth_store.list_sessions():
+        if session.origin != SessionOrigin.HUMAN or not session.is_active(now=now):
+            continue
+        key = (session.issuer, session.subject)
+        display = session.email or session.subject
+        # Prefer a verified email when another active session for the same person has one.
+        if key not in seen or (session.email and seen[key] == session.subject):
+            seen[key] = display
+    rows = [
+        MailboxContact(
+            address=HumanMailboxAddress.of(issuer, subject),
+            display_name=display,
+            provider="person",
+            runtime="human",
+            live=True,
+        )
+        for (issuer, subject), display in sorted(seen.items())
+    ]
+    if include_host:
+        rows.append(
+            MailboxContact(
+                address=HumanMailboxAddress.of("", LOCAL_SUBJECT),
+                display_name="This host's user",
+                provider="person",
+                runtime="human",
+                live=True,
+            )
+        )
+    return rows
+
+
+def _record_creator_issuer(store: JsonWorkspaceStore, issuer: str) -> None:
+    """Give workspaces created before ``created_issuer`` existed their creator's issuer.
+
+    Such a record names an OIDC person by subject alone, and a daemon accepts
+    one issuer, so that issuer is theirs. Without it ``owner_id`` would name a
+    mailbox nobody has. A no-op when people do not sign in here.
+
+    Args:
+        store: The persisted workspaces.
+        issuer: This daemon's configured OIDC issuer. Empty when there is none.
+    """
+    if not issuer:
+        return
+    for state in store.load_all():
+        if state.created_by != LOCAL_SUBJECT and not state.created_issuer:
+            state.created_issuer = issuer
+            store.save(state)
+
+
 def build_app(  # noqa: PLR0915
     *,
     cfg: GroveConfig,
@@ -838,6 +905,8 @@ def build_app(  # noqa: PLR0915
     history_store: WorkspaceHistoryStore | None = None,
     share_policy_store: SharePolicyStore | None = None,
     sidebar_pin_store: SidebarPinStore | None = None,
+    note_store: NoteStore | None = None,
+    mailbox_store: MailboxStore | None = None,
     notification_broker: NotificationBroker | None = None,
     release_checker: ReleaseChecker | None = None,
     issue_ops_engine: IssueOpsEngine | None = None,
@@ -853,6 +922,8 @@ def build_app(  # noqa: PLR0915
     inject one with a fake clock when they need to control TTLs. ``history_store``
     is likewise injectable so route tests can seed an isolated durable timeline.
     ``share_policy_store`` is likewise injectable so tests do not write user state.
+    ``note_store`` is likewise injectable so tests isolate the notes SQLite database.
+    ``mailbox_store`` is likewise injectable so tests isolate the inbox SQLite database.
     ``notification_broker`` is built from ``cfg.notifications`` if not supplied —
     tests inject one with a capturing channel to assert the edge-trigger wiring.
     ``status_publisher`` is built from ``cfg.issueops`` if not supplied (``None``
@@ -1126,28 +1197,6 @@ def build_app(  # noqa: PLR0915
     )
     auth_dep = [Depends(require_principal)]
     live_hub = LiveHub(native_owners)
-    mailbox_router = MailboxRouter(
-        owners=native_owners,
-        registry=registry,
-        store=store,
-        auth_dep=require_principal,
-        lifecycle=lifecycle,
-        live=live_hub,
-        # A remote owner's spool drop is the same edge a hook ingest POST is.
-        on_spooled=activity_runtime.hook,
-    )
-    # The batch's durable replay record, so a retried id after a restart replays.
-    delegation_journal = DelegationJournal()
-    fleet_digest_router = FleetDigestRouter(
-        digest=fleet_digest,
-        # Each recipient's send holds that recipient's lifecycle lock, exactly as
-        # the single send does, and never two at once.
-        batch=MailboxBatch(
-            MailboxDelivery(registry), hold=lifecycle.hold, journal=delegation_journal
-        ),
-        auth_dep=require_principal,
-    )
-    speech_router = SpeechRouter(OpenAISpeech(cfg.speech), auth_dep=require_principal)
     federation = Federation.build(
         cfg.federation,
         auth_dep=require_principal,
@@ -1158,6 +1207,60 @@ def build_app(  # noqa: PLR0915
         stream=sse_hub,
         next_seq=activity_service.next_seq,
     )
+    # A person reads mail where they sign in. A node keeps it only for people
+    # its own identity provider signs in; everybody else's goes up to the hub.
+    mailbox_home = MailboxHome(
+        node=cfg.federation.enabled and cfg.federation.node.role == "node",
+        issuer=cfg.auth.oidc.issuer,
+    )
+    resolved_mailbox_store = mailbox_store or MailboxStore()
+    mailbox_delivery = MailboxDelivery(registry, store=resolved_mailbox_store, home=mailbox_home)
+    _record_creator_issuer(store, cfg.auth.oidc.issuer)
+
+    def _publish_mailbox_changed(user_id: str) -> None:
+        sse_hub.publish(
+            DashboardEvent(
+                kind="mailbox_changed",
+                seq=activity_service.next_seq(),
+                detail={"user_id": user_id},
+            )
+        )
+
+    artifact_lookup = ArtifactLookup(
+        registry=registry,
+        store=store,
+        remote=federation.workspace_artifacts if federation is not None else None,
+    )
+    mailbox_router = MailboxRouter(
+        owners=native_owners,
+        registry=registry,
+        store=store,
+        auth_dep=require_principal,
+        lifecycle=lifecycle,
+        live=live_hub,
+        # A remote owner's spool drop is the same edge a hook ingest POST is.
+        on_spooled=activity_runtime.hook,
+        delivery=mailbox_delivery,
+        people=partial(_people_contacts, auth_store, include_host=not people_only),
+        artifacts=artifact_lookup,
+        on_mailbox_changed=_publish_mailbox_changed,
+    )
+    # The batch's durable replay record, so a retried id after a restart replays.
+    delegation_journal = DelegationJournal()
+    fleet_digest_router = FleetDigestRouter(
+        digest=fleet_digest,
+        # Each recipient's send holds that recipient's lifecycle lock, exactly as
+        # the single send does, and never two at once. A recipient on another
+        # host is carried there, as a single send's is by the federation proxy.
+        batch=MailboxBatch(
+            mailbox_delivery,
+            hold=lifecycle.hold,
+            journal=delegation_journal,
+            elsewhere=Federation.carrier(federation),
+        ),
+        auth_dep=require_principal,
+    )
+    speech_router = SpeechRouter(OpenAISpeech(cfg.speech), auth_dep=require_principal)
     mailbox_socket = (
         MailboxSocket(Path(path), mailbox_router.router())
         if (path := os.environ.get("GROVE_MAILBOX_SOCKET"))
@@ -1446,6 +1549,7 @@ def build_app(  # noqa: PLR0915
         session_store=auth_store,
         authenticate_caller=require_principal,
         resolve_create=create_resolver(registry, cfg),
+        keeps_person=mailbox_home.keeps,
     )
 
     if otlp_ingest is not None:
@@ -1476,6 +1580,17 @@ def build_app(  # noqa: PLR0915
     )
     app.include_router(mailbox_router.router())
     app.include_router(fleet_digest_router.router())
+    app.include_router(
+        InboxRouter(
+            store=resolved_mailbox_store,
+            home=mailbox_home,
+            delivery=mailbox_delivery,
+            lifecycle=lifecycle,
+            auth_dep=require_principal,
+            carrier=Federation.carrier(federation),
+            publish=_publish_mailbox_changed,
+        ).router()
+    )
     app.include_router(speech_router.router())
     app.include_router(
         SidebarPinRouter(
@@ -1485,6 +1600,10 @@ def build_app(  # noqa: PLR0915
             elsewhere=Federation.owned_elsewhere(federation),
             auth_dep=require_principal,
         ).router()
+    )
+    # Off /workspaces/{id}: that prefix forwards to the owning node; notes stay with the reader.
+    app.include_router(
+        NoteRouter(notes=note_store or NoteStore(), auth_dep=require_principal).router()
     )
     app.include_router(
         WatchRouter(
@@ -2365,9 +2484,13 @@ def build_app(  # noqa: PLR0915
         mgr = registry.get(req.repo_root)
         # The creator is whoever the daemon admitted, never a field the request
         # could carry: a client cannot create a workspace in somebody else's name.
-        creator = principal_of(request).subject
+        caller = principal_of(request)
         try:
-            state = await lifecycle.run(None, partial(mgr.create, created_by=creator), req)
+            state = await lifecycle.run(
+                None,
+                partial(mgr.create, created_by=caller.subject, created_issuer=caller.issuer),
+                req,
+            )
         except GroveError as exc:
             raise _grove_error_to_http(exc) from exc
         return WorkspaceStateView.from_state(state)
@@ -2633,11 +2756,18 @@ def build_app(  # noqa: PLR0915
         ``session_seed_failed`` when it refused the conversation.
         """
         mgr = _manager_for(ws_id)
-        creator = principal_of(request).subject
+        caller = principal_of(request)
         agent_name = body.agent_name if body is not None else None
         try:
             state = await lifecycle.run(
-                None, partial(mgr.fork, agent_name=agent_name, created_by=creator), ws_id
+                None,
+                partial(
+                    mgr.fork,
+                    agent_name=agent_name,
+                    created_by=caller.subject,
+                    created_issuer=caller.issuer,
+                ),
+                ws_id,
             )
         except GroveError as exc:
             raise _grove_error_to_http(exc) from exc
@@ -4684,6 +4814,23 @@ def build_app(  # noqa: PLR0915
 
     # ─── artifacts: files and links a workspace hands back ───────────────────
 
+    @app.get(
+        "/workspaces/{ws_id}/artifacts",
+        response_model=list[ArtifactView],
+        dependencies=auth_dep,
+    )
+    async def list_artifacts(ws_id: str) -> list[ArtifactView]:
+        """Every attached artifact with its file's last-modified time.
+
+        The workspace view already carries the refs. This adds the one thing
+        only a look at the disk can say, read per request and never stored.
+        """
+        mgr = _manager_for(ws_id)
+        try:
+            return list(await asyncio.to_thread(mgr.list_artifacts, ws_id))
+        except GroveError as exc:
+            raise _grove_error_to_http(exc) from exc
+
     @app.post(
         "/workspaces/{ws_id}/artifacts",
         response_model=WorkspaceStateView,
@@ -4710,19 +4857,55 @@ def build_app(  # noqa: PLR0915
         dependencies=auth_dep,
     )
     async def detach_artifact(
-        ws_id: str, ref: Annotated[str, Query(min_length=1, max_length=4096)]
+        ws_id: str,
+        ref: Annotated[str, Query(min_length=1, max_length=4096)],
+        delete_file: bool = False,
     ) -> WorkspaceStateView:
         """Remove an artifact by its id or by the target it was attached with.
 
         ``ref`` is a query parameter because a target is a path or a URL, and
-        neither survives as one path segment. Idempotent.
+        neither survives as one path segment. Idempotent. ``delete_file`` also
+        deletes a file artifact's file, under the same allowed-directory check
+        a read makes; a file outside them is 404 and nothing is detached.
         """
         mgr = _manager_for(ws_id)
         try:
-            state = await asyncio.to_thread(mgr.detach_artifact, ws_id, ref)
+            state = await asyncio.to_thread(
+                mgr.detach_artifact, ws_id, ref, delete_file=delete_file
+            )
         except GroveError as exc:
             raise _grove_error_to_http(exc) from exc
         return WorkspaceStateView.from_state(state)
+
+    async def _set_artifact_pin(ws_id: str, artifact_id: str, pinned: bool) -> WorkspaceStateView:
+        """Both pin verbs: the same engine call with the flag the method names."""
+        mgr = _manager_for(ws_id)
+        try:
+            state = await asyncio.to_thread(mgr.set_artifact_pin, ws_id, artifact_id, pinned)
+        except GroveError as exc:
+            raise _grove_error_to_http(exc) from exc
+        return WorkspaceStateView.from_state(state)
+
+    @app.put(
+        "/workspaces/{ws_id}/artifacts/{artifact_id}/pin",
+        response_model=WorkspaceStateView,
+        dependencies=auth_dep,
+    )
+    async def pin_artifact(ws_id: str, artifact_id: str) -> WorkspaceStateView:
+        """Pin an artifact to the top of the workspace's list. Idempotent.
+
+        An artifact starts unpinned. An unknown id is 404 ``artifact_unavailable``.
+        """
+        return await _set_artifact_pin(ws_id, artifact_id, True)
+
+    @app.delete(
+        "/workspaces/{ws_id}/artifacts/{artifact_id}/pin",
+        response_model=WorkspaceStateView,
+        dependencies=auth_dep,
+    )
+    async def unpin_artifact(ws_id: str, artifact_id: str) -> WorkspaceStateView:
+        """Unpin an artifact. It stays attached. Idempotent."""
+        return await _set_artifact_pin(ws_id, artifact_id, False)
 
     @app.get(
         "/workspaces/{ws_id}/artifacts/{artifact_id}/content",
@@ -4730,8 +4913,16 @@ def build_app(  # noqa: PLR0915
         response_class=Response,
         responses={200: {"content": {"application/octet-stream": {}}}},
     )
-    async def read_artifact_content(ws_id: str, artifact_id: str) -> Response:
+    async def read_artifact_content(
+        ws_id: str,
+        artifact_id: str,
+        if_none_match: Annotated[str | None, Header()] = None,
+    ) -> Response:
         """The current bytes of one attached file artifact.
+
+        The ``ETag`` is the file's modification time and size. A viewer that
+        polls sends it back as ``If-None-Match`` and gets a bodiless 304 while
+        the file is unchanged, which costs one ``stat`` and no read.
 
         Only an attached artifact is addressable, so a client never names a
         path, and the engine re-checks the allowed directories on every read.
@@ -4743,6 +4934,13 @@ def build_app(  # noqa: PLR0915
         """
         mgr = _manager_for(ws_id)
         try:
+            if if_none_match is not None:
+                current = await asyncio.to_thread(mgr.artifact_version, ws_id, artifact_id)
+                if if_none_match == f'"{current}"':
+                    return Response(
+                        status_code=304,
+                        headers={"ETag": if_none_match, "Cache-Control": "no-store"},
+                    )
             content = await asyncio.to_thread(mgr.read_artifact, ws_id, artifact_id)
         except GroveError as exc:
             raise _grove_error_to_http(exc) from exc
@@ -4753,6 +4951,7 @@ def build_app(  # noqa: PLR0915
                 "X-Content-Type-Options": "nosniff",
                 "Content-Disposition": f"attachment; filename*=UTF-8''{quote(content.name)}",
                 "Cache-Control": "no-store",
+                "ETag": f'"{content.version}"',
             },
         )
 

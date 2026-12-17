@@ -19,7 +19,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from grove.core.auth import LOCAL_SUBJECT, ChallengeState, PairingChallenge, Session
+from grove.core.auth import (
+    LOCAL_SUBJECT,
+    ChallengePurpose,
+    ChallengeState,
+    PairingChallenge,
+    Session,
+)
 
 _FROZEN = ConfigDict(frozen=True, extra="forbid")
 
@@ -35,6 +41,7 @@ class PairingChallengeView(BaseModel):
     created_at: datetime
     expires_at: datetime
     state: ChallengeState
+    purpose: ChallengePurpose = ChallengePurpose.PAIR
 
     @classmethod
     def from_engine(cls, c: PairingChallenge) -> PairingChallengeView:
@@ -45,6 +52,7 @@ class PairingChallengeView(BaseModel):
             created_at=c.created_at,
             expires_at=c.expires_at,
             state=c.state,
+            purpose=c.purpose,
         )
 
 
@@ -58,6 +66,8 @@ class PairResultView(BaseModel):
     token: str | None = None
     expires_at: datetime | None = None
     """Session expiry — set alongside ``token`` on consume so callers can plan refresh."""
+    subject: str | None = None
+    email: str | None = None
 
     @classmethod
     def pending(cls, c: PairingChallenge) -> PairResultView:
@@ -70,6 +80,8 @@ class PairResultView(BaseModel):
             state=c.state,
             token=token,
             expires_at=session.expires_at,
+            subject=session.subject or None,
+            email=session.email or None,
         )
 
 
@@ -88,6 +100,12 @@ class SessionView(BaseModel):
     # ``local``. A client compares it with ``WorkspaceView.created_by`` to tell
     # its own work from everyone else's.
     subject: str = LOCAL_SUBJECT
+    # Verified email captured at sign-in for human-readable display; ``None``
+    # for host/paired sessions or providers that omit a verified email.
+    email: str | None = None
+    # ``True`` for interactive/host sessions whose expiry slides on use;
+    # ``False`` for fixed-expiry API tokens.
+    sliding: bool | None = None
 
     @classmethod
     def from_engine(cls, s: Session) -> SessionView:
@@ -99,10 +117,14 @@ class SessionView(BaseModel):
             last_seen_at=s.last_seen_at,
             revoked=s.revoked_at is not None,
             subject=s.subject or LOCAL_SUBJECT,
+            email=s.email or None,
+            sliding=s.sliding,
         )
 
     @classmethod
-    def of_principal(cls, *, subject: str, token_id: str, expires_at: datetime) -> SessionView:
+    def of_principal(
+        cls, *, subject: str, token_id: str, expires_at: datetime, email: str = ""
+    ) -> SessionView:
         """A caller that presented an ID token directly holds no Grove session; describe it."""
         return cls(
             session_id=UUID(int=0),
@@ -111,6 +133,7 @@ class SessionView(BaseModel):
             expires_at=expires_at,
             last_seen_at=expires_at,
             subject=subject,
+            email=email or None,
         )
 
 
@@ -131,6 +154,30 @@ class SignInView(BaseModel):
     token: str
     expires_at: datetime
     subject: str
+    email: str | None = None
+
+
+class CreateTokenRequest(BaseModel):
+    """``POST /auth/tokens`` body: name and lifetime for a per-person API token."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1, max_length=128)
+    expires_in_days: int = Field(default=30, ge=1, le=365)
+
+
+class CreatedTokenView(BaseModel):
+    """A newly minted per-person API token — plaintext ``token`` is returned once."""
+
+    model_config = _FROZEN
+
+    session_id: UUID
+    label: str
+    token: str
+    created_at: datetime
+    expires_at: datetime
+    subject: str
+    email: str | None = None
 
 
 class PairRequest(BaseModel):
@@ -139,6 +186,7 @@ class PairRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     label: str
+    purpose: ChallengePurpose = ChallengePurpose.PAIR
 
 
 class AuthErrorEnvelope(BaseModel):

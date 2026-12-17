@@ -7,6 +7,7 @@ Side effects (clock, RNG, file path) are injected so the tests run hermetic.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 import stat
@@ -18,12 +19,15 @@ import pytest
 
 from grove.core.auth import (
     TOKEN_PREFIX,
+    ChallengePurpose,
     ChallengeState,
     Session,
+    SessionOrigin,
     SessionStore,
 )
 from grove.core.errors import (
     AuthInvalidToken,
+    AuthModeConflict,
     AuthRateLimited,
     AuthStoreUnreadable,
     GroveError,
@@ -578,3 +582,123 @@ def test_validating_an_unchanged_file_never_re_reads_it(store_path: Path) -> Non
     for _ in range(100):
         store.validate(token)
     assert store._file.decodes == decoded
+
+
+def test_session_origin_distinguishes_local_paired_and_human_across_reload(
+    store_path: Path,
+) -> None:
+    store, clock = _fresh_store(store_path)
+    local_tok = store.mint_local("native-worker-1234")
+    paired_session = _pair(store, "laptop")
+    human_tok = store.mint_human("browser", subject="sub-123", issuer="https://id.example.com")
+
+    reloaded, _ = _fresh_store(store_path, clock=clock)
+    assert reloaded.validate(local_tok).origin == SessionOrigin.LOCAL
+    assert reloaded.validate(human_tok).origin == SessionOrigin.HUMAN
+    by_id = {s.session_id: s for s in reloaded.list_sessions()}
+    assert by_id[paired_session.session_id].origin == SessionOrigin.PAIRED
+
+
+def test_legacy_sessions_without_origin_decode_as_local_or_human(store_path: Path) -> None:
+    """Pre-origin sessions: empty subject decodes as LOCAL (host's own) so workers survive."""
+    clock = _ManualClock()
+    now = clock()
+    worker_tok = f"{TOKEN_PREFIX}workerlegacytoken"
+    human_tok = f"{TOKEN_PREFIX}humanlegacytoken"
+    v1_path = store_path.parent / "legacy_auth.json"
+    v1_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "challenges": [],
+                "sessions": [
+                    {
+                        "session_id": str(uuid4()),
+                        "label": "worker",
+                        "token_hash": hashlib.sha256(worker_tok.encode()).hexdigest(),
+                        "created_at": now.isoformat(),
+                        "expires_at": (now + timedelta(days=20)).isoformat(),
+                        "last_seen_at": now.isoformat(),
+                        "revoked_at": None,
+                    },
+                    {
+                        "session_id": str(uuid4()),
+                        "label": "browser",
+                        "token_hash": hashlib.sha256(human_tok.encode()).hexdigest(),
+                        "created_at": now.isoformat(),
+                        "expires_at": (now + timedelta(days=20)).isoformat(),
+                        "last_seen_at": now.isoformat(),
+                        "revoked_at": None,
+                        "subject": "alice",
+                        "issuer": "https://id.example.com",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    migrated, _ = _fresh_store(v1_path, clock=clock)
+    assert migrated.validate(worker_tok).origin == SessionOrigin.LOCAL
+    assert migrated.validate(human_tok).origin == SessionOrigin.HUMAN
+
+
+def test_login_challenge_mints_human_session_and_stays_separate_from_device_pairing(
+    store_path: Path,
+) -> None:
+    store, _ = _fresh_store(store_path)
+    login_ch = store.pair_init(label="cli", purpose=ChallengePurpose.LOGIN)
+    pair_ch = store.pair_init(label="phone", purpose=ChallengePurpose.PAIR)
+
+    # Host pairing list hides terminal login challenges.
+    assert [c.challenge_id for c in store.list_pending_challenges()] == [pair_ch.challenge_id]
+    # Host pair_approve refuses terminal login challenges; login_approve refuses pair challenges.
+    with pytest.raises(AuthModeConflict):
+        store.pair_approve(login_ch.challenge_id)
+    with pytest.raises(AuthModeConflict):
+        store.login_approve(pair_ch.challenge_id, subject="sub-1", issuer="https://id.example.com")
+
+    approved = store.login_approve(
+        login_ch.challenge_id,
+        subject="sub-1",
+        issuer="https://id.example.com",
+        email="alice@example.com",
+    )
+    assert approved.state == ChallengeState.APPROVED
+    consumed, token = store.pair_poll(login_ch.challenge_id)
+    assert consumed.state == ChallengeState.CONSUMED
+    assert token is not None
+    session = store.validate(token)
+    assert session.origin == SessionOrigin.HUMAN
+    assert (session.subject, session.issuer, session.email) == (
+        "sub-1",
+        "https://id.example.com",
+        "alice@example.com",
+    )
+
+
+def test_fixed_expiry_human_api_token_does_not_slide_on_use(store_path: Path) -> None:
+    store, clock = _fresh_store(store_path)
+    token = store.mint_human(
+        "ci-token",
+        subject="sub-1",
+        issuer="https://id.example.com",
+        email="alice@example.com",
+        ttl=timedelta(days=7),
+        sliding=False,
+    )
+    initial = store.validate(token)
+    assert initial.sliding is False
+    original_expiry = initial.expires_at
+
+    # Using the token past the last_seen throttle updates last_seen_at without sliding expires_at.
+    clock.advance(timedelta(days=3))
+    used = store.validate(token)
+    assert used.last_seen_at == clock()
+    assert used.expires_at == original_expiry
+
+    # Persists across reload and expires strictly at the original deadline.
+    reloaded, _ = _fresh_store(store_path, clock=clock)
+    assert reloaded.validate(token).sliding is False
+    clock.advance(timedelta(days=4, seconds=1))
+    with pytest.raises(AuthInvalidToken):
+        reloaded.validate(token)

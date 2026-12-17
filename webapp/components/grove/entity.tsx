@@ -1,6 +1,7 @@
-import { FolderGit2Icon, GitBranchIcon, MapPinIcon, ServerIcon } from "lucide-react";
+import { FolderGit2Icon, GitBranchIcon, MapPinIcon, MonitorIcon, ServerIcon } from "lucide-react";
 
 import { LoopingText } from "@/components/grove/overflow-text";
+import { nodeTone } from "@/lib/grove/adapters/nodes";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,12 +45,18 @@ function EntityLabel({
   value,
   Icon,
   mono,
+  tone,
+  spokenKind = kind,
   className = "",
 }: {
   kind: string;
   value: string;
   Icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
   mono: boolean;
+  /** An identity colour for the glyph and the name together. Absent, both keep their neutral tiers. */
+  tone?: string;
+  /** Word spoken to assistive tech and shown on hover; defaults to `kind`. */
+  spokenKind?: string;
   className?: string;
 }): React.ReactNode {
   return (
@@ -62,11 +69,13 @@ function EntityLabel({
     // landing and the winner being decided by stylesheet order.
     <span
       className={cn("inline-flex min-w-0 items-center gap-1", className)}
-      title={`${kind}: ${value}`}
+      title={`${spokenKind}: ${value}`}
+      // Inline, so it outranks a caller's text tier: the colour is the node's, not the surface's.
+      style={tone ? { color: tone } : undefined}
       data-testid={`entity-${kind.toLowerCase()}`}
     >
-      <Icon aria-hidden className="size-[1em] shrink-0 text-muted-foreground" />
-      <span className="sr-only">{kind}: </span>
+      <Icon aria-hidden className={cn("size-[1em] shrink-0", !tone && "text-muted-foreground")} />
+      <span className="sr-only">{spokenKind}: </span>
       {/* `LoopingText` rather than a bare `truncate`: inside a
           `ScannedTextScope` — the sidebar, and only the sidebar — an
           overflowing name loops instead of clipping, and everywhere else it
@@ -91,6 +100,7 @@ function EntityLabel({
  */
 export const PROJECT_GLYPH = FolderGit2Icon;
 export const BRANCH_GLYPH = GitBranchIcon;
+export const HOST_GLYPH = MonitorIcon;
 export const NODE_GLYPH = ServerIcon;
 
 /**
@@ -135,18 +145,34 @@ export function ProjectLabel({
 }
 
 /**
- * A machine in the fleet: the hub or one of its nodes. A server rather than
- * the launch row's network mark, because this names ONE machine a thing runs
- * on, where that control chooses among them.
+ * A machine in the fleet: this host (the hub, `MonitorIcon`) or a remote node
+ * (`ServerIcon`). Distinct silhouettes make it obvious at a glance which groups
+ * live on this machine and which live outside it.
+ *
+ * The one entity that carries a colour: several nodes hold the same project,
+ * so each machine keeps one identity colour (`nodeTone`) on its glyph and name.
  */
 export function NodeLabel({
   name,
+  host = false,
   className,
 }: {
   name: string;
+  /** True when this is the local host (the hub) rather than a remote node. */
+  host?: boolean;
   className?: string;
 }): React.ReactNode {
-  return <EntityLabel kind="Node" value={name} Icon={ServerIcon} mono={false} className={className} />;
+  return (
+    <EntityLabel
+      kind="Node"
+      spokenKind={host ? "Host" : "Remote node"}
+      value={name}
+      Icon={host ? HOST_GLYPH : NODE_GLYPH}
+      mono={false}
+      tone={nodeTone(name)}
+      className={className}
+    />
+  );
 }
 
 /** A git branch. Mono, because a branch name is an identifier the user may have to retype. */

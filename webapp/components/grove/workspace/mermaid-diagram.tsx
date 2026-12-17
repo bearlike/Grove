@@ -72,7 +72,7 @@ const MAX_SCALE = 4;
  * wide-gamut colour in `lab()`, which it does not parse either. Painting one
  * pixel and reading it back is the one path that always yields sRGB bytes.
  */
-function resolveColor(cssColor: string, fallback: string): string {
+function resolveColor(cssColor: string, fallback: string, host: HTMLElement = document.body): string {
   const canvas = document.createElement("canvas");
   canvas.width = 1;
   canvas.height = 1;
@@ -80,7 +80,7 @@ function resolveColor(cssColor: string, fallback: string): string {
   if (!context) return fallback;
   const probe = document.createElement("span");
   probe.style.color = cssColor;
-  document.body.appendChild(probe);
+  host.appendChild(probe);
   const computed = getComputedStyle(probe).color;
   probe.remove();
   context.fillStyle = computed;
@@ -104,19 +104,22 @@ function resolveColor(cssColor: string, fallback: string): string {
  *
  * @param isDark - Selects the rung that tops the stack; the tokens themselves are
  *   read live, so a retuned ladder needs no change here
+ * @param host - Where the tokens are read, so a diagram on a `.light-sheet`
+ *   takes that sheet's tokens and not the page's
  */
-function themeVariables(isDark: boolean) {
-  const well = resolveColor("var(--surface-sunken)", isDark ? "#000000" : "#e1e1e4");
-  const cluster = resolveColor("var(--surface-base)", isDark ? "#0e0e0e" : "#efeff1");
-  const raised = resolveColor("var(--surface-raised)", isDark ? "#212121" : "#ffffff");
-  const node = isDark ? resolveColor("var(--surface-overlay)", "#2f2f32") : raised;
+function themeVariables(isDark: boolean, host?: HTMLElement) {
+  const read = (cssColor: string, fallback: string) => resolveColor(cssColor, fallback, host);
+  const well = read("var(--surface-sunken)", isDark ? "#000000" : "#e1e1e4");
+  const cluster = read("var(--surface-base)", isDark ? "#0e0e0e" : "#efeff1");
+  const raised = read("var(--surface-raised)", isDark ? "#212121" : "#ffffff");
+  const node = isDark ? read("var(--surface-overlay)", "#2f2f32") : raised;
   const rowOdd = isDark ? raised : cluster;
   const rowEven = isDark
-    ? resolveColor("color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base))", "#181818")
-    : resolveColor("color-mix(in oklab, var(--surface-base) 50%, var(--surface-sunken))", "#e8e8eb");
-  const foreground = resolveColor("var(--foreground)", isDark ? "#ffffff" : "#09090b");
-  const mutedForeground = resolveColor("var(--muted-foreground)", isDark ? "#b4b4bc" : "#62626c");
-  const border = resolveColor("var(--surface-edge-source)", isDark ? "#3a3a40" : "#c4c4ca");
+    ? read("color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base))", "#181818")
+    : read("color-mix(in oklab, var(--surface-base) 50%, var(--surface-sunken))", "#e8e8eb");
+  const foreground = read("var(--foreground)", isDark ? "#ffffff" : "#09090b");
+  const mutedForeground = read("var(--muted-foreground)", isDark ? "#b4b4bc" : "#62626c");
+  const border = read("var(--surface-edge-source)", isDark ? "#3a3a40" : "#c4c4ca");
   return {
     darkMode: isDark,
     background: well,
@@ -170,7 +173,7 @@ const FORBIDDEN_LABEL_TAGS = ["img", "image", "picture", "source", "video", "aud
  *   diagrams on one page must differ
  * @throws Mermaid's parse or render error, which the caller shows as the fallback
  */
-async function renderWithMermaid({ id, code, isDark }: { id: string; code: string; isDark: boolean }) {
+async function renderWithMermaid({ id, code, isDark, host }: { id: string; code: string; isDark: boolean; host?: HTMLElement }) {
   const { default: mermaid } = await import("mermaid");
   mermaid.initialize({
     startOnLoad: false,
@@ -178,7 +181,7 @@ async function renderWithMermaid({ id, code, isDark }: { id: string; code: strin
     dompurifyConfig: { FORBID_TAGS: FORBIDDEN_LABEL_TAGS },
     suppressErrorRendering: true,
     theme: "base",
-    themeVariables: themeVariables(isDark),
+    themeVariables: themeVariables(isDark, host),
     fontFamily: "inherit",
     flowchart: { htmlLabels: false, useMaxWidth: true, curve: "basis" },
     sequence: { useMaxWidth: true },
@@ -547,6 +550,7 @@ const MermaidDiagramImpl: FC<MermaidDiagramProps> = ({
   const isDark = resolvedTheme === "dark";
   const svgId = `mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const renderKey = `${isDark}\n${code}`;
+  const skeleton = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState<
     | { key: string; svg: string; error: null }
     | { key: string; svg: null; error: Error }
@@ -556,7 +560,9 @@ const MermaidDiagramImpl: FC<MermaidDiagramProps> = ({
   useEffect(() => {
     if (streaming) return;
     let cancelled = false;
-    renderWithMermaid({ id: svgId, code, isDark }).then(
+    // The skeleton is on screen whenever this runs. A light sheet keeps the light theme on a dark page.
+    const host = skeleton.current ?? undefined;
+    renderWithMermaid({ id: svgId, code, isDark: isDark && !host?.closest(".light-sheet"), host }).then(
       (svg) => {
         if (!cancelled) setRendered({ key: renderKey, svg, error: null });
       },
@@ -577,6 +583,7 @@ const MermaidDiagramImpl: FC<MermaidDiagramProps> = ({
   if (!result) {
     return (
       <div
+        ref={skeleton}
         data-slot="mermaid-skeleton"
         aria-label="Rendering diagram"
         className={cn(

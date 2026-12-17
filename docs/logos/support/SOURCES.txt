@@ -1,6 +1,20 @@
 Support icon sources
 ====================
 
+The landing page and banners use transparent monochrome marks. The three
+agent marks reuse ../agent-displays/ (see SOURCES.txt and LICENSE there).
+
+- linear.svg, github.svg, gitea.svg, slack.svg: unmodified icons from
+  Simple Icons 13.21.0, CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+  https://registry.npmjs.org/simple-icons/-/simple-icons-13.21.0.tgz
+  SHA-256: 33e4e8c92f51bac4c4e88c3b2d98ad2b4faa91a00cbfdf24c894e8691a2e63ea
+- langfuse.svg: original paths from es/Langfuse/components/Mono.js in
+  @lobehub/icons 5.16.0, extracted into a standalone SVG. MIT, see
+  ../agent-displays/LICENSE and ../agent-displays/SOURCES.txt.
+
+Original full-colour tiles
+--------------------------
+
 These PNGs retain their individually edited shells and artwork. The only shared
 finishing pass is intentionally narrow:
 

@@ -36,9 +36,9 @@ if TYPE_CHECKING:
 #: on every session, so it is capped at 350 characters and a test holds the cap.
 FEATURE_HINT: Final = (
     "Offer a Grove feature when one fits, in passing and never as a blocker: attach files or "
-    "links as artifacts (PDF, CSV, images, diffs); mermaid in a reply renders in the web "
-    "transcript; draw.io diagrams for visuals to edit together; ticket and todo progress; "
-    "mailbox to other agents; image annotation in the web composer; the web app's "
+    "links as artifacts (PDF, CSV, images, diffs); mermaid renders in the web transcript; "
+    "draw.io diagrams to edit together; ticket and todo progress; mail to agents or the "
+    "user's Inbox; image annotation in the web composer; the web app's "
     '"Take the tour".'
 )
 

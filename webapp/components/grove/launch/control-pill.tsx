@@ -20,7 +20,7 @@ import {
   NetworkIcon,
 } from "lucide-react";
 
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
 import { MODEL_MENU_ROW, ModelMenuRowText } from "@/components/grove/model-menu";
 import { ModelRowBody, type ScoredModelOption } from "@/components/grove/model-option";
@@ -238,11 +238,9 @@ export interface LaunchPillProps {
   readonly children?: ReactNode;
   /**
    * Render as a ROW of a `LaunchPillMenu` rather than a pill: this label on
-   * the left, the value on the right (unless `rowValue` is false), and the
-   * list opening beside the menu.
+   * the left, the value on the right, and the list opening beside the menu.
    */
   readonly row?: string;
-  readonly rowValue?: boolean;
   /** A control beside the search field, such as the model list's sort menu. */
   readonly searchAccessory?: ReactNode;
   /** Widen the list for rows that carry trailing badges. */
@@ -295,7 +293,6 @@ export function LaunchPill({
   leading,
   children,
   row,
-  rowValue = true,
   searchAccessory,
   wide = false,
 }: LaunchPillProps): ReactNode {
@@ -408,7 +405,7 @@ export function LaunchPill({
           data-pill={kind}
           className={cn(MODEL_MENU_ROW, "aria-invalid:text-destructive")}
         >
-          <ModelMenuRowText label={row} value={rowValue ? label : undefined} mark={rowValue ? leading : undefined} />
+          <ModelMenuRowText label={row} value={label} mark={leading} />
         </ModelSelectorTrigger>
       )}
       {/*
@@ -418,7 +415,9 @@ export function LaunchPill({
       */}
       <ModelSelectorContent
         className={wide ? "w-96" : "w-80"}
-        {...(row === undefined ? {} : { side: "right" as const })}
+        side={row ? "right" : "bottom"}
+        align={row ? "center" : "start"}
+        collisionPadding={24}
       >
         {searchNoun === undefined ? (
           // cmdk anchors list navigation on its input, so an unsearchable list
@@ -487,6 +486,7 @@ export function LaunchPillMenu({
   kind,
   ariaLabel,
   label,
+  prefix,
   leading,
   disabledReason,
   error,
@@ -497,6 +497,7 @@ export function LaunchPillMenu({
   readonly ariaLabel: string;
   /** The closed trigger's visible value. */
   readonly label: string;
+  readonly prefix?: string;
   readonly leading?: ReactNode;
   readonly disabledReason?: string;
   readonly error?: string | null;
@@ -505,6 +506,7 @@ export function LaunchPillMenu({
 }): ReactNode {
   const { openKind, setOpenKind } = usePillGroup();
   const unavailable = disabledReason !== undefined;
+  const title = `${ariaLabel}: ${prefix ? `${prefix} > ` : ""}${label}`;
 
   useEffect(() => {
     if (unavailable && openKind === kind) setOpenKind(null);
@@ -518,22 +520,23 @@ export function LaunchPillMenu({
         data-size="sm"
         aria-label={ariaLabel}
         aria-invalid={error != null}
-        title={
-          unavailable
-            ? disabledReason
-            : error != null
-              ? `${ariaLabel}: ${label} — ${error}`
-              : `${ariaLabel}: ${label}`
-        }
+        title={disabledReason ?? (error ? `${title} — ${error}` : title)}
         disabled={unavailable}
         data-pill={kind}
         className={cn(
           modelSelectorTriggerVariants({ variant: "outline", size: "sm" }),
-          "aria-invalid:text-destructive max-w-44 gap-2",
+          "aria-invalid:text-destructive min-w-0 gap-2",
+          kind === "model" ? "max-w-96" : "max-w-52",
         )}
       >
         <span className="flex min-w-0 items-center gap-1.5">
           {leading}
+          {prefix ? (
+            <>
+              <span className="max-w-[50%] truncate">{prefix}</span>
+              <ChevronRightIcon aria-hidden className="opacity-50" />
+            </>
+          ) : null}
           <span className="truncate">{label}</span>
         </span>
         <ChevronDownIcon className="size-4 opacity-50" />
@@ -541,6 +544,7 @@ export function LaunchPillMenu({
       <PopoverContent
         align="start"
         sideOffset={6}
+        collisionPadding={24}
         className="bg-popover flex w-72 flex-col rounded-xl p-1"
         aria-label={ariaLabel}
         data-pill-menu={kind}

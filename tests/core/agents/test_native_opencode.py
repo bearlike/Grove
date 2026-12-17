@@ -625,3 +625,22 @@ async def test_close_reaps_the_server_child(harness: _Harness) -> None:
     await owner.close()
 
     assert process.returncode is not None
+
+
+@pytest.mark.asyncio
+async def test_standing_form_is_cleared_when_run_ends_or_owner_closes(harness: _Harness) -> None:
+    harness.server.events = [
+        {"type": "form.created", "data": {"form": _FORM}},
+        _event("session.execution.interrupted", reason="user"),
+    ]
+    owner = await harness.start()
+    await harness.settle()
+
+    assert harness.drops("question")[-1] is None
+    assert owner._forms == {}
+
+    owner._on_form_created({"form": _FORM})
+    assert "call_question" in owner._forms
+    await owner.close()
+    assert owner._forms == {}
+    assert harness.drops("question")[-1] is None

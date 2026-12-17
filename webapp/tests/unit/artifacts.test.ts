@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   artifactDetail,
   artifactFaviconUrl,
+  artifactHref,
   artifactIsDiagram,
   artifactName,
   artifactViewerType,
+  artifactsInOrder,
 } from "@/lib/grove/adapters";
 import type { ArtifactRef } from "@/lib/grove/api";
 
@@ -85,5 +87,32 @@ describe("artifactViewerType", () => {
     expect(artifactViewerType("nginx.yaml.jinja2")).toBe("yaml");
     expect(artifactViewerType("change.diff.j2")).toBe("patch");
     expect(artifactViewerType("prompt.j2")).toBe("txt");
+  });
+});
+
+describe("artifactHref", () => {
+  it("opens a file on its own page in the app, by id and never by path", () => {
+    expect(artifactHref("ws 1", file("/repo/docs/plan.md"))).toBe("/w/ws%201/artifacts/0123456789ab");
+  });
+  it("opens a link at its own URL", () => {
+    expect(artifactHref("ws1", link("https://example.com/d?x=1"))).toBe("https://example.com/d?x=1");
+  });
+});
+
+describe("artifactsInOrder", () => {
+  const a: ArtifactRef = { id: "aaaaaaaaaaaa", kind: "file", target: "/repo/a.md", title: null };
+  const b: ArtifactRef = { id: "bbbbbbbbbbbb", kind: "link", target: "https://example.com/b", title: null };
+  const c: ArtifactRef = { id: "cccccccccccc", kind: "file", target: "/repo/c.md", title: null };
+
+  it("puts the last one attached first and leaves the stored list alone", () => {
+    const stored = [a, b, c];
+    expect(artifactsInOrder(stored).map((ref) => ref.id)).toEqual([c.id, b.id, a.id]);
+    expect(stored[0]).toBe(a);
+  });
+
+  it("lifts pinned rows to the top, newest first within each group", () => {
+    expect(artifactsInOrder([a, b, c], [a.id, b.id]).map((ref) => ref.id)).toEqual([b.id, a.id, c.id]);
+    // A pin naming nothing changes nothing.
+    expect(artifactsInOrder([a, b], ["ffffffffffff"]).map((ref) => ref.id)).toEqual([b.id, a.id]);
   });
 });

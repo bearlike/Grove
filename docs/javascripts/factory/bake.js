@@ -12,7 +12,7 @@ import { mergeGeometries } from "../vendor/utils/BufferGeometryUtils.js";
 // parented to `root`. Anything `keep` names stays live, together with its
 // descendants, so animated parts keep animating. Hidden meshes merge like any
 // other: the caller names every part that changes visibility.
-export function bake(root, keep = () => false) {
+export function bake(root, keep = () => false, shared = null) {
   root.updateMatrixWorld(true);
   const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const byMaterial = new Map();
@@ -22,6 +22,10 @@ export function bake(root, keep = () => false) {
     if (part === root || !isMergeable(part) || keptOrUnder(part, root, keep)) return;
     const key = `${part.material.uuid}:${part.castShadow}:${part.receiveShadow}`;
     if (!byMaterial.has(key)) byMaterial.set(key, { material: part.material, castShadow: part.castShadow, receiveShadow: part.receiveShadow, geometries: [] });
+    doomed.push(part);
+    // All riders have the same local transforms. Only the first needs to
+    // expand instances, copy vertices and merge the rigid parts.
+    if (shared?.has(part.material.name)) return;
     const matrix = new THREE.Matrix4().multiplyMatrices(toRoot, part.matrixWorld);
     const geometries = byMaterial.get(key).geometries;
     if (part.isInstancedMesh) {
@@ -35,12 +39,13 @@ export function bake(root, keep = () => false) {
     } else {
       geometries.push(normalized(part.geometry).applyMatrix4(matrix));
     }
-    doomed.push(part);
   });
   for (const part of doomed) part.removeFromParent();
   pruneEmptyGroups(root);
   for (const { material, castShadow, receiveShadow, geometries } of byMaterial.values()) {
-    const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
+    const geometry = shared?.get(material.name) ?? mergeGeometries(geometries);
+    shared?.set(material.name, geometry);
+    const mesh = new THREE.Mesh(geometry, material);
     for (const geometry of geometries) geometry.dispose();
     mesh.name = `baked:${material.name || material.type}`;
     mesh.castShadow = castShadow;
@@ -86,25 +91,4 @@ function pruneEmptyGroups(root) {
   });
   for (const node of empty) node.removeFromParent();
   if (empty.length) pruneEmptyGroups(root);
-}
-
-// Every robot is built identically, so the first robot's baked geometry is
-// shared by all of them. Only the materials differ, because each robot fades
-// on its own. Returns the per-role geometry map.
-export function shareRobotGeometry(robots) {
-  const [template, ...others] = robots;
-  const geometryByRole = new Map();
-  for (const mesh of template.children) {
-    if (mesh.name.startsWith("baked:")) geometryByRole.set(mesh.name, mesh.geometry);
-  }
-  for (const robot of others) {
-    for (const mesh of robot.children) {
-      const shared = geometryByRole.get(mesh.name);
-      if (shared && shared !== mesh.geometry) {
-        mesh.geometry.dispose();
-        mesh.geometry = shared;
-      }
-    }
-  }
-  return geometryByRole;
 }

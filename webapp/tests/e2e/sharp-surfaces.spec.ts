@@ -12,10 +12,10 @@ import { barInset, captureSharpSurface, openSharpSurface } from "./sharp-surface
  */
 const ACTUAL_TAB_FLOOR = dp(13);
 // The fixture workspace has no diagram, so its strip is
-// `offeredPanelTabs(true, false, false)` — pinned member-by-member in
-// tests/unit/diagram-tab-presence.test.ts. Update both together when a tab is
-// added (#858 added Trajectory and this count went stale).
-const WORK_TAB_COUNT = 6;
+// `offeredPanelTabs(true, false)` (pinned member-by-member in
+// tests/unit/diagram-tab-presence.test.ts). Update both together when a tab is
+// added.
+const WORK_TAB_COUNT = 7;
 
 type Rgb = readonly [number, number, number];
 

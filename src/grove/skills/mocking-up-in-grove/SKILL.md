@@ -52,7 +52,9 @@ grove_read_diagram_preview(workspace_id=…)
 Inspect the PNG for clipped labels, overlaps and missing images before showing
 it. Present the mockup with what it decides and what it deliberately leaves
 out, and stop. Approval is a gate, not a formality: nothing below happens until
-the human says yes, and a "yes, but" restarts step 2.
+the human says yes, and a "yes, but" restarts step 2. If asked to send a
+registered mockup or preview to the person's Inbox, attach it on your workspace
+and pass its artifact id (see `working-in-grove`); sending mail is not sign-off.
 
 ## 4. File the approval
 

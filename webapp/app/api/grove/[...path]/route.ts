@@ -58,6 +58,9 @@ async function proxy(request: NextRequest, path: string[]): Promise<Response> {
     // server then negotiates gzip on the browser-facing response.
     "accept-encoding": "identity",
   };
+  // A polling viewer's validator: the daemon answers 304 while a file is unchanged.
+  const validator = request.headers.get("if-none-match");
+  if (validator) headers["if-none-match"] = validator;
   const init: RequestInit = { method: request.method, headers, cache: "no-store" };
   if (request.method !== "GET" && request.method !== "HEAD") {
     init.body = await request.text();
@@ -67,7 +70,10 @@ async function proxy(request: NextRequest, path: string[]): Promise<Response> {
     const response = await fetch(upstreamUrl(path, request), init);
     const output = new NextResponse([204, 205, 304].includes(response.status) ? null : response.body, {
       status: response.status,
-      headers: { "content-type": response.headers.get("content-type") ?? "application/json" },
+      headers: {
+        "content-type": response.headers.get("content-type") ?? "application/json",
+        ...(response.headers.has("etag") ? { etag: response.headers.get("etag")! } : {}),
+      },
     });
     if (response.status === 401) await clearInvalidCookie(request, output);
     return output;

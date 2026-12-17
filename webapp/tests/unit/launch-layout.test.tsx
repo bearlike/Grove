@@ -103,7 +103,7 @@ describe("the main toolbar", () => {
 
   it("puts attach and model left and dictate and send right, with effort inside the model menu", () => {
     expect(toolbarOf()).not.toContain("<EffortPill");
-    expect(read("components/grove/launch/controls/model-pill.tsx")).toContain("<EffortPill />");
+    expect(read("components/grove/launch/controls/model-pill.tsx")).toContain("<EffortPill efforts={agent.efforts} />");
     const toolbar = toolbarOf();
     const order = [
       "<LaunchAttachFiles",
@@ -134,7 +134,7 @@ describe("the main toolbar", () => {
     const toolbar = toolbarOf();
     expect(toolbar).toContain(`<LaunchTip label="Attach files">`);
     // A pill's tip is withheld while its own menu is open, or the two stack.
-    expect(toolbar).toContain(`<LaunchTip label="Model" suppressed={openKind === "model"}>`);
+    expect(toolbar).toContain(`<LaunchTip label="Agent and model" suppressed={openKind === "model"}>`);
     expect(toolbar).toContain("<LaunchTip label={launch.isPending");
     // `TooltipTrigger asChild` overwrites the child's `data-slot`, which the
     // composer theme keys on, so the trigger is a wrapper span.
@@ -180,18 +180,11 @@ describe("the configuration shelf", () => {
 
 
 
-  it("orders the shelf as project/location, runtime, then agent/profile", () => {
-    // Each group narrows the next: where the work lands, where it runs, then
-    // which tool and profile execute it.
-    // The node leads: a checkout belongs to one machine, so it decides which
-    // projects there are to pick.
-    const order = [
-      "<NodePill",
-      "<ProjectPill",
-      "<WorkingDirectoryPill",
-      "<RuntimePill",
-      "<AgentPill",
-    ].map((needle) => at(row, needle));
+  it("puts node and runtime together before the project and directory", () => {
+    expect(row).not.toMatch(/NodePill|AgentPill/);
+    const runtime = read("components/grove/launch/controls/runtime-pill.tsx");
+    expect(at(runtime, "{node.row}")).toBeLessThan(at(runtime, "{runtime}"));
+    const order = ["<RuntimePill", "<ProjectPill", "<WorkingDirectoryPill"].map((needle) => at(row, needle));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 

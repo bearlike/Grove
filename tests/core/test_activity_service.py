@@ -1076,6 +1076,55 @@ def test_live_question_suppressed_once_transcript_resolves_it(
     assert bool(primary.questions) is (result_id != "toolu_1")
 
 
+def test_live_question_suppressed_once_conversation_branches_past_it(
+    env: tuple[ActivityService, RepoRegistry],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """When a session resumes past an unanswered AskUserQuestion (a later
+    main-thread user turn lands with no tool_result for the old ask), the
+    abandoned question must not stay pinned pending forever — while unrelated
+    sidechain traffic must still leave a live ask pending."""
+    service, registry = env
+    sidecar_dir = tmp_path / "sidecars"
+    monkeypatch.setattr("grove.core.paths.agent_sidecar_dir", lambda: sidecar_dir)
+    cfg_home = tmp_path / "claude"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg_home))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    repo = _init_repo(tmp_path / "repo")
+    state = registry.get(repo).create(CreateWorkspaceRequest(agent_name="claude", title="q"))
+    _ask_capture(
+        sidecar_dir, state.agent_session_id, now=datetime(2026, 6, 1, 10, 0, 0, tzinfo=UTC)
+    )
+    folder = cfg_home / "projects" / _ClaudeHome.encode_cwd(Path(state.worktree_path))
+    folder.mkdir(parents=True)
+    transcript = folder / f"{state.agent_session_id}.jsonl"
+    transcript.write_text(
+        '{"type":"assistant","uuid":"a1","requestId":"r1","timestamp":"2026-06-01T10:00:05.000Z",'
+        '"isSidechain":false,"message":{"id":"m1","role":"assistant","stop_reason":"tool_use",'
+        '"usage":{"input_tokens":1,"output_tokens":1},"content":[{"type":"tool_use",'
+        '"id":"toolu_1","name":"AskUserQuestion","input":{"questions":[{"question":"Pick a color",'
+        '"options":[{"label":"Blue"}]}]}}]}}\n'
+        '{"type":"user","uuid":"s1","timestamp":"2026-06-01T10:00:06.000Z",'
+        '"isSidechain":true,"agentId":"sub1",'
+        '"message":{"role":"user","content":"subagent work"}}\n',
+        encoding="utf-8",
+    )
+
+    still_pending = service.bootstrap().projects[0].workspaces[0].primary
+    assert still_pending is not None and len(still_pending.questions) == 1
+
+    with transcript.open("a", encoding="utf-8") as stream:
+        stream.write(
+            '{"type":"user","uuid":"u2","timestamp":"2026-06-01T10:00:10.000Z",'
+            '"isSidechain":false,'
+            '"message":{"role":"user","content":"Continue from where you left off."}}\n'
+        )
+    service.refresh_workspace(str(repo), state.id)
+    moved_on = service.snapshot().projects[0].workspaces[0].primary
+    assert moved_on is not None and moved_on.questions == ()
+
+
 def test_sidecar_superseded_by_newer_transcript(
     env: tuple[ActivityService, RepoRegistry],
     monkeypatch: pytest.MonkeyPatch,
@@ -2941,3 +2990,31 @@ def test_runtime_domain_reblend_touches_no_git_or_transcript_reads(
 
     result = service.prepare_workspace_refresh(str(repo), state.id, domains=RefreshDomain.RUNTIME)
     assert result is not None
+
+
+def test_session_spine_facts_skips_read_messages_when_signature_unchanged(
+    env: tuple[ActivityService, RepoRegistry], tmp_path: Path
+) -> None:
+    """An adapter with a session signature skips read_messages on unchanged ticks."""
+    service, _ = env
+    calls = 0
+    sig: tuple[object, ...] = ("db", (10, 100))
+
+    class _SignedAdapter:
+        def session_signature(self, _session_id: str) -> tuple[object, ...]:
+            return sig
+
+        def read_messages(self, _cwd: Path, _session_id: str) -> tuple[object, ...]:
+            nonlocal calls
+            calls += 1
+            return ()
+
+    adapter = _SignedAdapter()
+    first = service._session_spine_facts(adapter, tmp_path, "ses_signed")  # type: ignore[arg-type]
+    second = service._session_spine_facts(adapter, tmp_path, "ses_signed")  # type: ignore[arg-type]
+    assert first is second
+    assert calls == 1
+
+    sig = ("db", (11, 200))
+    service._session_spine_facts(adapter, tmp_path, "ses_signed")  # type: ignore[arg-type]
+    assert calls == 2

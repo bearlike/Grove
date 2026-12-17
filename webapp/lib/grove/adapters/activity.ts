@@ -261,6 +261,8 @@ export type StreamAction =
   /** Owned catalog sources changed; re-read the catalog and diagram gallery. */
   | { kind: "catalog_changed" }
   | { kind: "source_changed"; workspaceId: string }
+  /** One person's inbox changed; refresh mounted inbox queries. */
+  | { kind: "mailbox_changed"; userId: string | null }
   /** The frame says only that something moved; re-read `/activity`. */
   | { kind: "refetch" }
   /** Nothing to do — a keepalive, or a frame for another stream. */
@@ -384,6 +386,8 @@ export function applyWorkspaceState(
  * killed workspace re-seats the thing the frame said was gone. Such a clause
  * has to read `detail.event` and keep the refetch for the removing verbs.
  */
+const MAILBOX_CHANGED_EVENT = "mailbox_changed";
+
 export function streamAction(
   snapshot: DashboardSnapshotView | null,
   event: DashboardEvent,
@@ -391,6 +395,9 @@ export function streamAction(
   if (event.kind === "catalog_changed") return { kind: "catalog_changed" };
   if (event.kind === "workspace_source_changed" && event.workspace_id) {
     return { kind: "source_changed", workspaceId: event.workspace_id };
+  }
+  if (event.kind === MAILBOX_CHANGED_EVENT) {
+    return { kind: "mailbox_changed", userId: event.detail.user_id || null };
   }
   if (event.kind === "heartbeat" || event.kind === "pane_snapshot") return { kind: "ignore" };
   if (event.kind === "snapshot") {

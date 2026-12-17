@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MenuIcon } from "lucide-react";
+import { ChevronRightIcon, MenuIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { LoopingText, ScannedTextScope } from "@/components/grove/overflow-text";
@@ -12,12 +13,17 @@ import { RailToggleSlot } from "@/components/grove/shell/app-sidebar";
 /** Page identification and page-owned actions, aligned with the rail's brand band.
  * The fixed desktop toggle joins this band while the rail is closed; on mobile
  * the menu button opens the sheet. The title keeps its own looping-text scope.
+ *
+ * `parent` is the page one level up, for a page that belongs to another: an
+ * artifact names its workspace there, and the crumb is the way back.
  */
 export function ShellHeader({
   title,
+  parent,
   actions,
 }: {
   title?: string;
+  parent?: { label: string; href: string };
   actions?: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -43,6 +49,19 @@ export function ShellHeader({
       {/* With the rail away, the shell's fixed toggle sits in this band. */}
       {collapsed ? <RailToggleSlot /> : null}
 
+
+      {parent ? (
+        <>
+          <Link
+            href={parent.href}
+            className="max-w-[35%] shrink-0 truncate text-sm text-content-tertiary hover:text-content-primary"
+            data-testid="shell-header-parent"
+          >
+            {parent.label}
+          </Link>
+          <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-content-tertiary" />
+        </>
+      ) : null}
 
       <ScannedTextScope>
         <LoopingText className="flex-1 text-sm font-normal text-content-primary">

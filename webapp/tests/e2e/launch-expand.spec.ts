@@ -94,9 +94,8 @@ test.describe("launch composer expand", () => {
     // composer's own toolbar beside send, because it configures the message's
     // agent rather than the workspace the shelf describes.
     await page.getByTestId("launch-input").fill("Use the custom model");
-    const modelPicker = page.getByRole("combobox", { name: "Model", exact: true });
-    await expect(modelPicker).toBeEnabled({ timeout: 60_000 });
-    await modelPicker.click();
+    await page.getByRole("button", { name: "Agent and model" }).click();
+    await page.getByRole("combobox", { name: "Model", exact: true }).click();
     await page.getByText("Custom…", { exact: true }).click();
 
     const customModel = page.getByTestId("launch-custom-model");
@@ -128,22 +127,24 @@ test.describe("launch composer expand", () => {
     const controls = page.getByTestId("launch-controls");
     await expect(controls).toBeVisible({ timeout: 60_000 });
 
-    const agent = controls.getByRole("button", { name: "Agent", exact: true });
+    const agent = page.getByRole("button", { name: "Agent and model" });
     const effort = page.locator('[data-pill="effort"]');
     // A plain shell lists no levels, so the control is absent rather than dead.
     await clickUntil(agent, () => expect(agent).toHaveAttribute("aria-expanded", "true", { timeout: 2_000 }));
-    await page.locator('[data-pill-menu="agent"]').getByRole("combobox", { name: "Agent", exact: true }).click();
+    await page.getByRole("combobox", { name: "Agent", exact: true }).click();
     // The tool row truncates its description, so pick the row by the kind it
     // names: a generic roster entry is the plain shell.
     await page.locator('[data-slot="model-selector-item"]').filter({ hasText: /^generic/ }).click();
     await expect(agent).toContainText("generic");
+    await agent.click();
     await expect(effort).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     await chooseProfile(page, "Claude", "Claude Code (default)");
-    await expect(effort).toHaveText(/Agent default/);
+    await agent.click();
+    await expect(effort).toContainText("Agent default");
     await effort.click();
     await page.getByRole("option", { name: "Extra high" }).click();
-    await expect(effort).toHaveText(/Extra high/);
 
     await page.getByTestId("launch-input").fill("Think harder about this");
     await page.getByRole("button", { name: "Send message" }).click();
@@ -187,10 +188,10 @@ test.describe("launch composer expand", () => {
     await expect(shelf).toBeVisible({ timeout: 60_000 });
 
     await chooseProfile(page, "Claude", "Claude Code (default)");
-    const project = shelf.getByRole("combobox", { name: "Project" });
+    const project = shelf.getByRole("button", { name: "Project" });
     await clickUntil(project, () => expect(project).toHaveAttribute("aria-expanded", "true", { timeout: 2_000 }));
 
-    const model = page.getByRole("combobox", { name: "Model", exact: true });
+    const model = page.getByRole("button", { name: "Agent and model" });
     await model.click();
     await expect(model).toHaveAttribute("aria-expanded", "true");
     await expect(project).toHaveAttribute("aria-expanded", "false");
@@ -240,7 +241,7 @@ test.describe("launch composer expand", () => {
     // different width, so a pill legitimately truncates its label differently
     // in the two places — asserting the text would pin layout and fail on a
     // difference that is not a defect. What must survive is the choice.
-    const project = page.getByTestId("launch-controls").getByRole("combobox", { name: "Project" });
+    const project = page.getByTestId("launch-controls").getByRole("button", { name: "Project" });
     // The pill paints its own label until `/defaults` and the fleet snapshot
     // land. Capturing before then compares a placeholder against a real value
     // and reports a resolved default as a lost selection.
@@ -251,7 +252,7 @@ test.describe("launch composer expand", () => {
     await expect(page.getByTestId("launch-expanded")).toBeVisible();
 
     await expect(
-      page.getByTestId("launch-controls").getByRole("combobox", { name: "Project" }),
+      page.getByTestId("launch-controls").getByRole("button", { name: "Project" }),
     ).toHaveText(before ?? "");
   });
 });

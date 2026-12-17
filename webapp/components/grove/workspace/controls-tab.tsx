@@ -268,7 +268,7 @@ function ControlList({
       defaultOpen={defaultOpen}
     >
       <CardScroll>
-        <ul className="flex flex-col">
+        <ul className="flex flex-col divide-y divide-border">
           {items.map((item) => (
             <li
               key={`${item.scope}:${item.name}`}

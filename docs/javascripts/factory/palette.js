@@ -31,4 +31,6 @@ export const FADE_SPAN = 3.5;
 // The second coil samples the conveyor clock this many seconds in the past.
 export const COIL_DELAY = 1.2;
 export const ROBOT_COUNT = 5;
+// Transparent margin on each edge, relative to the glyph's width.
+export const DISPLAY_PADDING = 0.125;
 export const AGENT_BADGES = ["claude-code.svg", "codex.svg", "opencode.svg"];

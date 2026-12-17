@@ -16,7 +16,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -128,7 +128,38 @@ before the launch, and writes one row per message of a long conversation."""
 
 
 _MEMO = ResultMemo()
-"""Parsed sessions, each valid while its own rows are unchanged."""
+"""Compact per-session projections, each valid while its own rows are unchanged."""
+
+# Full raw messages/turns of a very large session (e.g. 15,000 messages = 90-185 MB)
+# exceed ResultMemo's 64 MB cap; skipping full-list memoization above this row count
+# avoids paying ~0.4-0.8 s in `_retained_size` only to discard the entry immediately.
+_FULL_TRANSCRIPT_MEMO_MAX_MESSAGES = 2_000
+
+
+@dataclass(frozen=True, slots=True)
+class _OpenCodeDerived:
+    """Small derived projections of one session (~30 KB even for 15,000-message sessions)."""
+
+    activity: AgentActivity
+    first_prompt: str | None
+    last_prompt: str | None
+    latest_todo: TodoList | None
+    final_result: FinalResult | None
+    digest: OrderedDigest
+    spawns: tuple[tuple[str, str], ...]
+
+    @classmethod
+    def from_parser(cls, parser: _OpenCodeParser) -> _OpenCodeDerived:
+        messages = parser.messages()
+        return cls(
+            activity=parser.activity(),
+            first_prompt=parser.first_prompt(),
+            last_prompt=parser.last_prompt(),
+            latest_todo=latest_todo_from_messages(messages),
+            final_result=final_result_from_messages(messages),
+            digest=parser.digest(),
+            spawns=tuple(parser.spawns().items()),
+        )
 
 
 def _import_opencode(argv: tuple[str, ...]) -> str | None:
@@ -1071,18 +1102,34 @@ class OpencodeAdapter:
         self, cwd: Path, session_id: str, *, last: int | None = None
     ) -> tuple[SessionTurn, ...]:
         del cwd
-        return self._parser(session_id).turns(last=last)
+        client = _OpenCodeClient.for_reads()
+        live = client.messages(session_id) if client is not None else None
+        if live is not None:
+            return _OpenCodeParser(live).turns(last=last)
+        signature = OpenCodeStore.signature(session_id)
+        if signature is None:
+            return _OpenCodeParser(OpenCodeStore.messages(session_id)).turns(last=last)
+        if signature[0] <= _FULL_TRANSCRIPT_MEMO_MAX_MESSAGES:
+            return self._parser(session_id).turns(last=last)
+        if last is None:
+            return _OpenCodeParser(OpenCodeStore.messages(session_id)).turns()
+        return _MEMO.get_or_compute(
+            ("opencode-turns", str(OpenCodeHome.database_path()), session_id, last),
+            (),
+            lambda: _OpenCodeParser(OpenCodeStore.messages(session_id)).turns(last=last),
+            signature=signature,
+        )
 
     def parse_activity(self, cwd: Path, session_id: str) -> AgentActivity:
         """The session's activity, titled with the name OpenCode gave the session."""
         del cwd
         row = OpenCodeStore.session(session_id)
-        activity = self._parser(session_id).activity()
+        activity = self._derived(session_id).activity
         return replace(activity, title=row["title"] or None) if row is not None else activity
 
     def transcript_digest(self, cwd: Path, session_id: str) -> OrderedDigest:
         del cwd
-        return self._parser(session_id).digest()
+        return self._derived(session_id).digest
 
     def session_controls(self, cwd: Path, session_id: str) -> SessionControls:
         """OpenCode's own commands, skills and MCP servers for this directory.
@@ -1103,7 +1150,8 @@ class OpencodeAdapter:
         )
 
     def final_result(self, cwd: Path, session_id: str) -> FinalResult | None:
-        return final_result_from_messages(self.read_messages(cwd, session_id))
+        del cwd
+        return self._derived(session_id).final_result
 
     def latest_todo(self, cwd: Path, session_id: str) -> TodoList | None:
         """The session's newest ``todowrite`` list, read off the transcript.
@@ -1119,7 +1167,8 @@ class OpencodeAdapter:
             The list, or ``None`` when the session never wrote one. OpenCode's
             todo tool is off until ``experimental.todo`` is set.
         """
-        return latest_todo_from_messages(self.read_messages(cwd, session_id))
+        del cwd
+        return self._derived(session_id).latest_todo
 
     def pending_queue(self, cwd: Path, session_id: str) -> tuple[QueuedMessage, ...]:
         """What OpenCode is still holding for this session, in its own delivery order.
@@ -1160,7 +1209,7 @@ class OpencodeAdapter:
 
     def latest_task(self, cwd: Path, session_id: str) -> str | None:
         del cwd
-        return self._parser(session_id).last_prompt()
+        return self._derived(session_id).last_prompt
 
     def fleet_activity(
         self, cwd: Path, session_id: str
@@ -1187,7 +1236,7 @@ class OpencodeAdapter:
         # Each parent's transcript names the tool call that started each child.
         spawns: dict[str, str] = {}
         for parent in {parent_id for parent_id, _ in live.values()}:
-            spawns.update(self._parser(parent).spawns())
+            spawns.update(self._derived(parent).spawns)
         out: list[tuple[AgentSession, AgentActivity]] = []
         for child_id, (parent_id, row) in live.items():
             # `full` because this method PUBLISHES each child's activity; the
@@ -1230,29 +1279,52 @@ class OpencodeAdapter:
         live = client.descendants(session_id) if client is not None else None
         return live if live is not None else OpenCodeStore.descendants(session_id)
 
+    def session_signature(self, session_id: str) -> tuple[object, ...] | None:
+        """Cheap version token for ``session_id`` when backed by the local SQLite store.
+
+        Returns ``None`` when a live HTTP server is configured or the DB cannot
+        be fingerprinted, so callers fall back to a fresh read.
+        """
+        if _OpenCodeClient.for_reads() is not None:
+            return None
+        signature = OpenCodeStore.signature(session_id)
+        if signature is None:
+            return None
+        return (str(OpenCodeHome.database_path()), signature)
+
     def _messages(self, session_id: str) -> tuple[AgentMessage, ...]:
         return self._parser(session_id).messages()
 
-    def _parser(self, session_id: str) -> _OpenCodeParser:
-        """One read of a session's messages, live-first only when a server is named.
+    def _derived(self, session_id: str) -> _OpenCodeDerived:
+        """Compact per-session projections, memoized by row signature."""
+        client = _OpenCodeClient.for_reads()
+        live = client.messages(session_id) if client is not None else None
+        if live is not None:
+            return _OpenCodeDerived.from_parser(_OpenCodeParser(live))
+        signature = OpenCodeStore.signature(session_id)
+        if signature is None:
+            return _OpenCodeDerived.from_parser(_OpenCodeParser(OpenCodeStore.messages(session_id)))
+        # Every OpenCode session shares one database, so any session's write
+        # wakes every OpenCode workspace. Small sessions share one cached parser
+        # across messages/turns/derived; large sessions (>2k messages) skip the
+        # 64 MB-busting raw parser and cache only the ~30 KB derived bundle.
+        return _MEMO.get_or_compute(
+            ("opencode-derived", str(OpenCodeHome.database_path()), session_id),
+            (),
+            lambda: _OpenCodeDerived.from_parser(self._parser(session_id)),
+            signature=signature,
+        )
 
-        With no configured address this is the database read it has always been:
-        dialling a guessed port costs ~45 ms per call on the activity tick and
-        could only ever reach a server Grove does not own.
-        """
+    def _parser(self, session_id: str) -> _OpenCodeParser:
+        """One read of a session's messages, live-first only when a server is named."""
         client = _OpenCodeClient.for_reads()
         live = client.messages(session_id) if client is not None else None
         if live is not None:
             return _OpenCodeParser(live)
         signature = OpenCodeStore.signature(session_id)
-        if signature is None:
+        if signature is None or signature[0] > _FULL_TRANSCRIPT_MEMO_MAX_MESSAGES:
             return _OpenCodeParser(OpenCodeStore.messages(session_id))
-        # Every OpenCode session shares one database, so any session's write
-        # wakes every OpenCode workspace. A session that did not change itself
-        # must not be read whole again for it.
         return _MEMO.get_or_compute(
-            # The database's own path is part of the key: a session id means
-            # nothing outside the store that holds it.
             ("opencode-session", str(OpenCodeHome.database_path()), session_id),
             (),
             lambda: _OpenCodeParser(OpenCodeStore.messages(session_id)),
@@ -1270,7 +1342,7 @@ class OpencodeAdapter:
         per row to do it. ``None`` here means NOT PARSED AT THIS SCOPE, which
         the wire already contracts, never "this session has no activity".
         """
-        parser = _OpenCodeParser(OpenCodeStore.messages(row["id"])) if full else None
+        derived = self._derived(row["id"]) if full else None
         path = OpenCodeHome.database_path()
         try:
             size = path.stat().st_size
@@ -1285,7 +1357,7 @@ class OpencodeAdapter:
             modified_at=_Record._instant(row["time_updated"]),
             size_bytes=size,
             title=row["title"] or None,
-            first_prompt=parser.first_prompt() if parser else None,
-            last_prompt=parser.last_prompt() if parser else None,
-            activity=replace(parser.activity(), title=row["title"] or None) if parser else None,
+            first_prompt=derived.first_prompt if derived else None,
+            last_prompt=derived.last_prompt if derived else None,
+            activity=replace(derived.activity, title=row["title"] or None) if derived else None,
         )

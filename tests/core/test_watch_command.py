@@ -11,10 +11,13 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from grove.core.config import GroveConfig
 from grove.core.container_runtime import ContainerRuntimeState
 from grove.core.contracts.watches import CommandPredicate
 from grove.core.devcontainer import DevcontainerCli
+from grove.core.errors import WatchUnobservable
 from grove.core.native_owners import WorktreeRead
 from grove.core.runtimes import RemoteHandle
 from grove.core.watches.command import CommandWatcher
@@ -153,6 +156,18 @@ def test_missing_workspace_settles_as_a_failed_outcome() -> None:
     assert outcome is not None
     assert outcome.ok is False
     assert "no longer exists" in outcome.summary
+
+
+def test_a_command_for_a_workspace_this_daemon_does_not_hold_is_refused_at_registration(
+    tmp_path: Path,
+) -> None:
+    """In a federation the recipient's host registers the watch, and may not hold the workspace."""
+    held = _workspace(tmp_path)
+    watcher = CommandWatcher(lambda wid: held if wid == held.id else None, _RUNTIMES.for_state)
+
+    watcher.admit(CommandPredicate(argv=["true"], workspace_id=held.id))
+    with pytest.raises(WatchUnobservable, match="does not hold workspace"):
+        watcher.admit(CommandPredicate(argv=["true"], workspace_id="b" * 32))
 
 
 def test_non_terminal_exit_keeps_waiting(tmp_path: Path) -> None:

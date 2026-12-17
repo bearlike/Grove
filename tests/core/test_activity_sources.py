@@ -490,6 +490,41 @@ async def test_a_batch_that_arrives_mid_rebuild_is_routed_through_the_finished_t
     await sources.close()
 
 
+@pytest.mark.asyncio
+async def test_worktree_watches_skip_ignored_dirs_and_ignore_their_creation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    state = _state(tmp_path)
+    root = Path(state.worktree_path)
+    (root / "src").mkdir()
+    (root / "node_modules" / "pkg").mkdir(parents=True)
+    (root / "apps" / "web" / ".next").mkdir(parents=True)
+    tracked = (
+        "src/app.py",
+        "node_modules/pkg/index.js",
+        "apps/web/.next/server.js",
+    )
+    store = _Store(tmp_path / "state.json", [state])
+    runtime = _Runtime()
+    monkeypatch.setattr("grove.core.activity_sources.FileEventSource", _Source)
+    monkeypatch.setattr("grove.core.activity_sources.GitRepo.list_files", lambda *_: tracked)
+    sources = ActivitySources(runtime, store)  # type: ignore[arg-type]
+
+    await sources.start()
+    assert (root / "src").resolve() in sources._worktree_dirs
+    assert (root / "node_modules" / "pkg").resolve() not in sources._worktree_dirs
+    assert (root / "apps" / "web" / ".next").resolve() not in sources._worktree_dirs
+
+    reconciles = runtime.recoveries
+    next_dir = root / ".next"
+    next_dir.mkdir()
+    sources._worktree_events(FileEventBatch((FileEvent(FileEventKind.ADDED, next_dir.resolve()),)))
+    assert sources._sources_dirty is False
+    assert runtime.recoveries == reconciles
+
+    await sources.close()
+
+
 async def _wait_for(predicate: Callable[[], bool]) -> None:
     for _ in range(100):
         if predicate():

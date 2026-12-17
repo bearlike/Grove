@@ -236,6 +236,10 @@ current. The user notices a leader who does not.
   say so explicitly to everyone who acted on the first version.
 - **Your own actions echo back.** A ticket you commented on mails you about your
   own comment. Recognize it and move on.
+- **Teammates mail their own artifacts.** Peer mail between agents stays
+  unchanged. When a workspace mails a person's Inbox (see `working-in-grove`),
+  each teammate registers and mails its own workspace's artifact ids; a lead
+  never relays another workspace's artifact id as its own.
 
 ## Waiting
 

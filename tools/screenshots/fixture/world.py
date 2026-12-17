@@ -21,6 +21,7 @@ from typing import Any, Final, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .history import HistoryCorpus
+from .inbox import DemoInboxThread
 from .transcript import ToolStep
 from .weights import weighted
 from .workspace import DemoWorkspace
@@ -167,6 +168,9 @@ class DemoWorld(BaseModel):
     workspaces: tuple[DemoWorkspace, ...] = Field(min_length=1)
     """In CREATION order. `WorkspaceManager.list()` returns newest-first, so the
     last entry floats to the top and becomes the default selection."""
+
+    inbox: tuple[DemoInboxThread, ...] = ()
+    """Personal mail threads planted into ``MailboxStore`` for `/inbox` captures."""
 
     history: HistoryCorpus
 

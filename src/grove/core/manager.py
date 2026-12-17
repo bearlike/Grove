@@ -66,7 +66,7 @@ from grove.core.container_agent import ContainerAgent, ContainerAgentEntry
 from grove.core.container_decor import DecorPayload, DecorPlan
 from grove.core.container_policy import AgentSharePlan
 from grove.core.container_tmux import ContainerPaneLiveness, ContainerTmux, PaneReading
-from grove.core.contracts.artifacts import ArtifactRef
+from grove.core.contracts.artifacts import ArtifactRef, ArtifactView
 from grove.core.contracts.attachments import AttachmentView
 from grove.core.contracts.branch_info import BranchInfo
 from grove.core.contracts.branch_plan import AutoBranch, BranchMode, ResolvedBranch
@@ -88,6 +88,7 @@ from grove.core.env_source import EnvSource
 from grove.core.errors import (
     AgentSessionNotFound,
     ArtifactUnavailable,
+    AttachmentMissing,
     BranchAlreadyCheckedOut,
     BranchConflict,
     BranchNotFound,
@@ -1529,7 +1530,11 @@ class WorkspaceManager:
         )
 
     def create(  # noqa: PLR0912, PLR0915
-        self, request: CreateWorkspaceRequest, *, created_by: str = LOCAL_SUBJECT
+        self,
+        request: CreateWorkspaceRequest,
+        *,
+        created_by: str = LOCAL_SUBJECT,
+        created_issuer: str = "",
     ) -> WorkspaceState:
         """Spin up a fresh workspace from a validated client request.
 
@@ -1781,6 +1786,7 @@ class WorkspaceManager:
                 else ""
             ),
             created_by=created_by,
+            created_issuer=created_issuer,
             # Arm 3, recorded as a create-time fact: the resolver hands back a
             # `config_path` only when it substituted Grove's packaged default
             # for a repo that had no `.devcontainer/`. Persisted rather than
@@ -2355,6 +2361,7 @@ class WorkspaceManager:
         *,
         agent_name: str | None = None,
         created_by: str = LOCAL_SUBJECT,
+        created_issuer: str = "",
     ) -> WorkspaceState:
         """Create a new workspace whose agent starts from a copy of this one's conversation.
 
@@ -2372,6 +2379,8 @@ class WorkspaceManager:
             workspace_id: The workspace whose conversation is copied.
             agent_name: The agent the fork runs, or ``None`` for the source's own.
             created_by: The subject recorded as the new workspace's creator.
+            created_issuer: The OIDC issuer that vouched for ``created_by``, or
+                empty for this host's own user.
 
         Returns:
             The new workspace.
@@ -2407,7 +2416,7 @@ class WorkspaceManager:
             fork_session=True,
             project_cwd=Path(source.repo_root) / subpath if subpath else None,
         )
-        return self.create(request, created_by=created_by)
+        return self.create(request, created_by=created_by, created_issuer=created_issuer)
 
     def resume(self, workspace_id: str) -> WorkspaceState:
         state = self._store.get(workspace_id)
@@ -3232,22 +3241,35 @@ class WorkspaceManager:
         current = next((r for r in persisted.artifact_refs if r.id == ref.id), None)
         if current is not None and (title is None or current.title == title):
             return persisted
-        new_refs = [*(r for r in persisted.artifact_refs if r.id != ref.id), ref]
+        # A rename keeps the row where it is; a new artifact joins the end.
+        new_refs = (
+            [ref if r.id == ref.id else r for r in persisted.artifact_refs]
+            if current is not None
+            else [*persisted.artifact_refs, ref]
+        )
         new_state = _replace(persisted, updated_at=_utcnow(), artifact_refs=new_refs)
         self._store.save(new_state)
         self._emit("updated", new_state.id, {"artifact_attached": ref.id})
         return new_state
 
-    def detach_artifact(self, workspace_id: str, ref: str) -> WorkspaceState:
+    def detach_artifact(
+        self, workspace_id: str, ref: str, *, delete_file: bool = False
+    ) -> WorkspaceState:
         """Remove an artifact. Idempotent: an unknown ref changes nothing.
 
         Args:
             workspace_id: The workspace to detach from.
             ref: The artifact's id, or the target it was attached with (the
                 URL, or the file's absolute or checkout-relative path).
+            delete_file: Also delete a file artifact's file from disk. A link
+                has no file, so it is only detached.
 
         Returns:
             The updated workspace state.
+
+        Raises:
+            ArtifactUnavailable: ``delete_file`` named a file that has left
+                the allowed directories. Nothing is deleted or detached.
         """
         persisted = self._store.get(workspace_id)
         ensure_can_update(self._reconcile_status(persisted))
@@ -3260,10 +3282,110 @@ class WorkspaceManager:
         ]
         if len(new_refs) == len(persisted.artifact_refs):
             return persisted
-        new_state = _replace(persisted, updated_at=_utcnow(), artifact_refs=new_refs)
+        if delete_file:
+            files = self._artifact_files(persisted)
+            for gone in persisted.artifact_refs:
+                if gone not in new_refs and gone.kind == "file":
+                    files.delete(gone)
+        kept = {r.id for r in new_refs}
+        new_state = _replace(
+            persisted,
+            updated_at=_utcnow(),
+            artifact_refs=new_refs,
+            # A pin goes with its artifact, so a later attach starts unpinned.
+            artifact_pins=[pin for pin in persisted.artifact_pins if pin in kept],
+        )
         self._store.save(new_state)
         self._emit("updated", new_state.id, {"artifact_detached": ref})
         return new_state
+
+    def set_artifact_pin(self, workspace_id: str, artifact_id: str, pinned: bool) -> WorkspaceState:
+        """Pin an artifact to the top of the workspace's list, or unpin it.
+
+        Idempotent: pinning a pinned artifact, or unpinning one that is not,
+        changes nothing. An artifact starts unpinned.
+
+        Args:
+            workspace_id: The workspace the artifact is attached to.
+            artifact_id: The ref's id.
+            pinned: ``True`` to pin, ``False`` to unpin.
+
+        Returns:
+            The updated workspace state.
+
+        Raises:
+            ArtifactUnavailable: The workspace has no artifact with that id.
+            WorkspaceStateError: The workspace is ORPHANED.
+        """
+        persisted = self._store.get(workspace_id)
+        ensure_can_update(self._reconcile_status(persisted))
+        if all(r.id != artifact_id for r in persisted.artifact_refs):
+            raise ArtifactUnavailable(f"workspace has no artifact {artifact_id!r}")
+        if (artifact_id in persisted.artifact_pins) == pinned:
+            return persisted
+        pins = [pin for pin in persisted.artifact_pins if pin != artifact_id]
+        if pinned:
+            pins.append(artifact_id)
+        new_state = _replace(persisted, updated_at=_utcnow(), artifact_pins=pins)
+        self._store.save(new_state)
+        self._emit(
+            "updated",
+            new_state.id,
+            {"artifact_pinned" if pinned else "artifact_unpinned": artifact_id},
+        )
+        return new_state
+
+    def _file_artifact(
+        self, workspace_id: str, artifact_id: str
+    ) -> tuple[ArtifactFiles, ArtifactRef]:
+        """One attached artifact and the validator that may read it.
+
+        Raises:
+            ArtifactUnavailable: The workspace has no artifact with that id.
+        """
+        state = self._store.get(workspace_id)
+        ref: ArtifactRef | None = next(
+            (r for r in state.artifact_refs if r.id == artifact_id), None
+        )
+        if ref is None:
+            raise ArtifactUnavailable(f"workspace has no artifact {artifact_id!r}")
+        return self._artifact_files(state), ref
+
+    def list_artifacts(self, workspace_id: str) -> Sequence[ArtifactView]:
+        """Every attached artifact with its file's last-modified time.
+
+        Args:
+            workspace_id: The workspace whose artifacts to list.
+
+        Returns:
+            The refs in stored order, oldest attachment first. A link, and a
+            file that cannot be read, carries no time.
+        """
+        state = self._store.get(workspace_id)
+        files = self._artifact_files(state)
+        return [
+            ArtifactView(**ref.model_dump(), modified_at=files.modified_at(ref))
+            for ref in state.artifact_refs
+        ]
+
+    def artifact_version(self, workspace_id: str, artifact_id: str) -> str:
+        """The current version of one attached file artifact, without reading it.
+
+        Args:
+            workspace_id: The workspace the artifact is attached to.
+            artifact_id: The ref's id.
+
+        Returns:
+            The token :meth:`read_artifact` reports as ``version`` for the
+            file as it is now.
+
+        Raises:
+            ArtifactUnavailable: No such artifact, or its file is gone or has
+                left the allowed directories.
+            ArtifactInvalid: The artifact is a link.
+        """
+        files, ref = self._file_artifact(workspace_id, artifact_id)
+        return files.version(ref)
 
     def read_artifact(self, workspace_id: str, artifact_id: str) -> ArtifactContent:
         """Read the current bytes of one attached file artifact.
@@ -3281,13 +3403,8 @@ class WorkspaceManager:
                 left the allowed directories.
             ArtifactInvalid: The artifact is a link, or the file is too large.
         """
-        state = self._store.get(workspace_id)
-        ref: ArtifactRef | None = next(
-            (r for r in state.artifact_refs if r.id == artifact_id), None
-        )
-        if ref is None:
-            raise ArtifactUnavailable(f"workspace has no artifact {artifact_id!r}")
-        return self._artifact_files(state).read(ref)
+        files, ref = self._file_artifact(workspace_id, artifact_id)
+        return files.read(ref)
 
     def read_attachment(self, workspace_id: str, attachment_id: str) -> ArtifactContent:
         """Read back one file a person attached to a message in this workspace.
@@ -3313,6 +3430,41 @@ class WorkspaceManager:
             return ArtifactContent(name=found.name, data=found.path.read_bytes())
         except OSError as exc:
             raise ArtifactUnavailable(f"attachment {attachment_id!r} could not be read") from exc
+
+    def resolve_attachments(self, workspace_id: str, ids: Sequence[str]) -> Sequence[Attachment]:
+        """Resolve every upload id in a workspace before mail dispatch.
+
+        Args:
+            workspace_id: The destination workspace holding the uploads.
+            ids: Upload ids returned by :meth:`add_attachment`.
+
+        Returns:
+            The resolved :class:`Attachment` records in request order. Empty
+            when ``ids`` is empty.
+
+        Raises:
+            WorkspaceNotFound: No persisted workspace has ``workspace_id``.
+            AttachmentMissing: ``ids`` is non-empty for a remote workspace whose
+                agent cannot open host uploads, or an id does not resolve to a
+                regular file within the upload size ceiling.
+        """
+        if not ids:
+            return []
+        state = self._store.get(workspace_id)
+        if state.runtime is Runtime.REMOTE:
+            raise AttachmentMissing(
+                f"workspace {workspace_id} runs on a remote runtime; "
+                "its agent cannot open files uploaded to this host"
+            )
+        resolved = []
+        for attachment_id in ids:
+            found = AttachmentStore.resolve(state.worktree_path, attachment_id)
+            if found is None or found.path.is_symlink() or found.size > AttachmentStore.MAX_BYTES:
+                raise AttachmentMissing(
+                    f"attachment {attachment_id!r} was not found in workspace {workspace_id}"
+                )
+            resolved.append(found)
+        return resolved
 
     def find_by_ticket(self, provider: str, ticket_id: str) -> WorkspaceState | None:
         """Resolve the workspace tracking ticket ``(provider, ticket_id)``, if any.
@@ -4742,7 +4894,10 @@ class WorkspaceManager:
         """
         if state.runtime is Runtime.REMOTE:
             return self._remote_phase(state, timeout=timeout, strict=strict)
-        return PhaseFile.read(state.worktree_path, PhaseFile.key_for(state.id))
+        attached = [ref.key for ref in state.ticket_refs]
+        return PhaseFile.read(
+            state.worktree_path, PhaseFile.key_for(state.id), attached_tickets=attached
+        )
 
     def _remote_phase(
         self, state: WorkspaceState, *, timeout: float | None = None, strict: bool = False
@@ -4765,7 +4920,8 @@ class WorkspaceManager:
             updated_at = datetime.fromtimestamp(int(stamp.output.strip()), tz=UTC)
         except ValueError:
             return None
-        return PhaseFile.from_text(body.output, updated_at)
+        attached = [ref.key for ref in state.ticket_refs]
+        return PhaseFile.from_text(body.output, updated_at, attached_tickets=attached)
 
     def phase(self, workspace_id: str) -> PhaseReport | None:
         """:meth:`phase_for` by workspace id — the CLI/MCP read seam."""
@@ -4821,6 +4977,7 @@ class WorkspaceManager:
             note,
             blocked=blocked,
             ticket=ticket,
+            attached_tickets=[ref.key for ref in state.ticket_refs],
         )
 
     def invoke_control(self, workspace_id: str, name: str) -> None:
@@ -5125,6 +5282,14 @@ class WorkspaceManager:
             tmux.kill_session(
                 state.tmux_session, wait_for_exit=state.native, server=self._tmux_server(state)
             )
+        if state.native and state.agent_session_id:
+            # The old native process is gone; drop any ask it left in the sidecar.
+            sidecar_dir = paths.agent_sidecar_dir()
+            prior = ClaudeHook.read(state.agent_session_id, sidecar_dir=sidecar_dir)
+            if prior is not None and prior.question is not None:
+                ClaudeHook.record_native_question(
+                    state.agent_session_id, None, sidecar_dir=sidecar_dir
+                )
 
         transcript_context: TranscriptContext | None = None
         if state.runtime is Runtime.REMOTE:

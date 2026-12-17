@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ModelMenuCurrent, ModelMenuRule } from "@/components/grove/model-menu";
 import { LaunchPill, LaunchPillMenu, type LaunchPillOption } from "../control-pill";
+import { useAgentPill } from "./agent-pill";
 import { EffortPill } from "./effort-pill";
 import { LAUNCH_TESTIDS, useLaunchControls, useLaunchRepo, useLaunchProblem } from "../launch-state";
 import { customModelError, inheritedModel } from "@/lib/grove/adapters/launch";
@@ -31,9 +32,9 @@ export function ModelPill(): ReactNode {
   // The effort row is inside this menu, so its problem must show on the closed trigger too.
   const effortProblem = useLaunchProblem("effort");
   const defaults = useWorkspaceDefaults(repo);
-  // `defaults.agent` is the engine's resolved agent (#1093), never a guess.
-  const agentName = values.agentName ?? defaults.data?.agent ?? null;
-  const catalog = useModels(repo, agentName);
+  const agent = useAgentPill();
+  const agentName = agent.name;
+  const catalog = useModels(agentName ? repo : null, agentName);
   // A saved id that its agent no longer advertises is still an explicit custom
   // choice, just as the TUI selects MODEL_CUSTOM for it.
   const isCustom =
@@ -82,9 +83,10 @@ export function ModelPill(): ReactNode {
     isCustom ? values.model : values.model ?? inheritedModel(defaults.data, agentName);
   const validationError = isCustom ? customModelError(values.model ?? "") : null;
   const disabledReason =
-    values.repoRoot === null
-      ? "Choose a project first"
-      : agentName !== null && !catalog.isPending && catalog.data?.length === 0
+    // An incomplete custom id temporarily prevents the engine preview from resolving.
+    agentName === null && !isCustom
+      ? "Choose an agent first"
+      : !catalog.isPending && catalog.data?.length === 0
         ? `No models configured for ${agentName}`
         : undefined;
 
@@ -94,11 +96,12 @@ export function ModelPill(): ReactNode {
   return (
     <LaunchPillMenu
       kind="model"
-      ariaLabel="Model"
+      ariaLabel="Agent and model"
+      prefix={agent.label}
       label={selectedOption?.name ?? label}
-      leading={selectedModel ? <ModelMark id={selectedModel} /> : undefined}
-      disabledReason={disabledReason}
-      error={validationError ?? problem ?? effortProblem}
+      leading={agent.mark}
+      disabledReason={agent.disabledReason}
+      error={agent.problem ?? validationError ?? problem ?? effortProblem}
       current={
         <ModelMenuCurrent
           mark={selectedModel ? <ModelMark id={selectedModel} /> : undefined}
@@ -107,17 +110,19 @@ export function ModelPill(): ReactNode {
         />
       }
     >
-    <EffortPill />
+    <ModelMenuRule />
+    {agent.rows}
     <ModelMenuRule />
     <LaunchPill
-      row="More models"
-      rowValue={false}
+      row="Model"
       kind="model"
-      ariaLabel="More models"
+      ariaLabel="Model"
       value={isCustom ? CUSTOM_MODEL_OPTION : values.model}
       options={options}
       searchNoun="models"
-      searchAccessory={<ModelPickerMenu />}
+      searchAccessory={
+        <ModelPickerMenu hasProviders={catalogOptions.some((option) => option.section !== undefined)} />
+      }
       wide={hasStats}
       // "Agent default" is a VALUE, not a placeholder — it is precisely what
       // an omitted `model` produces, so it belongs here rather than the bare
@@ -171,6 +176,7 @@ export function ModelPill(): ReactNode {
         </div>
       ) : null}
     </LaunchPill>
+    <EffortPill efforts={agent.efforts} />
     </LaunchPillMenu>
   );
 }

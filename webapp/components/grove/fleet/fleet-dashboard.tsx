@@ -15,7 +15,7 @@ import { ThreadListSearch } from "@/components/assistant-ui/thread-list";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useCreateWorkspaceUi } from "./create-store";
+import Link from "next/link";
 import {
   activeFilterCount,
   filterRows,
@@ -77,7 +77,6 @@ export function FleetDashboard(): React.ReactNode {
   }, [touring]);
   const view = touring ? "board" : storedView;
   const [selected, setSelected] = useState<Selection>(NO_SELECTION);
-  const openCreate = useCreateWorkspaceUi((state) => state.setOpen);
 
   const rows = useMemo(
     () => sortedFleetRows(touring && query.data ? demoBoardSnapshot(query.data, beat) : query.data),
@@ -132,8 +131,8 @@ export function FleetDashboard(): React.ReactNode {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <Button variant="outline" size="sm" onClick={() => openCreate(true)} data-testid="fleet-create">
-            <PlusIcon aria-hidden /> New workspace
+          <Button asChild variant="outline" size="sm" data-testid="fleet-create">
+            <Link href="/"><PlusIcon aria-hidden /> New workspace</Link>
           </Button>
         </div>
         <FleetBulkBar visible={workers} selected={selected} onSelectionChange={setSelected} />
@@ -156,7 +155,6 @@ export function FleetDashboard(): React.ReactNode {
       {!query.isPending && workers.length === 0 ? (
         <FleetEmptyState
           filtered={filtering}
-          onCreate={() => openCreate(true)}
           onClearFilter={() => setFilter({ ...NO_FILTER, groupBy: filter.groupBy, foldEmpty: filter.foldEmpty })}
         />
       ) : null}
@@ -169,7 +167,7 @@ export function FleetDashboard(): React.ReactNode {
         ? groups.map((group) => (
             <section key={group.key} aria-label={group.repoName ? `${group.repoName} workspaces` : "Recent workspaces"} className="flex min-w-0 flex-col gap-3" data-testid="fleet-dashboard-group">
               {group.repoName ? (
-                <ProjectHeading name={group.repoName} node={group.node} count={group.rows.length} />
+                <ProjectHeading name={group.repoName} node={group.node} nodeIsHost={group.nodeIsHost} count={group.rows.length} />
               ) : (
                 <h2 className="text-xs font-medium text-content-tertiary">Latest activity · inactive last</h2>
               )}
@@ -180,6 +178,7 @@ export function FleetDashboard(): React.ReactNode {
                     workspace={row.workspace}
                     repoName={row.repoName}
                     node={row.node}
+                    nodeIsHost={row.nodeIsHost}
                     grouped={filter.groupBy === "project"}
                     selected={selected.has(row.workspace.state.id)}
                     onSelectedChange={toggle}
@@ -200,11 +199,9 @@ export function FleetDashboard(): React.ReactNode {
  */
 function FleetEmptyState({
   filtered,
-  onCreate,
   onClearFilter,
 }: {
   filtered: boolean;
-  onCreate: () => void;
   onClearFilter: () => void;
 }): React.ReactNode {
   return (
@@ -217,7 +214,7 @@ function FleetEmptyState({
           {filtered ? (
             <EmptyStateSuggestion onClick={onClearFilter}>Clear the filter</EmptyStateSuggestion>
           ) : (
-            <EmptyStateSuggestion onClick={onCreate}>Create a workspace</EmptyStateSuggestion>
+            <Button asChild variant="outline"><Link href="/">Create a workspace</Link></Button>
           )}
         </EmptyStateSuggestions>
       </EmptyState>

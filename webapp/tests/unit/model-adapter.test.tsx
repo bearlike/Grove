@@ -131,6 +131,9 @@ describe("modelIconSlug", () => {
     expect(modelIconSlug("selfhosted/parakeet-tdt-0.6b-v3")).toBe("selfhst:nvidia");
     expect(modelIconSlug("minimax/minimax-m2.7")).toBe("logos:minimax");
     expect(modelIconSlug("nova-3-multi")).toBe("simple-icons:deepgram");
+    for (const id of ["KK-Fusion-1", "anthropic-KK-Fusion-1[1m]", "litellm/KK-Fusion-1"]) {
+      expect(modelIconSlug(id)).toBe("fluent-emoji-flat:fire");
+    }
   });
 
   it("returns null for an id no family matches", () => {
@@ -190,6 +193,7 @@ describe("modelOptions", () => {
   const ALL: ModelPickerPrefs = {
     sort: "catalog",
     direction: "desc",
+    groupByProvider: true,
     badges: { score: true, cost: true, speed: true },
   };
   const ids = (rows: ReturnType<typeof modelRows>) => rows.flatMap((g) => g.options.map((o) => o.id));
@@ -263,31 +267,49 @@ describe("modelOptions", () => {
   // namespace per provider rather than one for the whole list.
   const OPENCODE = [
     { id: "litellm/opus", name: null, context_window: null, score: 52 },
+    { id: "litellm/fable", name: null, context_window: null, score: 62 },
     { id: "litellm/gpt-5.6-sol", name: "Sol", context_window: null },
     "opencode/big-pickle",
+    { id: "openrouter/google/gemini-4", name: null, context_window: null, score: 55 },
     { id: "openrouter/anthropic/claude-opus-5.5", name: null, context_window: null, score: 60 },
   ];
 
-  it("heads one group per provider for a provider/model catalog, folding the provider out of each row", () => {
+  it("heads one group per provider by default and sorts within each provider", () => {
     const { namespace, options } = modelOptions(OPENCODE);
     expect(namespace).toBe("");
-    const rows = modelRows(options, ALL, undefined);
-    expect(rows.map((g) => [g.heading, g.options.map((o) => o.name)])).toEqual([
-      ["litellm", ["Opus", "Sol"]],
+    const catalog = modelRows(options, ALL, undefined);
+    expect(catalog.map((g) => [g.heading, g.options.map((o) => o.name)])).toEqual([
+      ["litellm", ["Opus", "Fable", "Sol"]],
       // The same rule a bare alias gets everywhere: all letters, so capitalised.
       ["opencode", ["Big-Pickle"]],
-      ["openrouter", ["anthropic/claude-opus-5.5"]],
+      ["openrouter", ["google/gemini-4", "anthropic/claude-opus-5.5"]],
     ]);
-    expect(ids(rows)).toEqual(OPENCODE.map((entry) => (typeof entry === "string" ? entry : entry.id)));
+    expect(ids(catalog)).toEqual(OPENCODE.map((entry) => (typeof entry === "string" ? entry : entry.id)));
+
+    // Under a stat sort, provider sections stay intact and sorting applies inside each.
+    const scored = modelRows(options, { ...ALL, sort: "score", direction: "desc" }, undefined);
+    expect(scored.map((g) => [g.heading, g.options.map((o) => o.name)])).toEqual([
+      ["litellm", ["Fable", "Opus", "Sol"]],
+      ["opencode", ["Big-Pickle"]],
+      ["openrouter", ["anthropic/claude-opus-5.5", "google/gemini-4"]],
+    ]);
   });
 
-  it("keeps a provider/model catalog flat and fully spelled under a stat sort", () => {
-    const rows = modelRows(modelOptions(OPENCODE).options, { ...ALL, sort: "score" }, undefined);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.options.slice(0, 2).map((o) => o.name)).toEqual([
+  it("flattens a provider/model catalog with full names when groupByProvider is off", () => {
+    const { options } = modelOptions(OPENCODE);
+    const flatScore = modelRows(options, { ...ALL, sort: "score", groupByProvider: false }, undefined);
+    expect(flatScore).toHaveLength(1);
+    expect(flatScore[0]?.options.slice(0, 4).map((o) => o.name)).toEqual([
+      "litellm/fable",
       "openrouter/anthropic/claude-opus-5.5",
+      "openrouter/google/gemini-4",
       "litellm/opus",
     ]);
+
+    const flatCatalog = modelRows(options, { ...ALL, groupByProvider: false }, undefined);
+    expect(flatCatalog).toHaveLength(1);
+    expect(flatCatalog[0]?.heading).toBeUndefined();
+    expect(flatCatalog[0]?.options[0]?.name).toBe("litellm/opus");
   });
 
   it("does not section a catalog where any id lacks a provider", () => {
@@ -302,9 +324,14 @@ describe("modelOptions", () => {
     expect(parseModelPickerPrefs('{"sort":"score-desc","direction":"up","badges":{"cost":false}}')).toEqual({
       sort: "catalog",
       direction: "desc",
+      groupByProvider: true,
       badges: { score: true, cost: false, speed: true },
     });
-    expect(parseModelPickerPrefs('{"sort":"speed","direction":"asc"}')).toMatchObject({ sort: "speed", direction: "asc" });
+    expect(parseModelPickerPrefs('{"sort":"speed","direction":"asc","groupByProvider":false}')).toMatchObject({
+      sort: "speed",
+      direction: "asc",
+      groupByProvider: false,
+    });
   });
 
   it("leaves a Codex catalog whole", () => {

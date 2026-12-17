@@ -89,10 +89,11 @@ against real git in both directions).
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Final, Literal, get_args
+from typing import Annotated, Any, Final, Literal, get_args
 
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -246,6 +247,11 @@ class PhaseClaim(BaseModel):
         """
         return self.phase == "handoff" or self.blocked
 
+    @property
+    def is_seeded_default(self) -> bool:
+        """Whether this claim is indistinguishable from Grove's unedited seed."""
+        return self.phase == PHASE_ORDER[0] and self.note is None and not self.blocked
+
 
 class TicketClaim(PhaseClaim):
     """A :class:`PhaseClaim` about one attached ticket, carrying its key.
@@ -306,6 +312,22 @@ class PhaseDocument(PhaseClaim):
             except ValidationError as exc:
                 logger.debug(f"dropping unparseable phase entry for ticket {key!r}: {exc}")
         return kept
+
+    @classmethod
+    def json_schema(cls) -> dict[str, Any]:
+        """Standard JSON Schema describing the phase file and its defaults."""
+        return cls.model_json_schema()
+
+    def with_ticket_defaults(self, attached_tickets: Sequence[str]) -> tuple[PhaseDocument, bool]:
+        """Fill any missing attached-ticket keys with Grove's seeded ``scope`` default.
+
+        Returns ``(document, changed)`` without mutating ``self``.
+        """
+        missing = [t for t in attached_tickets if t and t not in self.tickets]
+        if not missing:
+            return self, False
+        entries = {**self.tickets, **{t: PhaseClaim(phase=PHASE_ORDER[0]) for t in missing}}
+        return self.model_copy(update={"tickets": entries}), True
 
 
 class PhaseReport(PhaseClaim):
@@ -464,7 +486,13 @@ class PhaseFile:
             logger.debug(f"phase dir not creatable under {worktree}: {exc}")
 
     @classmethod
-    def read(cls, worktree: Path | str, key: str) -> PhaseReport | None:
+    def read(
+        cls,
+        worktree: Path | str,
+        key: str,
+        *,
+        attached_tickets: Sequence[str] = (),
+    ) -> PhaseReport | None:
         """The agent's current phase claim, or ``None`` if it has not made one.
 
         ``None`` deliberately means "no phase reported" and is NOT a member of
@@ -478,6 +506,12 @@ class PhaseFile:
         typo or a newer vocabulary, and dropping it is right for both, because
         rendering it would put a value on screen that no palette, glyph, or
         ordering can place.
+
+        When *attached_tickets* is supplied and the file exists without one or
+        more of those keys (for instance after an agent overwrote the file
+        without preserving ``tickets``), missing entries default to ``scope``
+        and are best-effort re-seeded onto disk while preserving the file's
+        mtime so staleness is not reset.
         """
         doc = cls._document(worktree, key)
         if doc is None:
@@ -487,10 +521,19 @@ class PhaseFile:
         except OSError as exc:
             logger.debug(f"phase file vanished between read and stat at {worktree}: {exc}")
             return None
+        doc, repaired = doc.with_ticket_defaults(attached_tickets)
+        if repaired:
+            cls.seed(worktree, key, attached_tickets, preserve_mtime=True)
         return cls._report(doc, datetime.fromtimestamp(mtime, tz=UTC))
 
     @classmethod
-    def from_text(cls, raw: str, updated_at: datetime) -> PhaseReport | None:
+    def from_text(
+        cls,
+        raw: str,
+        updated_at: datetime,
+        *,
+        attached_tickets: Sequence[str] = (),
+    ) -> PhaseReport | None:
         """The claim in a document read somewhere else, or ``None`` if it is not one.
 
         The same tolerance as :meth:`read`, for a phase file that lives in a
@@ -501,6 +544,7 @@ class PhaseFile:
         except ValidationError as exc:
             logger.debug(f"remote phase file is not a valid phase document: {exc}")
             return None
+        doc, _ = doc.with_ticket_defaults(attached_tickets)
         return cls._report(doc, updated_at)
 
     @classmethod
@@ -549,6 +593,7 @@ class PhaseFile:
         *,
         blocked: bool = False,
         ticket: str | None = None,
+        attached_tickets: Sequence[str] = (),
     ) -> PhaseReport:
         """Record a phase claim — the seam behind the CLI verb and the MCP tool.
 
@@ -588,10 +633,18 @@ class PhaseFile:
                 blocked=held.blocked if held else False,
                 tickets={**(held.tickets if held else {}), ticket: claim},
             )
+        doc, _ = doc.with_ticket_defaults(attached_tickets)
         return cls._replace(path, doc)
 
     @classmethod
-    def seed(cls, worktree: Path | str, key: str, tickets: Sequence[str]) -> None:
+    def seed(
+        cls,
+        worktree: Path | str,
+        key: str,
+        tickets: Sequence[str],
+        *,
+        preserve_mtime: bool = False,
+    ) -> None:
         """Ensure the file carries an entry for every attached ticket.
 
         **This is what lets the agent edit keys instead of composing them.** The
@@ -604,6 +657,9 @@ class PhaseFile:
         than pruned, because the join reads the ticket list from the store — a
         stale entry there is inert, while a write racing the agent is not.
 
+        With *preserve_mtime*, an existing file's timestamps are restored after
+        re-seeding so read-path repair never resets staleness age.
+
         Best-effort by contract, like :meth:`ensure_dir`: a read-only worktree
         costs a convenience, never a launch.
         """
@@ -611,12 +667,13 @@ class PhaseFile:
         if not missing:
             return
         try:
+            path = cls.path_for(worktree, key)
+            prev_stat = path.stat() if preserve_mtime and path.exists() else None
             held = cls._document(worktree, key)
             entries = dict(held.tickets) if held else {}
             fresh = {t: PhaseClaim(phase=PHASE_ORDER[0]) for t in missing if t not in entries}
             if held is not None and not fresh:
                 return
-            path = cls.path_for(worktree, key)
             path.parent.mkdir(parents=True, exist_ok=True)
             cls._replace(
                 path,
@@ -627,6 +684,8 @@ class PhaseFile:
                     tickets={**entries, **fresh},
                 ),
             )
+            if prev_stat is not None:
+                os.utime(path, ns=(prev_stat.st_atime_ns, prev_stat.st_mtime_ns))
         except (OSError, ValidationError) as exc:
             logger.debug(f"phase file not seedable under {worktree}: {exc}")
 

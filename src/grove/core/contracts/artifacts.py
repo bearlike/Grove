@@ -14,6 +14,7 @@ allowlist keeps a host path off a shared page.
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -56,6 +57,17 @@ class ArtifactRef(BaseModel):
         return hashlib.sha256(f"{kind}\0{target}".encode()).hexdigest()[:12]
 
 
+class ArtifactView(ArtifactRef):
+    """One attached artifact as ``GET /workspaces/{id}/artifacts`` lists it.
+
+    ``modified_at`` is when a file artifact's file last changed. It is read
+    from disk for each listing and never stored, so it is ``None`` for a link
+    and for a file that is gone or has left the allowed directories.
+    """
+
+    modified_at: datetime | None = None
+
+
 class ArtifactAttachRequest(BaseModel):
     """Body of ``POST /workspaces/{id}/artifacts``.
 
@@ -70,4 +82,4 @@ class ArtifactAttachRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
 
 
-__all__ = ["ArtifactAttachRequest", "ArtifactKind", "ArtifactRef"]
+__all__ = ["ArtifactAttachRequest", "ArtifactKind", "ArtifactRef", "ArtifactView"]

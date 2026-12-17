@@ -2,10 +2,13 @@
 
 import { GroveClient } from "@/lib/grove/api";
 import {
+  DEMO_ARTIFACT_CONTENTS,
   DEMO_CONTROLS,
   DEMO_DIAGRAM_XML_URL,
   DEMO_DIFF,
   DEMO_HISTORY,
+  DEMO_INBOX_THREADS,
+  DEMO_MAILBOX_DIRECTORY,
   DEMO_PEEK,
   DEMO_PHASE,
   DEMO_PROVIDERS,
@@ -18,6 +21,7 @@ import {
   DEMO_WATCHES,
   DEMO_WORKSPACE_ID,
   demoDiagram,
+  demoInboxList,
   withDemoWorkspace,
 } from "./demo-workspace";
 
@@ -125,6 +129,25 @@ function answerFor(path: string, method: string, realFetch: typeof fetch): Promi
     return Promise.resolve(json(DEMO_WATCHES));
   }
 
+  // While the tour is open, `/inbox` shows the sample conversations from the
+  // tour's own `Sample ·` fleet so a brand-new host with an empty mailbox and
+  // a busy host with private threads both walk the same populated Inbox.
+  if (pathname === "/mailboxes/contacts" && method === "GET") {
+    return Promise.resolve(json(DEMO_MAILBOX_DIRECTORY));
+  }
+  if (pathname === "/mailboxes/inbox") {
+    if (method === "GET") return Promise.resolve(json(demoInboxList(params)));
+    if (method === "PATCH") return Promise.resolve(json({ unread: demoInboxList(new URLSearchParams()).unread }));
+  }
+  if (pathname.startsWith("/mailboxes/inbox/")) {
+    const rest = pathname.slice("/mailboxes/inbox/".length);
+    if (method === "GET") {
+      const thread = DEMO_INBOX_THREADS[decodeURIComponent(rest)];
+      return Promise.resolve(thread ? json(thread) : json({ detail: { error: "conversation_not_found", message: rest } }, 404));
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }
+
   if (!pathname.startsWith(ws)) return null;
 
   if (method !== "GET") return Promise.resolve(new Response(null, { status: 204 }));
@@ -165,6 +188,15 @@ function answerFor(path: string, method: string, realFetch: typeof fetch): Promi
       return Promise.resolve(json({ detail: { error: "diagram_unavailable", message: "Preview pending" } }, 404));
     default:
       break;
+  }
+  if (sub.startsWith("/artifacts/") && sub.endsWith("/content")) {
+    const artifactId = decodeURIComponent(sub.slice("/artifacts/".length, -"/content".length));
+    const body = DEMO_ARTIFACT_CONTENTS[artifactId];
+    return Promise.resolve(
+      body !== undefined
+        ? new Response(body, { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } })
+        : json({ detail: { error: "not_found", message: pathname } }, 404),
+    );
   }
   if (sub.startsWith("/sessions/") && sub.endsWith("/turns")) return Promise.resolve(json(DEMO_TURNS));
   return Promise.resolve(json({ detail: { error: "not_found", message: pathname } }, 404));

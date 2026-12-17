@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import signal
+from pathlib import Path
 
 import httpx
 import pytest
@@ -436,6 +437,67 @@ async def test_worker_relays_an_answer_frame_as_structured_answers(
 
 
 @pytest.mark.asyncio
+async def test_stale_answer_clears_orphaned_sidecar_ask(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """When the owner no longer holds the ask being answered, the worker clears
+    the sidecar instead of leaving a phantom question stuck on screen."""
+
+    class Native:
+        async def start(self, prompt: str) -> str:
+            return "native-session"
+
+        async def send(self, message_id: str, text: str) -> NativeSubmission:
+            return NativeSubmission(stage="delivered", evidence=message_id)
+
+        async def answer(self, tool_use_id: str, answers: tuple[NativeAnswer, ...]) -> bool:
+            return False
+
+        async def wait_closed(self) -> None:
+            await asyncio.Future()
+
+        async def close(self) -> None:
+            pass
+
+    spool = tmp_path / "spool"
+    monkeypatch.setattr(NativeWorker, "transport", lambda self: Native())
+    plan = json.dumps(
+        {
+            "session_id": "native-session",
+            "tool_use_id": "toolu_stale",
+            "answers": [{"indexes": [0], "text": None}],
+        }
+    )
+    stream = (
+        'event: registered\ndata: {"generation":"test"}\n\n'
+        "event: delivery\ndata: "
+        + json.dumps({"op": "answer", "message_id": "", "text": plan})
+        + "\n\n"
+    )
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(
+        _once_then_revoked(lambda request: httpx.Response(200, text=stream))
+    )
+    monkeypatch.setattr(
+        "grove.core.native_worker.httpx.AsyncClient",
+        lambda **kwargs: real_client(base_url="http://localhost", transport=transport),
+    )
+    monkeypatch.setattr("grove.core.native_worker._RECONNECT_FLOOR_SECONDS", 0.01)
+    config = NativeWorkerConfig(
+        workspace_id="a" * 32,
+        provider="claude_code",
+        command=["unused"],
+        resume=True,
+        ask_spool_dir=str(spool),
+    )
+    await NativeWorker(config).run()
+    drops = [json.loads(p.read_text()) for p in sorted(spool.glob("*.ask.json"))]
+    assert len(drops) == 1
+    assert drops[0]["session_id"] == "native-session"
+    assert drops[0]["question"] is None
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("failure", [None, ValueError("reader failed")])
 @pytest.mark.parametrize("backoff", [False, True])
 async def test_reader_termination_ends_worker_even_while_daemon_is_unavailable(
@@ -766,6 +828,7 @@ async def test_only_a_resume_skips_the_boot_prompt_and_the_preamble(
     else:
         assert native.started == [_BOOT_PROMPT]
         assert native.sent == [_PEER_PREAMBLE]  # the preamble alone, no dangling separator
+        assert "Inbox" in _PEER_PREAMBLE and "--to owner" in _PEER_PREAMBLE
 
 
 @pytest.mark.asyncio

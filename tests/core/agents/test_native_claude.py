@@ -543,6 +543,62 @@ for raw in sys.stdin:
 
 
 @pytest.mark.asyncio
+async def test_unanswered_ask_clears_when_turn_ends_or_child_closes(tmp_path: Path) -> None:
+    """An ask whose turn finishes (interrupt/result) or whose child exits must
+    spool a resolution so the sidecar cannot keep surfacing it forever."""
+    child = r"""
+import json, sys
+print(json.dumps({"type": "system", "subtype": "init", "session_id": "s"}), flush=True)
+for raw in sys.stdin:
+    frame = json.loads(raw)
+    if frame.get("type") == "user":
+        print(json.dumps({"type": "control_request", "request_id": "cr1", "request": {
+            "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "tool_use_id": "toolu_q",
+            "input": {"questions": [{"question": "Pick?", "options": [{"label": "A"}]}]},
+        }}), flush=True)
+        print(json.dumps({"type": "result", "subtype": "error_during_execution",
+            "session_id": "s", "total_cost_usd": 0.1}), flush=True)
+"""
+    spool = tmp_path / "spool"
+    asks = AskRecorder(spool)
+    asks.bind("s")
+    transport = ClaudeNativeOwner(_command(child), Path.cwd(), timeout_seconds=2, asks=asks)
+    try:
+        await transport.start("initial")
+        await asyncio.sleep(0.5)
+        drops = [json.loads(p.read_text()) for p in sorted(spool.glob("*.ask.json"))]
+        assert len(drops) == 2
+        assert drops[0]["question"]["tool_use_id"] == "toolu_q"
+        assert drops[1]["question"] is None
+    finally:
+        await transport.close()
+
+    # Same if the child dies while holding an ask (no `result` frame).
+    child_die = r"""
+import json, sys
+print(json.dumps({"type": "system", "subtype": "init", "session_id": "s2"}), flush=True)
+for raw in sys.stdin:
+    print(json.dumps({"type": "control_request", "request_id": "cr2", "request": {
+        "subtype": "can_use_tool", "tool_name": "AskUserQuestion", "tool_use_id": "toolu_dead",
+        "input": {"questions": [{"question": "Pick?", "options": [{"label": "A"}]}]}}}), flush=True)
+    break
+"""
+    spool2 = tmp_path / "spool2"
+    asks2 = AskRecorder(spool2)
+    asks2.bind("s2")
+    transport2 = ClaudeNativeOwner(_command(child_die), Path.cwd(), timeout_seconds=2, asks=asks2)
+    try:
+        await transport2.start("initial")
+        await asyncio.wait_for(transport2.wait_closed(), timeout=2)
+    finally:
+        await transport2.close()
+    drops2 = [json.loads(p.read_text()) for p in sorted(spool2.glob("*.ask.json"))]
+    assert len(drops2) == 2
+    assert drops2[0]["question"]["tool_use_id"] == "toolu_dead"
+    assert drops2[1]["question"] is None
+
+
+@pytest.mark.asyncio
 async def test_other_permission_requests_are_reported_not_decided() -> None:
     """A `can_use_tool` for an ordinary tool is neither allowed nor denied — Grove
     inserts no permission gate — it is reported on the pane like before."""

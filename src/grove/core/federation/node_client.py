@@ -24,8 +24,10 @@ class NodeClient:
     """Reach a node's ordinary routes from its hub.
 
     Args:
-        timeout_seconds: Bound on connecting and on a whole read. A stream's
-            own reads are unbounded, because a quiet stream is not a dead one.
+        timeout_seconds: Bound on connecting and on each read. A forwarded
+            stream's reads are unbounded, because a quiet stream is not a dead
+            one; the node's own event stream keeps the bound, because its
+            heartbeat means a silent read is a dead connection.
         transport: Replaces the network in tests; ``None`` uses the real one.
     """
 
@@ -84,10 +86,14 @@ class NodeClient:
             frames with no data are dropped, as a browser drops them.
 
         Raises:
-            httpx.HTTPError: The node refused the stream or the transport failed.
+            httpx.HTTPError: The node refused the stream, the transport failed,
+                or no byte arrived within the timeout (``httpx.ReadTimeout``).
         """
+        # The node sends a heartbeat every 15 s, so a silent read means the
+        # connection is dead. After a network change it can stay half-open with
+        # no reset, and without a read bound the hub would wait on it forever.
         async with (
-            self.session(streaming=True) as client,
+            self.session() as client,
             client.stream(
                 "GET",
                 self.url(node, path),

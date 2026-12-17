@@ -110,6 +110,10 @@ class WorkspaceNotFound(GroveError):
     """Lookup by id did not match any persisted workspace."""
 
 
+class NoteNotFound(GroveError):
+    """Lookup by id did not match a note or file in the requested workspace."""
+
+
 class ProjectNotOnNode(GroveError):
     """No repository on this node has the requested project identity."""
 
@@ -139,6 +143,15 @@ class ArtifactUnavailable(GroveError):
 
     No artifact with that id, or its file is gone or has left the allowed
     directories since it was attached.
+    """
+
+
+class AttachmentMissing(GroveError):
+    """A referenced upload could not be resolved in the destination workspace.
+
+    Raised before mail dispatch when an upload id is absent, unreadable, a
+    symlink, over the size ceiling, or addressed to a remote workspace whose
+    agent cannot open host files.
     """
 
 

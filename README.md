@@ -30,6 +30,7 @@
 - **Choose where the work runs.** Concurrent tests and builds compete for CPU and memory. Reuse your container configuration on a shared team machine or serverless cloud to free your laptop.
 - **Let the tracker start the work.** Assign an issue and Grove starts its workspace. Progress returns to [the same ticket](https://factory.mewbo.com/latest/issue-ops/). Mention Grove in a [Slack thread](https://factory.mewbo.com/latest/features-slack/) and its answers come back there. Follow the task where you defined it.
 - **Show it instead of describing it.** Annotate a [screenshot](https://factory.mewbo.com/latest/features-attachments/) or draw a [diagram](https://factory.mewbo.com/latest/features-diagrams/) with your agent. Approve the diagram or mockup and attach it to a ticket to coordinate your fleet.
+- **Stay in the loop on your schedule.** Agents send updates, files and structured questions to your [Inbox](https://factory.mewbo.com/latest/features-inbox/) when a decision can wait. Answer inline without blocking a live turn.
 
 ## ✨ Features
 
@@ -53,13 +54,27 @@ Use the terminal UI to see which agents need you. The CLI autocompletes commands
 
 ### The whole fleet in your browser
 
-Follow headless agent sessions from any browser. Review the transcript beside the branch and diff. Upload files or annotate screenshots to show what needs changing. Edit a [draw.io](https://www.drawio.com/) diagram together without leaving the workspace.
+Follow headless agent sessions from any browser. Review the transcript beside the branch and diff. Answer agent mail and inline decisions in [Inbox](https://factory.mewbo.com/latest/features-inbox/), annotate screenshots and edit a [draw.io](https://www.drawio.com/) diagram together without leaving the workspace.
 
 [Docs →](https://factory.mewbo.com/latest/use-webapp/)
 
 </td>
 <td width="50%">
-  <a href="https://factory.mewbo.com/latest/use-webapp/"><img src="docs/img/screenshots/webapp-tour.gif" alt="Grove's web dashboard cycling through seven views: the launch composer, the host-wide session catalog, one workspace with its agent transcript beside the work panel, an image being annotated beside the transcript, an architecture diagram the agent drew filling the work pane, the usage audit, and the attention-sorted fleet grid" width="100%" /></a>
+  <a href="https://factory.mewbo.com/latest/use-webapp/"><img src="docs/img/screenshots/webapp-tour.gif" alt="Grove's web dashboard cycling through eight views: the launch composer, the host-wide session catalog, one workspace with its agent transcript beside the work panel, an image being annotated beside the transcript, an architecture diagram the agent drew filling the work pane, Inbox with an open agent decision thread, the usage audit, and the attention-sorted fleet grid" width="100%" /></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Keep humans in the loop
+
+When a question or update can wait, an agent mails your Inbox instead of stalling a live turn. Read the thread on a light sheet, pick an inline answer, preview attached reports and compose back to any live workspace on your schedule.
+
+[Docs →](https://factory.mewbo.com/latest/features-inbox/)
+
+</td>
+<td width="50%">
+  <a href="https://factory.mewbo.com/latest/features-inbox/"><img src="docs/img/screenshots/webapp-inbox.png" alt="Grove Inbox showing a conversation list with labels and attachment pills beside an open agent thread on a light reading sheet, with an inline rollout question, two file previews and docked session details" width="100%" /></a>
 </td>
 </tr>
 <tr>
@@ -131,6 +146,7 @@ Every agent turn becomes a Langfuse trace. A small local decision model labels e
 - **[Attachments and annotation](https://factory.mewbo.com/latest/features-attachments/).** Attach files for your agent, and draw annotations on images.
 - **[Diagram collaboration](https://factory.mewbo.com/latest/features-diagrams/).** Sketch mockups and specs with your agent in [draw.io](https://www.drawio.com/).
 - **[Artifacts](https://factory.mewbo.com/latest/features-artifacts/).** Open the plan, report, diagram or link your agent attached to its workspace.
+- **[Inbox](https://factory.mewbo.com/latest/features-inbox/).** Read mail from your agents, answer inline questions, share files and compose to any workspace from the web dashboard.
 - **[Subscription windows](https://factory.mewbo.com/latest/use-webapp/).** Track each plan's usage, reset and burn rate. See which limit comes first.
 - **[Usage trends](https://factory.mewbo.com/latest/use-webapp/).** Daily tokens, model cost and latency, and where agents spend time across projects.
 

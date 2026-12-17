@@ -21,7 +21,12 @@ from grove.core import GroveError, SessionExplorer, SessionListing
 from grove.core.agents import SessionTurn
 from grove.core.sessions import CatalogEntry, SessionCatalog, SessionQuery
 from grove.tui.cli_complete import Complete
-from grove.tui.cli_workspace import clean_exit, host_registry, resolve_workspace
+from grove.tui.cli_workspace import (
+    clean_exit,
+    host_registry,
+    pinned_session,
+    reach_workspace,
+)
 
 sessions_app = typer.Typer(
     name="sessions",
@@ -482,10 +487,10 @@ def remap_session(
     # GroveError → one-line-red + exit-1 contract every workspace verb uses —
     # instead of a hand-rolled try/except duplicating its body.
     with clean_exit():
-        manager, state = resolve_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         updated = manager.remap_session(state.id, session)
         typer.secho(
-            f"remapped {updated.id} ({updated.title}) → session {updated.agent_session_id}",
+            f"remapped {updated.id} ({updated.title}) → session {pinned_session(updated, session)}",
             fg=typer.colors.GREEN,
         )
 

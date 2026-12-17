@@ -1,6 +1,10 @@
 import type {
   DashboardSnapshotView,
   DiagramDocumentView,
+  InboxConversationView,
+  InboxListView,
+  InboxThreadView,
+  MailboxDirectory,
   PhaseView,
   SessionControlsView,
   SessionDetailView,
@@ -497,5 +501,205 @@ export function demoBoardSnapshot(snapshot: DashboardSnapshotView, tick: number)
   return {
     ...snapshot,
     projects: [{ repo_root: DEMO_REPO_ROOT, repo_name: "sample-healthd", cwd: DEMO_REPO_ROOT, workspaces }],
+  };
+}
+
+export const DEMO_INBOX_THREAD_ID = "mbx_41200000000000000000000000000001";
+const DEMO_RATE_THREAD_ID = "mbx_41200000000000000000000000000011";
+const DEMO_FLAKY_THREAD_ID = "mbx_41200000000000000000000000000021";
+const DEMO_DOCKER_THREAD_ID = "mbx_41200000000000000000000000000031";
+
+const DEMO_PLAN_FILE = { id: "demo-artifact-plan", name: "plan.md", source: "artifact" as const, url: null };
+const DEMO_LATENCY_FILE = {
+  id: "demo-artifact-latency",
+  name: "healthz-latency.csv",
+  source: "artifact" as const,
+  url: null,
+};
+
+/** Text served for the demo workspace's file artifacts so Inbox cards preview real opening lines. */
+export const DEMO_ARTIFACT_CONTENTS: Readonly<Record<string, string>> = {
+  "demo-artifact-plan":
+    "# GET /healthz rollout\n\n1. Probe each configured root with os.access(R_OK).\n2. Cache stat results for 2s under load.\n3. Return 503 only after staging burn-in.\n",
+  "demo-artifact-latency":
+    "endpoint,p50_ms,p95_ms,p99_ms\n/healthz (before),1.4,3.1,6.8\n/healthz (per-root stat),1.6,3.4,7.2\n",
+};
+
+const DEMO_HEALTH_CONVERSATION: InboxConversationView = {
+  thread_id: DEMO_INBOX_THREAD_ID,
+  workspace: { workspace_id: DEMO_WORKSPACE_ID, agent: "" },
+  workspace_title: DEMO_STATE.title,
+  subject: "Unreadable project roots on GET /healthz: return 503 or degraded 200?",
+  labels: ["api", "release"],
+  pinned: true,
+  archived: false,
+  messages: 3,
+  incoming: 2,
+  unread: 1,
+  files: 2,
+  file_previews: [DEMO_PLAN_FILE, DEMO_LATENCY_FILE],
+  needs_answer: true,
+  last_direction: "in",
+  last_is_reply: false,
+  preview:
+    "Per-root checks add 0.4 ms at p99 across 12 roots. Before I wire the status code, choose whether an unreadable root fails the probe.",
+  last_at: T1,
+};
+
+const DEMO_INBOX_CONVERSATIONS: readonly InboxConversationView[] = [
+  DEMO_HEALTH_CONVERSATION,
+  {
+    thread_id: DEMO_RATE_THREAD_ID,
+    workspace: { workspace_id: `${DEMO_WORKSPACE_ID}-board-1`, agent: "" },
+    workspace_title: "Sample · Rate limiter for uploads",
+    subject: "Token bucket burst window ready for staging traffic",
+    labels: ["backend", "security"],
+    pinned: false,
+    archived: false,
+    messages: 2,
+    incoming: 2,
+    unread: 1,
+    files: 0,
+    file_previews: [],
+    needs_answer: false,
+    last_direction: "in",
+    last_is_reply: false,
+    preview:
+      "Sustained 100 req/min per client key with a 25-request burst bucket passes the load suite with zero false 429s.",
+    last_at: "2026-09-14T09:18:10.000Z",
+  },
+  {
+    thread_id: DEMO_FLAKY_THREAD_ID,
+    workspace: { workspace_id: `${DEMO_WORKSPACE_ID}-board-3`, agent: "" },
+    workspace_title: "Sample · Flaky login test",
+    subject: "Root cause isolated in session clock skew",
+    labels: ["ci"],
+    pinned: false,
+    archived: false,
+    messages: 4,
+    incoming: 2,
+    unread: 0,
+    files: 0,
+    file_previews: [],
+    needs_answer: false,
+    last_direction: "out",
+    last_is_reply: true,
+    preview: "Freeze the test clock at token mint and land the regression test on main.",
+    last_at: "2026-09-14T08:49:00.000Z",
+  },
+  {
+    thread_id: DEMO_DOCKER_THREAD_ID,
+    workspace: { workspace_id: `${DEMO_WORKSPACE_ID}-board-0`, agent: "" },
+    workspace_title: "Sample · Trim the Docker image",
+    subject: "Runtime image dropped from 1.14 GB to 312 MB",
+    labels: ["infra", "release"],
+    pinned: false,
+    archived: false,
+    messages: 1,
+    incoming: 1,
+    unread: 0,
+    files: 0,
+    file_previews: [],
+    needs_answer: false,
+    last_direction: "in",
+    last_is_reply: false,
+    preview: "Multi-stage wheel build strips compiler headers and dev wheels while keeping curl for container health probes.",
+    last_at: "2026-09-13T17:22:00.000Z",
+  },
+];
+
+export const DEMO_INBOX_THREADS: Readonly<Record<string, InboxThreadView>> = {
+  [DEMO_INBOX_THREAD_ID]: {
+    conversation: DEMO_HEALTH_CONVERSATION,
+    messages: [
+      {
+        id: DEMO_INBOX_THREAD_ID,
+        in_reply_to: null,
+        direction: "in",
+        body: "Mapped the router and drafted `GET /healthz` for issue #412. Running latency checks across twelve configured roots before picking the failure status code.",
+        inbox: { schema_version: 1, labels: ["api", "release"] },
+        files: [],
+        answered_by: null,
+        created_at: "2026-09-14T08:31:00.000Z",
+        read_at: "2026-09-14T08:34:00.000Z",
+      },
+      {
+        id: "mbx_41200000000000000000000000000002",
+        in_reply_to: DEMO_INBOX_THREAD_ID,
+        direction: "out",
+        body: "Attach the latency table once the benchmark finishes so we can check whether Kubernetes liveness probes might flap.",
+        inbox: null,
+        files: [],
+        answered_by: null,
+        created_at: "2026-09-14T08:36:12.000Z",
+        read_at: "2026-09-14T08:36:12.000Z",
+      },
+      {
+        id: "mbx_41200000000000000000000000000003",
+        in_reply_to: "mbx_41200000000000000000000000000002",
+        direction: "in",
+        body: "Per-root checks add **0.4 ms at p99** across 12 roots (`7.2 ms` vs `6.8 ms` baseline). Draft PR #418 is up with the probe table.\n\nBefore I wire the HTTP status code, choose how an unreadable root should answer so we do not restart healthy workers during a transient NFS mount.",
+        inbox: {
+          schema_version: 1,
+          artifacts: ["demo-artifact-plan", "demo-artifact-latency"],
+          questions: [
+            {
+              id: "unreadable-status",
+              kind: "single_select",
+              header: "Probe status",
+              prompt: "How should GET /healthz respond when one project root is unreadable?",
+              options: [
+                {
+                  label: "Return 200 with degraded root status (Recommended)",
+                  description: "Keeps liveness green while alerting on the unreadable root in JSON.",
+                },
+                {
+                  label: "Return 503 Service Unavailable immediately",
+                  description: "Pulls the instance out of the load balancer on the first failed check.",
+                },
+              ],
+            },
+          ],
+        },
+        files: [DEMO_PLAN_FILE, DEMO_LATENCY_FILE],
+        answered_by: null,
+        created_at: T1,
+        read_at: null,
+      },
+    ],
+  },
+};
+
+export const DEMO_MAILBOX_DIRECTORY: MailboxDirectory = {
+  protocol_version: 2,
+  body_limit_bytes: 65536,
+  contacts: [
+    {
+      address: { workspace_id: DEMO_WORKSPACE_ID, agent: "" },
+      display_name: DEMO_STATE.title,
+      provider: "claude_code",
+      runtime: "host",
+      live: true,
+    },
+  ],
+};
+
+/** Filter the tour's sample Inbox conversations the way the daemon's list route does. */
+export function demoInboxList(params: URLSearchParams): InboxListView {
+  const view = params.get("view") ?? "inbox";
+  const unreadOnly = params.get("unread") === "true";
+  const filesOnly = params.get("files") === "true";
+  const query = (params.get("q") ?? "").trim().toLowerCase();
+  const conversations = DEMO_INBOX_CONVERSATIONS.filter((row) => {
+    if (view === "sent" && row.last_direction !== "out" && row.messages <= row.incoming) return false;
+    if (unreadOnly && row.unread === 0) return false;
+    if (filesOnly && row.files === 0) return false;
+    if (query && !`${row.workspace_title} ${row.subject} ${row.preview}`.toLowerCase().includes(query)) return false;
+    return true;
+  });
+  return {
+    unread: DEMO_INBOX_CONVERSATIONS.filter((row) => !row.archived && row.incoming > 0 && row.unread > 0).length,
+    conversations,
+    next_cursor: null,
   };
 }

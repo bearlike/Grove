@@ -191,6 +191,8 @@ export type ScoredModelOption = ModelOption & {
 export type ModelPickerPrefs = {
   readonly sort: ModelSort;
   readonly direction: ModelSortDirection;
+  /** Group a `provider/model` catalog (OpenCode) into one section per provider, sorting inside each. */
+  readonly groupByProvider: boolean;
   readonly badges: Readonly<Record<ModelStat, boolean>>;
 };
 
@@ -199,6 +201,7 @@ const DEFAULT_PREFS: ModelPickerPrefs = {
   sort: "catalog",
   // Highest first: the usual reason to sort a model list is to find the top of it.
   direction: "desc",
+  groupByProvider: true,
   badges: { score: true, cost: true, speed: true },
 };
 
@@ -207,11 +210,17 @@ export function parseModelPickerPrefs(raw: string | null): ModelPickerPrefs {
   try {
     const value: unknown = JSON.parse(raw ?? "null");
     if (typeof value !== "object" || value === null) return DEFAULT_PREFS;
-    const { sort, direction, badges } = value as { sort?: unknown; direction?: unknown; badges?: unknown };
+    const { sort, direction, groupByProvider, badges } = value as {
+      sort?: unknown;
+      direction?: unknown;
+      groupByProvider?: unknown;
+      badges?: unknown;
+    };
     const shown = typeof badges === "object" && badges !== null ? (badges as Record<string, unknown>) : {};
     return {
       sort: typeof sort === "string" && sort in MODEL_SORTS ? (sort as ModelSort) : DEFAULT_PREFS.sort,
       direction: direction === "asc" || direction === "desc" ? direction : DEFAULT_PREFS.direction,
+      groupByProvider: groupByProvider !== false,
       badges: {
         score: shown.score !== false,
         cost: shown.cost !== false,
@@ -232,13 +241,17 @@ export const useModelPickerPrefs = create<
   ModelPickerPrefs & {
     setSort: (sort: ModelSort) => void;
     setDirection: (direction: ModelSortDirection) => void;
+    setGroupByProvider: (groupByProvider: boolean) => void;
     setBadge: (stat: ModelStat, shown: boolean) => void;
   }
 >((set, get) => {
   const save = (change: Partial<ModelPickerPrefs>): void => {
     set(change);
-    const { sort, direction, badges } = get();
-    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ sort, direction, badges }));
+    const { sort, direction, groupByProvider, badges } = get();
+    window.localStorage.setItem(
+      PREFS_STORAGE_KEY,
+      JSON.stringify({ sort, direction, groupByProvider, badges }),
+    );
   };
   return {
     ...(typeof window === "undefined"
@@ -246,6 +259,7 @@ export const useModelPickerPrefs = create<
       : parseModelPickerPrefs(window.localStorage.getItem(PREFS_STORAGE_KEY))),
     setSort: (sort) => save({ sort }),
     setDirection: (direction) => save({ direction }),
+    setGroupByProvider: (groupByProvider) => save({ groupByProvider }),
     setBadge: (stat, shown) => save({ badges: { ...get().badges, [stat]: shown } }),
   };
 });
@@ -299,16 +313,41 @@ export function ModelStatBadge({
   );
 }
 
+function sortOptions(
+  items: readonly ScoredModelOption[],
+  sort: ModelSort,
+  direction: ModelSortDirection,
+): ScoredModelOption[] {
+  if (sort === "catalog") return [...items];
+  const sign = direction === "asc" ? 1 : -1;
+  if (sort === "provider") {
+    return [...items].sort((a, b) => {
+      const va = a.provider ?? OTHER_PROVIDER;
+      const vb = b.provider ?? OTHER_PROVIDER;
+      if (va === vb) return 0;
+      return va === OTHER_PROVIDER || vb === OTHER_PROVIDER
+        ? Number(va === OTHER_PROVIDER) - Number(vb === OTHER_PROVIDER)
+        : sign * va.localeCompare(vb);
+    });
+  }
+  const known = items.filter((o) => o.stats?.[sort] != null);
+  const unknown = items.filter((o) => o.stats?.[sort] == null);
+  known.sort((a, b) => sign * (a.stats![sort]! - b.stats![sort]!));
+  return [...known, ...unknown];
+}
+
 /**
  * The rows every picker draws, badged and in the chosen order, as headed groups.
  *
  * A stat sort puts rows without that stat last, in catalog order, whichever the
- * direction, rather than guessing a value for them. Catalog order over a
- * `provider/model` catalog heads one group per provider. A provider sort heads one
- * group per vendor, alphabetical in the chosen direction with the unrecognised
- * ones last, and keeps catalog order inside each. Every other order is one group
- * under `heading`, and catalog order has no direction. A shown stat that some
- * rows lack leaves an empty slot on those rows, so each badge kind stays one column.
+ * direction, rather than guessing a value for them. A `provider/model` catalog
+ * (OpenCode) heads one group per provider by default (`groupByProvider`) and
+ * applies the chosen sort inside each group, folding the provider prefix out of
+ * each row's name; unchecking it flattens all providers into one list with full
+ * names. Outside a provider catalog (or when ungrouped), a provider sort heads
+ * one group per vendor in the chosen direction with unknowns last, and every
+ * other order is one group under `heading`. A shown stat that some rows lack
+ * leaves an empty slot on those rows, so each badge kind stays one column.
  */
 export function modelRows(
   options: readonly ScoredModelOption[],
@@ -338,10 +377,9 @@ export function modelRows(
     return { ...option, badge };
   });
 
-  if (prefs.sort === "catalog") {
-    if (!badged.some((option) => option.section)) return [{ heading, options: badged }];
-    // One group per provider, in first appearance order. The heading carries the
-    // provider, so a row that still prints its id drops that half of it.
+  if (prefs.groupByProvider && badged.some((option) => option.section)) {
+    // One group per provider in first-appearance order, sorted within each. The
+    // heading carries the provider, so a row that still prints its id drops it.
     const sections = new Map<string | undefined, ScoredModelOption[]>();
     for (const option of badged) {
       const prefix = `${option.section}/`;
@@ -350,7 +388,10 @@ export function modelRows(
         : option;
       sections.set(option.section, [...(sections.get(option.section) ?? []), row]);
     }
-    return [...sections].map(([section, members]) => ({ heading: section, options: members }));
+    return [...sections].map(([section, members]) => ({
+      heading: section,
+      options: sortOptions(members, prefs.sort, prefs.direction),
+    }));
   }
   const sign = prefs.direction === "asc" ? 1 : -1;
   if (prefs.sort === "provider") {
@@ -367,11 +408,7 @@ export function modelRows(
       )
       .map(([vendor, members]) => ({ heading: vendor, options: members }));
   }
-  const stat = prefs.sort;
-  const known = badged.filter((o) => o.stats?.[stat] != null);
-  const unknown = badged.filter((o) => o.stats?.[stat] == null);
-  known.sort((a, b) => sign * (a.stats![stat]! - b.stats![stat]!));
-  return [{ heading, options: [...known, ...unknown] }];
+  return [{ heading, options: sortOptions(badged, prefs.sort, prefs.direction) }];
 }
 
 const OTHER_PROVIDER = "Other";
@@ -379,11 +416,18 @@ const OTHER_PROVIDER = "Other";
 /**
  * The sort and badge controls beside a picker's search field. A dropdown of its
  * own because the list below it is the picker's selection surface, and choosing
- * an order must not choose a model. No choice closes it: property, direction and
- * badges are set together in one visit, and the list re-orders behind it as proof.
+ * an order must not choose a model. No choice closes it: property, direction,
+ * grouping and badges are set together in one visit, and the list re-orders
+ * behind it as proof.
  */
-export function ModelPickerMenu(): ReactNode {
-  const { sort, direction, badges, setSort, setDirection, setBadge } = useModelPickerPrefs();
+export function ModelPickerMenu({
+  hasProviders = false,
+}: {
+  /** Whether this catalog has `provider/model` sections (OpenCode) to group by. */
+  readonly hasProviders?: boolean;
+} = {}): ReactNode {
+  const { sort, direction, groupByProvider, badges, setSort, setDirection, setGroupByProvider, setBadge } =
+    useModelPickerPrefs();
   const keepOpen = (event: Event): void => event.preventDefault();
   return (
     <DropdownMenu modal={false}>
@@ -440,6 +484,15 @@ export function ModelPickerMenu(): ReactNode {
             </DropdownMenuRadioGroup>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        {hasProviders ? (
+          <DropdownMenuCheckboxItem
+            checked={groupByProvider}
+            onCheckedChange={(checked) => setGroupByProvider(checked === true)}
+            onSelect={keepOpen}
+          >
+            Group by provider
+          </DropdownMenuCheckboxItem>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Show badges</DropdownMenuLabel>
         {MODEL_STATS.map((stat) => (

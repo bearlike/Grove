@@ -57,15 +57,18 @@ export function mentionsFromContacts(
   contacts: readonly MailboxContact[] | undefined,
   selfWorkspaceId: string,
 ): readonly ComposerMention[] {
-  return (contacts ?? [])
-    .filter((contact) => contact.live && contact.address.workspace_id !== selfWorkspaceId)
-    .map((contact) => {
-      const { workspace_id: workspace, agent } = contact.address;
-      return {
+  return (contacts ?? []).flatMap((contact): ComposerMention[] => {
+    // A person has a mailbox but is nobody to mention in a brief: only agent slots are.
+    if (!contact.live || !("workspace_id" in contact.address)) return [];
+    const { workspace_id: workspace, agent } = contact.address;
+    if (workspace === selfWorkspaceId) return [];
+    return [
+      {
         id: agent ? `${workspace}/${agent}` : workspace,
         type: "agent",
         label: contact.display_name,
         description: `${contact.provider} · ${contact.runtime}`,
-      };
-    });
+      },
+    ];
+  });
 }

@@ -72,7 +72,7 @@ describe("the effort pill", () => {
   const surface = readFileSync("components/grove/launch/launch-composer.tsx", "utf8");
 
   it("reads its levels from the agent summary, never a hard-coded ladder", () => {
-    expect(source).toContain(".efforts");
+    expect(readFileSync("components/grove/launch/controls/agent-pill.tsx", "utf8")).toContain("selectedSpec?.efforts");
     expect(source).not.toMatch(/"xhigh"|"medium"/);
   });
 
@@ -83,7 +83,7 @@ describe("the effort pill", () => {
   it("is a row of the model pill's menu, not a second pill in the toolbar", () => {
     expect(surface.indexOf("<ModelPill />")).toBeGreaterThan(-1);
     expect(surface).not.toContain("<EffortPill");
-    expect(readFileSync("components/grove/launch/controls/model-pill.tsx", "utf8")).toContain("<EffortPill />");
+    expect(readFileSync("components/grove/launch/controls/model-pill.tsx", "utf8")).toContain("<EffortPill efforts={agent.efforts} />");
     expect(source).toContain('row="Effort"');
   });
 });

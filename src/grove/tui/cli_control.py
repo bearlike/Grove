@@ -26,7 +26,7 @@ import typer
 
 from grove.core.contracts.sessions import SessionControlsView
 from grove.tui.cli_complete import Complete
-from grove.tui.cli_workspace import clean_exit, resolve_or_infer_workspace
+from grove.tui.cli_workspace import clean_exit, reach_workspace
 
 control_app = typer.Typer(
     name="control",
@@ -61,8 +61,14 @@ def list_controls(
       grove control ls -w a1b2 --json
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
-        view = SessionControlsView.from_controls(manager.session_controls(state.id))
+        manager, state = reach_workspace(workspace)
+        controls = manager.session_controls(state.id)
+        # A node answers with the wire view already.
+        view = (
+            controls
+            if isinstance(controls, SessionControlsView)
+            else SessionControlsView.from_controls(controls)
+        )
     if json_output:
         typer.echo(view.model_dump_json(indent=2))
         return
@@ -94,7 +100,7 @@ def run_control(
       grove control run review
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         manager.invoke_control(state.id, name)
     typer.secho(f"sent /{name.strip().lstrip('/')} to {state.id} ({state.title})", fg="green")
 
@@ -115,7 +121,7 @@ def switch_model(
       grove control model sonnet -w a1b2
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         manager.switch_model(state.id, model)
     typer.secho(f"switched {state.id} ({state.title}) to {model.strip()}", fg="green")
 

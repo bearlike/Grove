@@ -229,6 +229,12 @@ port=$(systemctl --user cat grove-mcp | sed -n 's/.*--port[= ]\([0-9]\{1,\}\).*/
 curl -s -o /dev/null -w '%{http_code}\n' "http://127.0.0.1:${port}/mcp"
 # 401/405/406 = healthy (the endpoint wants POST + auth); 000 = nothing listening.
 
+# Skills and MCP freshness: a daemon restart does not refresh copied skills or
+# running agent sessions. Re-run `grove skills install` for Grove-managed skill
+# copies, confirm the updated text and MCP server freshness, and start a fresh
+# session after reloading MCP clients:
+grove skills show working-in-grove | head -20
+
 # Webapp: which bundle and which Node the service will use, then freshness —
 # BUILD_ID mtime should be AFTER your rebuild, and the service start AFTER that:
 grove web --check      # dashboard: <path>   node: <…/nodejs_wheel/bin/node>

@@ -17,15 +17,26 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from tools.screenshots.fixture import DEMO_PATH, DemoWorkspace, DemoWorld
+from PIL import Image, ImageDraw
+from tools.screenshots.fixture import DEMO_PATH, DemoInboxFile, DemoWorkspace, DemoWorld
 
 from grove.core import tmux as tmux_mod
 from grove.core.attachments import AttachmentStore
+from grove.core.auth import LOCAL_SUBJECT
 from grove.core.config import GroveConfig
 from grove.core.contracts.branch_plan import NewNamedBranch
 from grove.core.contracts.diagrams import DiagramOpenRequest
+from grove.core.contracts.inbox import InboxModifyRequest
+from grove.core.contracts.mailboxes import (
+    HumanMailboxAddress,
+    InboxPayload,
+    MailboxAddress,
+    MailboxFile,
+    MailboxSendRequest,
+)
 from grove.core.contracts.requests import CreateWorkspaceRequest
 from grove.core.contracts.tickets import TicketRef
+from grove.core.mailbox_store import MailboxStore
 from grove.core.manager import WorkspaceManager
 from grove.core.phase import PhaseFile
 from grove.core.store import JsonWorkspaceStore
@@ -112,6 +123,7 @@ class FleetPlanter:
         self._transcripts(created, history)
         self._phases(created)
         self._diagrams(created, managers)
+        self._inbox(created, managers)
 
         self._config.publish()
         UsageCacheWarmer(cfg=self._cfg, store=self._store).warm()
@@ -240,6 +252,134 @@ class FleetPlanter:
             # back to creation so declaration order stays the fleet order.
             opened = self._store.get(state.id)
             self._store.save(replace(opened, updated_at=state.updated_at))
+
+    def _inbox(
+        self,
+        created: list[tuple[WorkspaceState, DemoWorkspace]],
+        managers: dict[str, WorkspaceManager],
+    ) -> None:
+        """Plant personal mail conversations and their workspace artifacts.
+
+        Artifacts are written under ``.grove/attachments/inbox/`` so git's
+        common ``info/exclude`` ignores them (keeping ``dirty_files`` and
+        worktree teardown unaffected), and ``updated_at`` is pinned back to the
+        workspace's creation timestamp after ``attach_artifact`` for the same
+        reason ``_diagrams`` pins it.
+        """
+        if not self._world.inbox:
+            return
+        by_title = {entry.title: (state, managers[entry.repo]) for state, entry in created}
+        owner = HumanMailboxAddress.of("", LOCAL_SUBJECT)
+        mail_store = MailboxStore()
+        now = datetime.now(tz=UTC)
+
+        for thread in self._world.inbox:
+            state, manager = by_title[thread.workspace]
+            held_updated_at = self._store.get(state.id).updated_at
+            ws_addr = MailboxAddress(workspace_id=state.id, agent="")
+            parent_id: str | None = None
+            thread_id: str | None = None
+            last_read_id: str | None = None
+            any_unread = False
+
+            for index, letter in enumerate(thread.messages):
+                msg_id = (
+                    f"mbx_{uuid.uuid5(uuid.NAMESPACE_DNS, f'{thread.workspace}:{thread.subject}:{index}').hex}"
+                )
+                files = [self._inbox_file(state, manager, spec) for spec in letter.files]
+                labels = list(thread.labels) if index == 0 and thread.labels else []
+                payload = (
+                    InboxPayload(
+                        labels=labels,
+                        questions=list(letter.questions),
+                        artifacts=[file.id for file in files],
+                    )
+                    if (labels or letter.questions or files)
+                    else None
+                )
+                request = MailboxSendRequest(
+                    sender=ws_addr if letter.direction == "in" else owner,
+                    recipient=owner if letter.direction == "in" else ws_addr,
+                    subject=thread.subject,
+                    body=letter.body,
+                    in_reply_to=parent_id,
+                    inbox=payload,
+                )
+                thread_id = mail_store.add(
+                    msg_id,
+                    request,
+                    files=files,
+                    workspace_title=state.title,
+                    at=now - timedelta(minutes=letter.minutes_ago),
+                )
+                if letter.read:
+                    if not any_unread:
+                        last_read_id = msg_id
+                else:
+                    any_unread = True
+                parent_id = msg_id
+
+            assert thread_id is not None
+            read_flag = True if (not any_unread or last_read_id is not None) else None
+            read_through = last_read_id if any_unread and last_read_id is not None else None
+            if read_flag is not None or thread.pinned:
+                mail_store.modify(
+                    owner.user_id,
+                    InboxModifyRequest(
+                        thread_ids=[thread_id],
+                        read=read_flag,
+                        read_through=read_through,
+                        pinned=True if thread.pinned else None,
+                    ),
+                )
+            self._store.save(replace(self._store.get(state.id), updated_at=held_updated_at))
+
+    @staticmethod
+    def _inbox_file(
+        state: WorkspaceState, manager: WorkspaceManager, spec: DemoInboxFile
+    ) -> MailboxFile:
+        relative = f"{AttachmentStore.RELDIR}/inbox/{spec.name}"
+        target = Path(state.worktree_path) / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if spec.chart:
+            FleetPlanter._write_latency_chart(target)
+        else:
+            target.write_text(spec.content or "", encoding="utf-8")
+        updated = manager.attach_artifact(state.id, relative, title=spec.title)
+        ref = next(r for r in updated.artifact_refs if Path(r.target).name == spec.name)
+        return MailboxFile(id=ref.id, name=spec.name, source="artifact")
+
+    @staticmethod
+    def _write_latency_chart(target: Path) -> None:
+        """Render a clean grouped latency comparison plot for Inbox card previews."""
+        width, height = 560, 320
+        image = Image.new("RGB", (width, height), (248, 250, 252))
+        draw = ImageDraw.Draw(image)
+        # Subtle gridlines and baseline
+        left, right, top, bottom = 52, width - 28, 44, height - 48
+        for step in range(5):
+            y = top + round((bottom - top) * step / 4)
+            draw.line([(left, y), (right, y)], fill=(226, 232, 240), width=1)
+        # Header legend swatches: baseline slate vs request-scope blue
+        draw.rounded_rectangle([(left, 14), (left + 14, 26)], radius=3, fill=(148, 163, 184))
+        draw.text((left + 20, 14), "main (cookie-jar)", fill=(71, 85, 105))
+        draw.rounded_rectangle([(left + 160, 14), (left + 174, 26)], radius=3, fill=(37, 99, 235))
+        draw.text((left + 180, 14), "PR #478 (request-scope)", fill=(30, 64, 175))
+        # Grouped p50 / p95 / p99 bars (max 16 ms scale)
+        series = [("p50", 3.1, 2.2), ("p95", 8.4, 5.7), ("p99", 14.2, 9.8)]
+        span = (right - left) // len(series)
+        scale = (bottom - top) / 16.0
+        for idx, (label, before, after) in enumerate(series):
+            cx = left + idx * span + span // 2
+            b_top = bottom - round(before * scale)
+            a_top = bottom - round(after * scale)
+            draw.rounded_rectangle([(cx - 38, b_top), (cx - 4, bottom)], radius=4, fill=(148, 163, 184))
+            draw.rounded_rectangle([(cx + 4, a_top), (cx + 38, bottom)], radius=4, fill=(37, 99, 235))
+            draw.text((cx - 34, b_top - 15), f"{before:.1f}ms", fill=(100, 116, 139))
+            draw.text((cx + 6, a_top - 15), f"{after:.1f}ms", fill=(29, 78, 216))
+            draw.text((cx - 10, bottom + 12), label, fill=(51, 65, 85))
+        draw.line([(left, bottom), (right, bottom)], fill=(148, 163, 184), width=2)
+        image.save(target, format="PNG")
 
     @staticmethod
     def _take_offline(created: list[tuple[WorkspaceState, DemoWorkspace]]) -> None:

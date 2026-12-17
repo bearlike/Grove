@@ -40,4 +40,6 @@ export interface FleetRow {
    * one machine and naming it would say nothing.
    */
   readonly node: string | null;
+  /** True when `node` names this daemon's own host (the hub) rather than a remote node. */
+  readonly nodeIsHost?: boolean;
 }

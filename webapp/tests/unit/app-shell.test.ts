@@ -243,8 +243,14 @@ describe("workspace chrome has a fixed three-band budget", () => {
   it("shows or hides the work panel with one toggle, and keeps the work tabs on the vendored line tabs", () => {
     const workspace = readFileSync("components/grove/workspace/index.tsx", "utf8");
     const adaptive = readFileSync("components/grove/workspace/adaptive-tabs.tsx", "utf8");
-    expect(workspace).toContain('data-testid="pane-toggle"');
-    expect(workspace).toContain("<PanelRightIcon");
+    const toggle = code("components/grove/shell/pane-toggle.tsx");
+    const inbox = code("components/grove/inbox/inbox-page.tsx");
+    expect(toggle).toContain("<PanelRightIcon");
+    for (const route of [workspace, inbox]) {
+      expect(route).toContain("<ShellPaneToggle");
+      expect(route).toContain("<PaneToggleSlot");
+      expect(route).not.toContain("<PanelRightIcon");
+    }
     expect(workspace).not.toContain("AdaptiveTabsList");
     expect(adaptive).toContain('variant="line"');
     expect(adaptive).toContain('@/components/ui/tabs');
@@ -288,6 +294,8 @@ describe("the shell is one canvas with floating panels", () => {
     "components/grove/shell/app-shell.tsx",
     "components/grove/shell/app-sidebar.tsx",
     "components/grove/shell/shell-header.tsx",
+    "components/grove/shell/pane-toggle.tsx",
+    "components/grove/inbox/inbox-page.tsx",
     "components/grove/annotation/annotation-host.tsx",
     "components/grove/split-handle.tsx",
     "components/grove/workspace/index.tsx",
@@ -346,7 +354,7 @@ describe("the shell is one canvas with floating panels", () => {
     // call site is how two splits come to draw two different gaps.
     expect(sources.get("components/grove/split-handle.tsx")).toContain('"shell-split h-full after:w-3"');
     expect(css).toMatch(/\.shell-split\s*\{\s*width: var\(--shell-gap\)/);
-    for (const file of ["components/grove/workspace/index.tsx", "components/grove/annotation/annotation-host.tsx"]) {
+    for (const file of ["components/grove/workspace/index.tsx", "components/grove/inbox/inbox-page.tsx", "components/grove/annotation/annotation-host.tsx"]) {
       expect(sources.get(file), file).toContain("<SplitHandle");
       expect(sources.get(file), file).not.toContain("<ResizableHandle");
     }

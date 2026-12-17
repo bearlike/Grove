@@ -8,7 +8,8 @@ worktrees and real tmux sessions, plus planted agent transcripts.
 screenshots/
 ├── capture.py         the one capture entry point: seed once, shoot TUI + web
                        (make docs-capture; docs-screenshots / docs-webapp-screenshots for one half)
-├── frame.py           composites webapp shots into device frames
+├── landing.py         crops raw browser pixels for the landing page
+├── frame.py           composites guide shots onto a wallpaper
 ├── slideshow.py       builds the web tour GIF from the framed stills
 ├── mockups.py         landing-page device mockups
 ├── fixture/           the demo world: repos, workspaces, transcripts (demo.json)
@@ -25,5 +26,15 @@ is ever read. Anything that finds its own install through `HOME` must be pinned
 first; `PLAYWRIGHT_BROWSERS_PATH` is. `GROVE_SHOTS_ROOT` moves the sandbox,
 which CI needs because its `/tmp` is RAM-backed.
 
-On CI this runs in `.github/workflows/screenshots.yml` on every push to `main`.
-Tests are in `tests/tools/screenshots/`.
+`make docs-capture` and `make docs-webapp-screenshots` export the landing images
+before framing the guide PNGs. Use `make docs-images` to refresh the banners too.
+The browser captures a 1600 × 900 viewport at 3× and the composer at 4×.
+Use the native width when it compresses better than a smaller resampled image.
+`landing.py` takes each crop from those pixels and writes lossless WebPs under
+`docs/img/landing/`. The mobile Fleet and Inbox crops show less of the interface
+at a readable size. The Fleet link opens the full native capture on demand. Keep `docs/index.md` in sync when changing candidate widths.
+Check the actual screenshots after moving controls, especially the diagram and
+ticket panel. The tests check dimensions, not the content of the pixels.
+
+CI runs `.github/workflows/screenshots.yml` on changes to `main` that can affect
+screenshots. Tests are in `tests/tools/screenshots/` and `tests/docs/`.

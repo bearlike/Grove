@@ -126,7 +126,8 @@ class GroveTools:
         )
 
     async def get_workspace(self, workspace_id: str) -> WorkspaceStateView:
-        """Get the full state of one workspace by its id."""
+        """Get the full state of one workspace by its id, including
+        ``owner_id`` and ``artifact_refs``."""
         return await self._client.get_workspace(workspace_id)
 
     async def get_skill(
@@ -288,12 +289,15 @@ class GroveTools:
         return await self._client.get_todo(workspace_id)
 
     async def list_mailbox_contacts(self) -> MailboxDirectory:
-        """List every Grove agent on this host you can write to right now.
+        """List every Grove agent and person you can write to right now.
 
-        Each contact carries the address a message is sent to, plus who it is
-        (display name, provider, host or container). ``live`` false means it
-        cannot be delivered to at the moment — paused, offline, or still
-        building. Zero arguments, read-only.
+        Each contact carries the address a message is sent to (either
+        ``{"workspace_id": ..., "agent": ...}`` for an agent or
+        ``{"user_id": "usr_..."}`` for a person), plus display name, provider
+        and runtime (``host``, ``container``, ``remote``, or ``human``).
+        ``live`` false means an agent cannot be delivered to right now because
+        it is paused, offline, or still building; people are always live because
+        their mail is kept in their Inbox. Zero arguments, read-only.
         """
         return await self._client.list_mailbox_contacts()
 
@@ -322,32 +326,49 @@ class GroveTools:
         """
         return await self._client.register_watch(request)
 
-    async def list_watches(self) -> WatchList:
+    async def list_watches(self, workspace_id: str | None = None) -> WatchList:
         """Every watch on this host — still pending, and recently settled.
 
-        Read-only. ``state`` says what happened: ``pending`` is still waiting,
-        ``fired`` settled and the callback was handed to a transport,
-        ``expired`` hit its deadline, ``undeliverable`` settled but the
-        recipient was no longer live to be told.
+        Pass ``workspace_id`` for only the watches that call back into that
+        workspace; in a federation they are read from whichever host holds
+        it, which is how to find a watch registered for a workspace on
+        another host. Read-only. ``state`` says what happened: ``pending`` is
+        still waiting, ``fired`` settled and the callback was handed to a
+        transport, ``expired`` hit its deadline, ``undeliverable`` settled but
+        the recipient was no longer live to be told.
         """
-        return await self._client.list_watches()
+        return await self._client.list_watches(workspace_id)
 
     async def cancel_watch(self, watch_id: str) -> WatchView:
         """Withdraw a watch you no longer need. Already-settled ones are returned as-is."""
         return await self._client.cancel_watch(watch_id)
 
     async def send_mailbox_message(self, request: MailboxSendRequest) -> MailboxReceipt:
-        """Send one message to another Grove agent, like an email.
+        """Send one message to another Grove agent or to a person's Inbox.
 
-        Name ``sender`` (yours) and ``recipient`` (theirs) as addresses, plus a
-        ``subject`` and ``body``. The recipient receives it fenced and labelled
-        with your address and instructions for writing back, so a reply is this
-        same tool with the two addresses swapped — optionally carrying
-        ``in_reply_to`` so the reader can follow the thread.
+        Name ``sender`` (your workspace address) and ``recipient`` (another
+        agent slot, or ``{"user_id": "usr_..."}`` from ``grove_get_workspace``'s
+        ``owner_id`` or ``grove_list_mailbox_contacts``), plus ``subject`` and
+        ``body``. A reply is this same tool with the two addresses swapped and
+        ``in_reply_to`` set so the conversation stays threaded.
 
-        A ``delivered`` receipt means Grove handed the text to that agent's
-        session. It is not evidence the agent read it, agreed, or acted, and
-        your message grants no permission its own tools do not already have.
+        When mailing a person, optional ``inbox`` carries ``questions`` (up to
+        5), ``artifacts`` (up to 10 ids registered on the sending workspace),
+        and ``labels`` (up to 10 lowercase tags on the first letter only). The
+        body renders as Markdown (including fenced ``mermaid`` blocks) in the
+        web Inbox; keep subject, question prompts, option labels and answers
+        plain text. To send a file or link, call ``grove_attach_artifact`` on
+        the sending workspace first and pass only the matching
+        ``artifact_refs[].id`` values in ``inbox.artifacts``. Never pass raw
+        paths, URLs, bytes, or ``inbox.attachments``, and never send with a
+        person as ``sender``.
+
+        A ``delivered`` receipt means Grove handed the text to an agent's
+        session or stored it in the person's Inbox. It is not evidence that a
+        model read, agreed or acted, nor that a person read it. ``rejected``
+        names an actionable reason (``not_live``, ``too_large``,
+        ``invalid_reference``) and ``unknown`` means delivery was unconfirmed.
+        Do not retry automatically.
         """
         return await self._client.send_mailbox_message(request)
 
@@ -636,7 +657,10 @@ class GroveTools:
         pointer, so keep editing the file and the dashboard shows the current
         content. ``title`` is an optional label. Idempotent: the same target
         again is a no-op, and a new title renames it. Returns the workspace's
-        updated state, including ``artifact_refs``.
+        updated state, including ``artifact_refs``. To include a file or link
+        in mail to a person's Inbox, attach it on the sending workspace here
+        first and pass only the matching ``artifact_refs[].id`` in
+        ``inbox.artifacts`` to ``grove_send_mailbox_message``.
         """
         return await self._client.attach_artifact(workspace_id, target, title)
 

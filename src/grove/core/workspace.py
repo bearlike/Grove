@@ -15,10 +15,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Literal
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
 
 from grove.core.config import AgentKind, GroveConfig, expand_template
-from grove.core.errors import GroveError, WorkspaceStateError
+from grove.core.errors import GroveError, WorkspaceNotFound, WorkspaceStateError
 
 if TYPE_CHECKING:
     # Imported for the annotation only. `ticket_refs` defaults to an empty list,
@@ -485,6 +485,10 @@ class WorkspaceState:
     # every record written before identity existed. Never a role: every
     # signed-in person sees every workspace, and this only narrows a view.
     created_by: str = "local"
+    # The OIDC issuer that vouched for ``created_by``; empty for this host's own
+    # user. With the subject it is the person's whole identity key, which is what
+    # names their mailbox (``HumanMailboxAddress.of``).
+    created_issuer: str = ""
     error_detail: str | None = None
     # Optional free-form text the user attaches to the workspace. Defaults
     # to None so legacy on-disk records load without migration. Empty string
@@ -562,6 +566,11 @@ class WorkspaceState:
     # diagram). Pointers only: the content stays wherever the agent keeps it.
     # Stored and defaulted exactly like `ticket_refs` above.
     artifact_refs: list[ArtifactRef] = field(default_factory=list)
+    # Ids of the artifacts a person pinned to the top of the list. A list
+    # beside the refs, not a flag on each: `ArtifactRef` forbids unknown
+    # fields on the wire, so a new field there would fail every workspace read
+    # in a client still running older code (a long-lived `grove-mcp`, a node).
+    artifact_pins: list[str] = field(default_factory=list)
     # Optional override for reading this workspace's transcript from a
     # different runtime context than the host — see TranscriptContext.
     # None (the default) means every transcript read falls back to agent_cwd/
@@ -1110,6 +1119,14 @@ class WorkspaceIdentity:
         return base / f"{slug(title)}-{ts}"
 
 
+class _Identified(Protocol):
+    """Anything a workspace ref can name: an engine record or its wire view."""
+
+    @property
+    def id(self) -> str:
+        """The workspace id."""
+
+
 class WorkspaceRef:
     """Resolution of a user-typed workspace reference to exactly one record.
 
@@ -1127,20 +1144,33 @@ class WorkspaceRef:
     AMBIGUITY_LIMIT: ClassVar[int] = 8
 
     @staticmethod
-    def resolve(states: Sequence[WorkspaceState], ref: str) -> WorkspaceState:
+    def resolve[S: _Identified](states: Sequence[S], ref: str) -> S:
         """The workspace whose id equals ``ref`` or uniquely starts with it.
 
         Exact match wins outright, so a full id is never ambiguous against a
-        longer one. Nothing matching, or several, raises ``GroveError`` naming
-        the candidates — the user extends the prefix rather than re-running a
-        listing to find out what they could have typed.
+        longer one. Several matches raise ``GroveError`` naming the candidates,
+        so the user extends the prefix rather than re-running a listing.
+
+        Args:
+            states: The records to search: one host's store, or a hub's rows
+                for its nodes.
+            ref: A full id or an id prefix.
+
+        Returns:
+            The one matching record.
+
+        Raises:
+            WorkspaceNotFound: Nothing matches. Typed apart from ambiguity
+                because a caller may look somewhere else for a miss, and must
+                never do so for a ref that matched too much here.
+            GroveError: Several records match.
         """
         for state in states:
             if state.id == ref:
                 return state
         matches = [s for s in states if s.id.startswith(ref)]
         if not matches:
-            raise GroveError(f"no workspace matches {ref!r}")
+            raise WorkspaceNotFound(f"no workspace matches {ref!r}")
         if len(matches) > 1:
             ids = ", ".join(s.id for s in matches[: WorkspaceRef.AMBIGUITY_LIMIT])
             raise GroveError(f"workspace ref {ref!r} is ambiguous: {ids}")

@@ -154,6 +154,102 @@ def test_attach_is_idempotent_and_a_new_title_renames_in_place(manager: Workspac
     assert manager.attach_artifact(ws_id, "plan.md").artifact_refs[0].title == "The plan"
 
 
+def test_a_rename_keeps_the_row_where_it_is(manager: WorkspaceManager) -> None:
+    ws_id, worktree = _workspace(manager)
+    for name in ("a.md", "b.md"):
+        (worktree / name).write_text(name, encoding="utf-8")
+        manager.attach_artifact(ws_id, name)
+
+    renamed = manager.attach_artifact(ws_id, "a.md", "First")
+    assert [(Path(r.target).name, r.title) for r in renamed.artifact_refs] == [
+        ("a.md", "First"),
+        ("b.md", None),
+    ]
+
+
+def test_the_version_changes_with_the_file_and_costs_no_read(manager: WorkspaceManager) -> None:
+    ws_id, worktree = _workspace(manager)
+    plan = worktree / "plan.md"
+    plan.write_text("v1", encoding="utf-8")
+    ref = manager.attach_artifact(ws_id, "plan.md").artifact_refs[0]
+
+    first = manager.read_artifact(ws_id, ref.id).version
+    assert first and manager.artifact_version(ws_id, ref.id) == first
+    plan.write_text("version two", encoding="utf-8")
+    assert manager.artifact_version(ws_id, ref.id) != first
+    assert manager.artifact_version(ws_id, ref.id) == manager.read_artifact(ws_id, ref.id).version
+
+
+def test_an_artifact_starts_unpinned_and_its_pin_leaves_with_it(
+    manager: WorkspaceManager, tmp_path: Path
+) -> None:
+    ws_id, worktree = _workspace(manager)
+    (worktree / "plan.md").write_text("plan", encoding="utf-8")
+    ref = manager.attach_artifact(ws_id, "plan.md").artifact_refs[0]
+    assert manager._store.get(ws_id).artifact_pins == []
+
+    pinned = manager.set_artifact_pin(ws_id, ref.id, True)
+    assert pinned.artifact_pins == [ref.id]
+    # Idempotent, and it survives the store.
+    assert manager.set_artifact_pin(ws_id, ref.id, True).updated_at == pinned.updated_at
+    assert JsonWorkspaceStore(path=tmp_path / "state.json").get(ws_id).artifact_pins == [ref.id]
+    assert manager.set_artifact_pin(ws_id, ref.id, False).artifact_pins == []
+
+    with pytest.raises(ArtifactUnavailable):
+        manager.set_artifact_pin(ws_id, "0" * 12, True)
+    # Detaching drops the pin, so attaching the same file again starts unpinned.
+    manager.set_artifact_pin(ws_id, ref.id, True)
+    assert manager.detach_artifact(ws_id, ref.id).artifact_pins == []
+    assert manager.attach_artifact(ws_id, "plan.md").artifact_pins == []
+
+
+def test_a_listing_carries_each_files_modified_time_and_none_for_the_rest(
+    manager: WorkspaceManager,
+) -> None:
+    ws_id, worktree = _workspace(manager)
+    for name in ("plan.md", "gone.md"):
+        (worktree / name).write_text(name, encoding="utf-8")
+        manager.attach_artifact(ws_id, name)
+    manager.attach_artifact(ws_id, "https://example.com/doc")
+    (worktree / "gone.md").unlink()
+
+    plan, gone, link = manager.list_artifacts(ws_id)
+    assert plan.modified_at is not None
+    assert plan.modified_at.timestamp() == pytest.approx((worktree / "plan.md").stat().st_mtime)
+    assert (gone.modified_at, link.modified_at) == (None, None)
+
+
+def test_delete_file_removes_the_file_and_never_one_outside_the_roots(
+    manager: WorkspaceManager, tmp_path: Path
+) -> None:
+    ws_id, worktree = _workspace(manager)
+    plan = worktree / "plan.md"
+    plan.write_text("plan", encoding="utf-8")
+    kept = worktree / "kept.md"
+    kept.write_text("kept", encoding="utf-8")
+    manager.attach_artifact(ws_id, "plan.md")
+    manager.attach_artifact(ws_id, "kept.md")
+    manager.attach_artifact(ws_id, "https://example.com/doc")
+
+    assert len(manager.detach_artifact(ws_id, "plan.md", delete_file=True).artifact_refs) == 2
+    assert not plan.exists()
+    # Unpin, the default, keeps the file.
+    manager.detach_artifact(ws_id, "https://example.com/doc", delete_file=True)
+    # A file that has since become a link out of the roots is refused whole:
+    # neither the link's target nor the row is touched.
+    outside = tmp_path / "outside.txt"
+    outside.write_text("mine", encoding="utf-8")
+    kept.unlink()
+    kept.symlink_to(outside)
+    with pytest.raises(ArtifactUnavailable):
+        manager.detach_artifact(ws_id, "kept.md", delete_file=True)
+    assert outside.read_text(encoding="utf-8") == "mine"
+    assert len(manager._store.get(ws_id).artifact_refs) == 1
+    # A file already gone still detaches.
+    kept.unlink()
+    assert manager.detach_artifact(ws_id, "kept.md", delete_file=True).artifact_refs == []
+
+
 def test_the_three_roots_are_the_worktree_the_project_and_the_configured_ones(
     manager: WorkspaceManager, tmp_repo: Path, tmp_path: Path
 ) -> None:

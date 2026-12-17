@@ -229,7 +229,7 @@ export function ComposerModel({
                 <div className="min-w-0 flex-1">
                   <ModelSelector.Search />
                 </div>
-                <ModelPickerMenu />
+                <ModelPickerMenu hasProviders={options.some((option) => option.section !== undefined)} />
               </div>
               <ModelSelector.List>
                 <ModelSelector.Empty />

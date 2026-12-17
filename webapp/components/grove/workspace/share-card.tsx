@@ -103,33 +103,29 @@ export function ShareCard({ workspaceId }: { workspaceId: string }) {
         defaultOpen={false}
         data-testid="share-card"
       >
-        <div className="flex min-w-0 flex-col gap-3">
-          <WorkspaceShare
-            token={token}
-            url={url}
-            error={update.error}
-            pending={update.isPending}
-            shareSessionId={shareSessionId}
-            currentSessionId={currentSessionId}
-            onShare={() => update.mutate({ share: true })}
-            onRevoke={() => setRevokeOpen(true)}
-            onPinCurrentSession={() => {
-              if (currentSessionId) {
-                update.mutate({
-                  share: true,
-                  share_session_id: currentSessionId,
-                });
-              }
-            }}
-          />
-          <div className="flex min-w-0 flex-col gap-3">
-            {repo ? (
-              <SharePolicy repo={repo} />
-            ) : (
-              <SharePolicySkeleton />
-            )}
-          </div>
-        </div>
+        <WorkspaceShare
+          token={token}
+          url={url}
+          error={update.error}
+          pending={update.isPending}
+          shareSessionId={shareSessionId}
+          currentSessionId={currentSessionId}
+          onShare={() => update.mutate({ share: true })}
+          onRevoke={() => setRevokeOpen(true)}
+          onPinCurrentSession={() => {
+            if (currentSessionId) {
+              update.mutate({
+                share: true,
+                share_session_id: currentSessionId,
+              });
+            }
+          }}
+        />
+        {repo ? (
+          <SharePolicy repo={repo} />
+        ) : (
+          <SharePolicySkeleton />
+        )}
       </PanelSection>
 
       <Dialog open={revokeOpen} onOpenChange={setRevokeOpen}>
@@ -201,7 +197,7 @@ function WorkspaceShare({
   onPinCurrentSession: () => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <>
       <PanelGroup>
         <HelpLabel
           label="This workspace"
@@ -272,7 +268,7 @@ function WorkspaceShare({
           {error.message}
         </p>
       )}
-    </div>
+    </>
   );
 }
 

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
 
 from grove.core.contracts.fleet import MailboxBatchReceipt, MailboxBatchRequest
 from grove.core.contracts.mailboxes import (
+    HumanMailboxAddress,
     MailboxAddress,
     MailboxContact,
     MailboxDirectory,
@@ -21,6 +23,7 @@ from grove.tui import cli_mailbox
 
 WORKSPACE = "a" * 32
 OTHER = "b" * 32
+OWNER = "usr_" + "0" * 8 + "1" * 24
 runner = CliRunner()
 
 
@@ -29,12 +32,18 @@ class _FakeClient:
 
     def __init__(self) -> None:
         self.sent: list[MailboxSendRequest] = []
+        self.fetched_workspaces: list[str] = []
+        self.owner_id: str | None = OWNER
 
     async def connect(self) -> None:
         return None
 
     async def close(self) -> None:
         return None
+
+    async def get_workspace(self, ws_id: str) -> object:
+        self.fetched_workspaces.append(ws_id)
+        return SimpleNamespace(id=ws_id, owner_id=self.owner_id)
 
     async def list_mailbox_contacts(self) -> MailboxDirectory:
         return MailboxDirectory(
@@ -46,7 +55,14 @@ class _FakeClient:
                     provider="codex",
                     runtime="host",
                     live=True,
-                )
+                ),
+                MailboxContact(
+                    address=HumanMailboxAddress(user_id=OWNER),
+                    display_name="Alex",
+                    provider="human",
+                    runtime="human",
+                    live=True,
+                ),
             ],
         )
 
@@ -73,7 +89,160 @@ def test_contacts_needs_no_credential_and_prints_the_directory(client: _FakeClie
 
     assert result.exit_code == 0, result.output
     assert OTHER in result.output
+    assert OWNER in result.output
+    assert '"runtime": "human"' in result.output
     assert '"live": true' in result.output
+
+
+def test_send_to_owner_resolves_owner_id_without_sending_shorthand(
+    client: _FakeClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`--to owner` reads the sending workspace's `owner_id`; `owner` never goes on the wire."""
+    monkeypatch.setenv(PhaseFile.PATH_ENV, str(tmp_path / PhaseFile.RELDIR / f"{WORKSPACE}.json"))
+
+    inbox_json = (
+        '{"questions":[{"id":"rollout","kind":"single_select","prompt":"Roll out?",'
+        '"options":[{"label":"10%"},{"label":"100%"}]}],'
+        '"artifacts":["a1b2c3d4e5f6"],"labels":["release"]}'
+    )
+    result = runner.invoke(
+        cli_mailbox.mailbox_app,
+        [
+            "send",
+            "--to",
+            "owner",
+            "--subject",
+            "Rollout choice",
+            "--body",
+            "Canary stayed under 200 ms.",
+            "--inbox",
+            inbox_json,
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert client.fetched_workspaces == [WORKSPACE]
+    sent = client.sent[0]
+    assert sent.recipient == HumanMailboxAddress(user_id=OWNER)
+    assert sent.inbox is not None
+    assert sent.inbox.artifacts == ["a1b2c3d4e5f6"]
+    assert sent.inbox.labels == ["release"]
+    assert sent.inbox.questions[0].id == "rollout"
+
+
+def test_send_to_user_id_accepts_inbox_file_and_skips_workspace_lookup(
+    client: _FakeClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(PhaseFile.PATH_ENV, str(tmp_path / PhaseFile.RELDIR / f"{WORKSPACE}.json"))
+    inbox_file = tmp_path / "inbox.json"
+    inbox_file.write_text('{"artifacts":["a1b2c3d4e5f6"],"labels":["report"]}', encoding="utf-8")
+
+    result = runner.invoke(
+        cli_mailbox.mailbox_app,
+        [
+            "send",
+            "--to",
+            OWNER,
+            "--subject",
+            "Report",
+            "--body",
+            "Attached.",
+            "--inbox",
+            f"@{inbox_file}",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert client.fetched_workspaces == []
+    assert client.sent[0].recipient == HumanMailboxAddress(user_id=OWNER)
+    assert client.sent[0].inbox is not None
+    assert client.sent[0].inbox.artifacts == ["a1b2c3d4e5f6"]
+
+
+def test_send_reads_inbox_from_stdin_when_body_is_inline(
+    client: _FakeClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(PhaseFile.PATH_ENV, str(tmp_path / PhaseFile.RELDIR / f"{WORKSPACE}.json"))
+
+    result = runner.invoke(
+        cli_mailbox.mailbox_app,
+        ["send", "--to", OWNER, "--subject", "Hi", "--body", "See note.", "--inbox", "-"],
+        input='{"labels":["note"]}',
+    )
+
+    assert result.exit_code == 0, result.output
+    assert client.sent[0].inbox is not None
+    assert client.sent[0].inbox.labels == ["note"]
+
+
+def test_send_rejects_invalid_inbox_payload_with_bad_parameter(
+    client: _FakeClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(PhaseFile.PATH_ENV, str(tmp_path / PhaseFile.RELDIR / f"{WORKSPACE}.json"))
+
+    bad_inbox = (
+        '{"questions":[{"id":"q1","kind":"free_text","prompt":"Why?","options":[{"label":"A"}]}]}'
+    )
+    result = runner.invoke(
+        cli_mailbox.mailbox_app,
+        [
+            "send",
+            "--to",
+            OWNER,
+            "--subject",
+            "Bad",
+            "--body",
+            "Text.",
+            "--inbox",
+            bad_inbox,
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert "free_text" in result.output
+    assert client.sent == []
+
+
+def test_send_rejects_body_file_and_inbox_both_on_stdin(
+    client: _FakeClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(PhaseFile.PATH_ENV, str(tmp_path / PhaseFile.RELDIR / f"{WORKSPACE}.json"))
+
+    result = runner.invoke(
+        cli_mailbox.mailbox_app,
+        ["send", "--to", OWNER, "--subject", "Hi", "--body-file", "-", "--inbox", "-"],
+        input="{}",
+    )
+
+    assert result.exit_code == 2
+    assert "stdin" in result.output
+    assert client.sent == []
+
+
+@pytest.mark.parametrize("target", ["owner", OWNER])
+def test_send_refuses_to_agent_when_addressing_a_person(
+    client: _FakeClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, target: str
+) -> None:
+    monkeypatch.setenv(PhaseFile.PATH_ENV, str(tmp_path / PhaseFile.RELDIR / f"{WORKSPACE}.json"))
+
+    result = runner.invoke(
+        cli_mailbox.mailbox_app,
+        [
+            "send",
+            "--to",
+            target,
+            "--to-agent",
+            "reviewer",
+            "--subject",
+            "Hi",
+            "--body",
+            "Body.",
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert "--to-agent" in result.output
+    assert client.sent == []
 
 
 def test_send_defaults_the_sender_to_this_workspace(

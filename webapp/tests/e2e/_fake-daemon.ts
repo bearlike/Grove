@@ -11,6 +11,7 @@ import {
   FIXTURE_BRANCHES,
   FIXTURE_CONTROLS,
   FIXTURE_HISTORY,
+  FIXTURE_INBOX_THREADS,
   FIXTURE_MAILBOX_DIRECTORY,
   FIXTURE_MODELS,
   FIXTURE_PEEK,
@@ -120,6 +121,7 @@ export function startFakeDaemon(port: number): Promise<Server> {
     );
 
     app.get("/sidebar/pins", (_req, res) => res.json([]));
+    app.get("/notes/:id", (_req, res) => res.json([]));
     app.get("/workspaces", (_req, res) => res.json(FIXTURE_WORKSPACES));
     app.get("/workspaces/:id", (req, res) => {
       // The diagram fixture id has to resolve here too: `/w/[id]`'s
@@ -171,6 +173,136 @@ export function startFakeDaemon(port: number): Promise<Server> {
     app.get("/mailboxes/contacts", (_req, res) =>
       res.json(FIXTURE_MAILBOX_DIRECTORY),
     );
+
+    // In-memory inbox state cloned per fake daemon instance so tests can mutate safely.
+    const inboxThreads = structuredClone(FIXTURE_INBOX_THREADS);
+    let inboxSeq = 1;
+    const inboxSender = { user_id: "usr_00000000000000000000000000000001" };
+    const inboxUnread = () =>
+      inboxThreads.filter((t) => !t.conversation.archived && t.conversation.incoming > 0 && t.conversation.unread > 0).length;
+
+    app.get("/mailboxes/inbox", (req, res) => {
+      const view = String(req.query.view ?? "inbox");
+      const label = typeof req.query.label === "string" ? req.query.label : null;
+      const ws = typeof req.query.workspace === "string" ? req.query.workspace : null;
+      const q = typeof req.query.q === "string" ? req.query.q.toLowerCase() : null;
+      const unreadOnly = req.query.unread === "true";
+      const filesOnly = req.query.files === "true";
+      const conversations = inboxThreads
+        .filter((t) => {
+          const c = t.conversation;
+          if (view === "inbox" && (c.archived || c.incoming === 0)) return false;
+          if (view === "sent" && !(t.messages ?? []).some((m) => m.direction === "out")) return false;
+          if (label && !(c.labels ?? []).includes(label)) return false;
+          if (ws && c.workspace.workspace_id !== ws) return false;
+          if (unreadOnly && c.unread === 0) return false;
+          if (filesOnly && c.files === 0) return false;
+          if (q && !`${c.subject} ${c.preview} ${c.workspace_title}`.toLowerCase().includes(q)) return false;
+          return true;
+        })
+        .map((t) => t.conversation)
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.last_at.localeCompare(a.last_at));
+      res.json({ unread: inboxUnread(), conversations, next_cursor: null });
+    });
+
+    app.patch("/mailboxes/inbox", (req, res) => {
+      const ids = new Set<string>(Array.isArray(req.body?.thread_ids) ? req.body.thread_ids : []);
+      const now = new Date().toISOString();
+      for (const t of inboxThreads) {
+        if (!ids.has(t.conversation.thread_id)) continue;
+        const c = t.conversation;
+        const msgs = t.messages ?? [];
+        if (typeof req.body.pinned === "boolean") c.pinned = req.body.pinned;
+        if (typeof req.body.archived === "boolean") c.archived = req.body.archived;
+        if (Array.isArray(req.body.labels)) c.labels = [...req.body.labels];
+        if (req.body.read === true) {
+          for (const m of msgs) {
+            if (m.direction === "in" && !m.read_at) m.read_at = now;
+            if (req.body.read_through && m.id === req.body.read_through) break;
+          }
+          c.unread = msgs.filter((m) => m.direction === "in" && !m.read_at).length;
+        } else if (req.body.read === false && c.incoming > 0) {
+          const latestIn = [...msgs].reverse().find((m) => m.direction === "in");
+          if (latestIn) latestIn.read_at = null;
+          c.unread = Math.max(c.unread, 1);
+        }
+      }
+      res.json({ unread: inboxUnread() });
+    });
+
+    app.post("/mailboxes/inbox/messages", (req, res) => {
+      const id = `mbx_${++inboxSeq}`;
+      const now = new Date().toISOString();
+      const recipient = req.body?.recipient ?? { workspace_id: FIXTURE_WORKSPACES[0]!.id, agent: "" };
+      const body = String(req.body?.body ?? "");
+      const subject = String(req.body?.subject ?? "");
+      const title = FIXTURE_WORKSPACES.find((w) => w.id === recipient.workspace_id)?.title ?? recipient.workspace_id;
+      inboxThreads.unshift({
+        conversation: {
+          thread_id: id,
+          workspace: recipient,
+          workspace_title: title,
+          subject,
+          labels: [],
+          pinned: false,
+          archived: false,
+          messages: 1,
+          incoming: 0,
+          unread: 0,
+          files: 0,
+          last_direction: "out",
+          last_is_reply: false,
+          preview: body.slice(0, 120),
+          last_at: now,
+        },
+        messages: [{ id, in_reply_to: null, direction: "out", body, inbox: null, files: [], answered_by: null, created_at: now, read_at: null }],
+      });
+      res.json({ message_id: id, sender: inboxSender, recipient, stage: "delivered", reason: null, detail: null, created_at: now, files: [] });
+    });
+
+    app.get("/mailboxes/inbox/:threadId", (req, res) => {
+      const thread = inboxThreads.find((t) => t.conversation.thread_id === req.params.threadId);
+      if (!thread) {
+        res.status(404).json({ detail: { error: "not_found", message: req.params.threadId } });
+        return;
+      }
+      res.json(thread);
+    });
+
+    app.post("/mailboxes/inbox/:threadId/reply", (req, res) => {
+      const thread = inboxThreads.find((t) => t.conversation.thread_id === req.params.threadId);
+      if (!thread) {
+        res.status(404).json({ detail: { error: "not_found", message: req.params.threadId } });
+        return;
+      }
+      const id = `mbx_${++inboxSeq}`;
+      const now = new Date().toISOString();
+      const msgs = (thread.messages ??= []);
+      const body = typeof req.body?.body === "string" ? req.body.body : "";
+      const answers = Array.isArray(req.body?.answers) ? req.body.answers : [];
+      const questionId = typeof req.body?.question_id === "string" ? req.body.question_id : null;
+      if (questionId && answers.length > 0) {
+        const target = msgs.find((m) => m.id === questionId);
+        if (target) target.answered_by = id;
+      }
+      msgs.push({
+        id,
+        in_reply_to: questionId ?? msgs.at(-1)?.id ?? thread.conversation.thread_id,
+        direction: "out",
+        body,
+        inbox: answers.length > 0 ? { schema_version: 1, answers } : null,
+        files: [],
+        answered_by: null,
+        created_at: now,
+        read_at: null,
+      });
+      thread.conversation.messages = msgs.length;
+      thread.conversation.last_direction = "out";
+      thread.conversation.last_is_reply = true;
+      thread.conversation.preview = (body || "Answered").slice(0, 120);
+      thread.conversation.last_at = now;
+      res.json({ message_id: id, sender: inboxSender, recipient: thread.conversation.workspace, stage: "delivered", reason: null, detail: null, created_at: now, files: [] });
+    });
     app.get("/watches", (_req, res) => res.json(FIXTURE_WATCHES));
     app.get("/workspaces/:id/fleet", (_req, res) =>
       res.json(FIXTURE_SUBAGENT_FLEET),

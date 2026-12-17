@@ -31,6 +31,10 @@ assert.ok(bounds.min.y < -1.05, 'undercarriage must extend below the shell');
 assert.ok(bounds.max.x < 2, 'robot must fit between the conveyor rails');
 assert.ok(spec.display.isMesh);
 assert.equal(spec.display.visible, false, 'never flash an untextured display');
+assert.ok(spec.displayMaterial.isMeshBasicMaterial, 'studio highlights must not light the transparent glyph plane');
+assert.equal(spec.displayMaterial.depthWrite, false, 'the halo margin must not mask the glass');
+const { DISPLAY_PADDING } = await import('../../docs/javascripts/factory/palette.js');
+assert.equal(spec.display.geometry.parameters.width / (1 + 2 * DISPLAY_PADDING), 1.03, 'padding must not shrink the glyph');
 
 factory.addBelt();
 const slats = factory.belt.getObjectByName('belt-slats');
@@ -200,6 +204,8 @@ for (const elapsed of [0, 2, 19.9, 20.1]) {
   for (const runner of factory.robotRunners) {
     const lowest = new THREE.Box3().setFromObject(runner.group).min.y;
     assert.ok(Math.abs(lowest - (-1.1 + 0.41)) < 0.001, 'tracks must stay seated on the moving deck');
+    assert.equal(runner.contact.position.z, runner.group.position.z, 'contact shadows ride with the tracks');
+    assert.equal(runner.contact.material.opacity, runner.fade, 'no footprint left when a robot fades');
     // The check is the reaction to the second strike: on from the moment
     // that bolt is at full strength, and not a frame before, and only on the
     // pass the strike happened on.
@@ -337,6 +343,7 @@ factory.bake();
 factory.updateRobots();
 const baked = tally();
 assert.equal(baked.triangles, authored.triangles, 'baking must not add or drop geometry');
+assert.ok(baked.triangles < 180000, `keep the complete line under budget before shadows: ${baked.triangles}`);
 const same = (a, b) => a.min.distanceTo(b.min) < 1e-3 && a.max.distanceTo(b.max) < 1e-3;
 assert.ok(same(baked.bounds, authored.bounds), 'baked geometry stays where it was authored');
 assert.ok(baked.robots.every((box, index) => same(box, authored.robots[index])), 'every baked robot keeps its authored shape');
@@ -349,6 +356,8 @@ assert.ok(otherRobots.every(robot => robot.getObjectByName('baked:robot-body').g
 assert.ok(otherRobots.every(robot => robot.getObjectByName('baked:robot-body').material !== shell.material), 'each robot keeps its own materials so it fades alone');
 for (const runner of factory.robotRunners) {
   assert.ok(runner.display.parent && runner.antennaTips.every(tip => tip.parent), 'the display and antenna tips survive baking');
+  assert.ok(runner.contact.parent === factory.belt && !runner.contact.castShadow, 'contact patches stay live outside the shadow pass');
+  assert.ok(runner.bodyMaterial.roughnessMap?.generateMipmaps && runner.bodyMaterial.roughnessMap === shell.material.roughnessMap, 'all housings share filtered grain');
 }
 assert.ok(factory.beltSlats.parent && factory.beltSlats.isInstancedMesh, 'the moving slats stay live');
 assert.ok(factory.coilEmitters.every(emitter => emitter.parent), 'the coil emitters stay live');
@@ -438,12 +447,20 @@ for (const hz of [60, 120, 144, 165]) {
   assert.ok(after.every(change => governor.ladder.indexOf(governor.quality) <= governor.ladder.findIndex(rung => rung.samples === change.samples && rung.pixelRatio === change.pixelRatio && rung.shadow === change.shadow)), 'and is forgotten once frames are on time again: only climbs follow');
   assert.ok(governor.level <= Math.round((governor.ladder.length - 1) * (1 - POLICY.startShare)), 'never below the start');
 }
-// Without GPU timing (Firefox, Safari), frame intervals decide: a 2 fps
-// machine is rescued within warm-up plus two windows and walks the ladder in
-// order to the floor.
+// Sustained 15 fps should skip the intermediate rungs, then retire the
+// renderer only if the cheapest rung fails too. A recovered GPU keeps moving.
+for (const recovers of [false, true]) {
+  const governor = new FrameGovernor(full);
+  drive(governor, 0, 5000, { refresh: 1000 / 15 });
+  assert.equal(governor.level, governor.ladder.length - 1);
+  assert.ok(!governor.usePoster);
+  drive(governor, 5000, 9000, { refresh: 1000 / (recovers ? 60 : 15) });
+  assert.equal(Boolean(governor.usePoster), !recovers);
+}
+// Moderate frame pressure still walks the quality ladder in order.
 {
   const governor = new FrameGovernor(full);
-  const { changes } = drive(governor, 0, 120_000, { cost: 500 });
+  const { changes } = drive(governor, 0, 120_000, { refresh: 1000 / 30 });
   assert.ok(changes[0].time <= POLICY.warmUpMs + 2 * POLICY.windowMs + 1000, `the first drop must come promptly, came at ${changes[0].time} ms`);
   assert.deepEqual(changes.slice(0, 3).map(({ pixelRatio, samples, shadow }) => [pixelRatio, samples, shadow]), [[1.35, 2, 1024], [1.2, 2, 1024], [1.05, 2, 1024]], 'from the 80 % start (2x MSAA, small shadow map) resolution steps down keeping 2x');
   assert.deepEqual({ ...governor.quality }, { pixelRatio: 0.6, samples: 0, shadow: 1024 }, 'sustained slow frames settle at the floor');

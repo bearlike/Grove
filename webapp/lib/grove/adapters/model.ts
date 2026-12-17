@@ -143,6 +143,8 @@ const MODEL_MARKS: readonly (readonly [RegExp, string, string])[] = [
   [/kimi|moonshot/i, "simple-icons:kimi", "Moonshot"],
   [/mistral|mixtral/i, "logos:mistral-ai-icon", "Mistral"],
   [/grok/i, "logos:grok", "xAI"],
+  // The operator's own fusion router, which fans out across vendors, so it gets no vendor's mark.
+  [/kk-fusion/i, "fluent-emoji-flat:fire", "KK"],
 ];
 
 export type ModelTier = "small" | "medium" | "large" | "xlarge";

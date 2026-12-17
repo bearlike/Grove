@@ -73,6 +73,17 @@ def test_every_declared_workspace_lives_in_a_declared_repo(world: DemoWorld) -> 
     assert {entry.repo for entry in world.workspaces} <= set(world.repos.names)
 
 
+def test_every_inbox_thread_names_a_declared_workspace_in_chronological_order(
+    world: DemoWorld,
+) -> None:
+    declared = {entry.title for entry in world.workspaces}
+    assert world.inbox, "the demo world seeds Inbox conversations for webapp-inbox.png"
+    for thread in world.inbox:
+        assert thread.workspace in declared, thread.subject
+        ages = [letter.minutes_ago for letter in thread.messages]
+        assert ages == sorted(ages, reverse=True), thread.subject
+
+
 def test_every_phase_appears_somewhere_in_the_fleet(world: DemoWorld) -> None:
     """The palette is only visible in a screenshot if the fleet spends it."""
     claimed = {entry.phase.phase for entry in world.workspaces}

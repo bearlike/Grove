@@ -22,6 +22,12 @@ describe("browser OIDC sign-in", () => {
     expect(safeNext(null)).toBe("/");
   });
 
+  it("requests openid email scope so the daemon can evaluate the allowlist", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync("lib/auth/oidc.ts", "utf8");
+    expect(source).toContain('url.searchParams.set("scope", "openid email")');
+  });
+
   it("calls back to this server's own route", () => {
     expect(callbackUrl("https://grove.example.com")).toBe("https://grove.example.com/api/auth/oidc/callback");
   });
@@ -126,5 +132,17 @@ describe("a provider that advertises the iss response parameter and does not sen
     // A provider that never advertised it is left alone.
     const plain = { issuer: "https://id.example.com" } as import("oauth4webapi").AuthorizationServer;
     expect(issParameterAsSent(plain, bare)).toBe(plain);
+  });
+});
+
+describe("browser-approved terminal sign-in page", () => {
+  it("stays behind middleware auth so unauthenticated visits sign in via OIDC first", async () => {
+    const { readFileSync } = await import("node:fs");
+    const middleware = readFileSync("middleware.ts", "utf8");
+    expect(middleware).not.toContain("/auth/cli");
+    const page = readFileSync("app/auth/cli/page.tsx", "utf8");
+    expect(page).toContain("/api/grove/auth/login/");
+    expect(page).toContain("/approve");
+    expect(page).not.toContain("/api/grove/auth/pair/${encodeURIComponent(challenge.challenge_id)}/approve");
   });
 });

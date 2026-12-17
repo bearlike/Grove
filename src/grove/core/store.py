@@ -450,6 +450,7 @@ class JsonWorkspaceStore:
                 datetime.fromisoformat(data["hibernated_at"]) if data.get("hibernated_at") else None
             ),
             created_by=data.get("created_by") or "local",
+            created_issuer=data.get("created_issuer") or "",
             error_detail=data.get("error_detail"),
             description=data.get("description"),
             init_status=InitStatus(init_status_raw) if init_status_raw else None,
@@ -486,6 +487,8 @@ class JsonWorkspaceStore:
             artifact_refs=[
                 ArtifactRef.model_validate(r) for r in (data.get("artifact_refs") or [])
             ],
+            # `.get()`: absent on every record written before pins existed.
+            artifact_pins=list(data.get("artifact_pins") or []),
             # `.get()` — absent on every record until a runtime-context override
             # is set; None is the default, current-behavior path for
             # every legacy and non-container workspace.

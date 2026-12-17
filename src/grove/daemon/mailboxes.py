@@ -23,27 +23,32 @@ import base64
 import binascii
 import json
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from loguru import logger
 from pydantic import BaseModel, Field
 
 from grove.core import paths
 from grove.core.agents.native_owner import AskRecorder
+from grove.core.contracts.artifacts import ArtifactView
 from grove.core.contracts.live import LivePulseView
 from grove.core.contracts.mailboxes import (
+    HumanMailboxAddress,
     MailboxAddress,
+    MailboxContact,
     MailboxDirectory,
+    MailboxFile,
     MailboxReceipt,
     MailboxSendRequest,
 )
-from grove.core.errors import PaneNotFound, WorkspaceNotFound
+from grove.core.errors import GroveError, PaneNotFound, WorkspaceNotFound
 from grove.core.mailboxes import MailboxDelivery
 from grove.core.manager import WorkspaceEvent, WorkspaceManager
 from grove.core.native_owners import (
@@ -61,6 +66,7 @@ from grove.core.transcript_mirror import BadRelativePath, ChunkRefused, Transcri
 from grove.core.workspace import WorkspaceState
 from grove.daemon._lifecycle import _LifecycleRunner
 from grove.daemon._live import LiveHub
+from grove.daemon.auth import from_hub
 
 #: The fold arms a remote owner may write into the host spool.
 _SPOOL_SUFFIXES = frozenset({AskRecorder.SUFFIX, AskRecorder.FACTS_SUFFIX, AskRecorder.TURN_SUFFIX})
@@ -114,6 +120,99 @@ class _TranscriptChunkBody(BaseModel):
     data: str = Field(max_length=TranscriptMirror.CHUNK_LIMIT * 4 // 3 + 4)
 
 
+class ArtifactReferenceError(GroveError):
+    """An artifact id could not be resolved on the sending workspace."""
+
+
+def _mailbox_file_for_artifact(ref: ArtifactView) -> MailboxFile:
+    """Turn one registered workspace artifact into a mail file summary."""
+    if ref.title:
+        name = ref.title
+    elif ref.kind == "link":
+        parsed = urlsplit(ref.target)
+        name = Path(parsed.path).name or parsed.netloc or ref.target
+    else:
+        name = Path(ref.target).name or ref.target
+    return MailboxFile(
+        id=ref.id,
+        name=name[:255],
+        source="artifact",
+        url=ref.target if ref.kind == "link" else None,
+    )
+
+
+class ArtifactLookup:
+    """Resolve artifact ids registered on a local or node-owned workspace."""
+
+    def __init__(
+        self,
+        *,
+        registry: RepoRegistry,
+        store: JsonWorkspaceStore,
+        remote: Callable[[str], Awaitable[Sequence[ArtifactView] | None]] | None = None,
+    ) -> None:
+        """Bind artifact resolution to local storage and optional hub node reads.
+
+        Args:
+            registry: Resolves local repo managers.
+            store: Finds the repo holding a local workspace id.
+            remote: Reads artifacts for a workspace owned by a federation node;
+                returns ``None`` when the workspace is local.
+        """
+        self._registry = registry
+        self._store = store
+        self._remote = remote
+
+    async def resolve(self, workspace_id: str, ids: Sequence[str]) -> list[MailboxFile]:
+        """Resolve every artifact id in one listing of ``workspace_id``.
+
+        Args:
+            workspace_id: The sending workspace.
+            ids: Artifact ids from ``inbox.artifacts``.
+
+        Returns:
+            One :class:`MailboxFile` per id in request order. Empty when ``ids``
+            is empty.
+
+        Raises:
+            ArtifactReferenceError: The workspace is unknown, its owning node is
+                unreachable, or any id is not registered on that workspace.
+        """
+        if not ids:
+            return []
+        artifacts = await self._list(workspace_id)
+        by_id = {ref.id: ref for ref in artifacts}
+        files: list[MailboxFile] = []
+        for artifact_id in ids:
+            ref = by_id.get(artifact_id)
+            if ref is None:
+                raise ArtifactReferenceError(
+                    f"artifact {artifact_id!r} is not registered on workspace {workspace_id}"
+                )
+            files.append(_mailbox_file_for_artifact(ref))
+        return files
+
+    async def _list(self, workspace_id: str) -> Sequence[ArtifactView]:
+        if self._remote is not None:
+            try:
+                remote = await self._remote(workspace_id)
+            except GroveError as exc:
+                raise ArtifactReferenceError(str(exc)) from exc
+            if remote is not None:
+                return remote
+        try:
+            persisted = await asyncio.to_thread(self._store.get, workspace_id)
+        except WorkspaceNotFound as exc:
+            raise ArtifactReferenceError(f"workspace {workspace_id} was not found") from exc
+        # Registry creation stays on the loop; its registration hook schedules
+        # loop-owned prebuild work.
+        manager = self._registry.get(Path(persisted.repo_root))
+        try:
+            return await asyncio.to_thread(manager.list_artifacts, workspace_id)
+        except GroveError as exc:
+            raise ArtifactReferenceError(str(exc)) from exc
+
+
 class MailboxRouter:
     """Mail between managed agents, plus the native owners' control stream."""
 
@@ -131,6 +230,10 @@ class MailboxRouter:
         lifecycle: _LifecycleRunner,
         live: LiveHub | None = None,
         on_spooled: Callable[[str], object] | None = None,
+        delivery: MailboxDelivery | None = None,
+        people: Callable[[], Sequence[MailboxContact]] | None = None,
+        artifacts: ArtifactLookup | None = None,
+        on_mailbox_changed: Callable[[str], object] | None = None,
     ) -> None:
         self._owners = owners
         # Told the session id of every drop a remote owner posts, so the
@@ -141,7 +244,12 @@ class MailboxRouter:
         self._store = store
         self._auth_dep = auth_dep
         self._lifecycle = lifecycle
-        self._delivery = MailboxDelivery(registry)
+        self._delivery = delivery if delivery is not None else MailboxDelivery(registry)
+        self._people = people
+        self._artifacts = (
+            artifacts if artifacts is not None else ArtifactLookup(registry=registry, store=store)
+        )
+        self._on_mailbox_changed = on_mailbox_changed
         self._unsubscribers: dict[Path, Callable[[], None]] = {}
         self._addresses_by_workspace: dict[str, set[MailboxAddress]] = {}
         self._connections: dict[MailboxAddress, asyncio.Task[object]] = {}
@@ -155,15 +263,17 @@ class MailboxRouter:
         @router.get("/contacts", response_model=MailboxDirectory)
         async def contacts(_: object = auth) -> MailboxDirectory:
             # Reconciles every workspace against live tmux, so never on the loop.
-            return await asyncio.to_thread(self._delivery.contacts)
+            def _list() -> MailboxDirectory:
+                people = self._people() if self._people is not None else ()
+                return self._delivery.contacts(people)
+
+            return await asyncio.to_thread(_list)
 
         @router.post("/messages", response_model=MailboxReceipt)
-        async def send_message(request: MailboxSendRequest, _: object = auth) -> MailboxReceipt:
-            # The recipient's lifecycle lock alone: serializing both ends would
-            # deadlock two agents replying to each other, and only the
-            # recipient's teardown can remove the transport this send uses.
-            async with self._lifecycle.hold(request.recipient.workspace_id):
-                return await asyncio.to_thread(self._delivery.send, request)
+        async def send_message(
+            body: MailboxSendRequest, request: Request, _: object = auth
+        ) -> MailboxReceipt:
+            return await self._send_message(body, request)
 
         @router.get("/connection")
         async def connection(
@@ -295,6 +405,39 @@ class MailboxRouter:
         self._transcript_routes(router, auth)
 
         return router
+
+    async def _send_message(self, body: MailboxSendRequest, request: Request) -> MailboxReceipt:
+        """Deliver one ``POST /mailboxes/messages`` submission."""
+        if isinstance(body.sender, HumanMailboxAddress) and not from_hub(request):
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "error": "sender_not_allowed",
+                    "message": "human mail must be sent through the inbox routes",
+                },
+            )
+        if isinstance(body.recipient, HumanMailboxAddress):
+            artifact_ids = body.inbox.artifacts if body.inbox is not None else []
+            try:
+                files = await self._artifacts.resolve(body.workspace.workspace_id, artifact_ids)
+            except ArtifactReferenceError as exc:
+                return MailboxReceipt(
+                    sender=body.sender,
+                    recipient=body.recipient,
+                    stage="rejected",
+                    reason="invalid_reference",
+                    detail=str(exc),
+                    created_at=datetime.now(UTC),
+                )
+            receipt = await asyncio.to_thread(self._delivery.send, body, files=files)
+            if receipt.stage == "delivered" and self._on_mailbox_changed is not None:
+                self._on_mailbox_changed(body.recipient.user_id)
+            return receipt
+        # The recipient's lifecycle lock alone: serializing both ends would
+        # deadlock two agents replying to each other, and only the
+        # recipient's teardown can remove the transport this send uses.
+        async with self._lifecycle.hold(body.workspace.workspace_id):
+            return await asyncio.to_thread(self._delivery.send, body)
 
     def _pane_route(self, router: APIRouter, auth: Any) -> None:
         """The route a remote owner posts its pane lines through (split for size)."""
@@ -776,4 +919,4 @@ async def _owner_present(owners: NativeOwnerRegistry, workspace_id: str) -> bool
     return owners.owner_for(workspace_id) is not None
 
 
-__all__ = ["MailboxRouter", "OwnerSteerClient"]
+__all__ = ["ArtifactLookup", "ArtifactReferenceError", "MailboxRouter", "OwnerSteerClient"]

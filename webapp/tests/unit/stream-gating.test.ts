@@ -187,6 +187,16 @@ describe("streamAction", () => {
     expect(streamAction(FLEET, frame("catalog_changed"))).toEqual({ kind: "catalog_changed" });
   });
 
+  it("routes mailbox_changed with user_id without triggering a full refetch", () => {
+    expect(
+      streamAction(FLEET, frame("mailbox_changed", { detail: { user_id: "usr_00000000abcdef" } })),
+    ).toEqual({ kind: "mailbox_changed", userId: "usr_00000000abcdef" });
+    expect(streamAction(null, frame("mailbox_changed"))).toEqual({
+      kind: "mailbox_changed",
+      userId: null,
+    });
+  });
+
   it("ignores a heartbeat, so a quiet fleet costs nothing", () => {
     expect(streamAction(FLEET, frame("heartbeat"))).toEqual({ kind: "ignore" });
   });

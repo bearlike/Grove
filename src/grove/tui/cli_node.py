@@ -27,7 +27,18 @@ node_app = typer.Typer(
 )
 
 
-def _call[T](operation: Callable[[GroveClient], Awaitable[T]]) -> T:
+def daemon_request[T](operation: Callable[[GroveClient], Awaitable[T]]) -> T:
+    """Run one SDK call against this host's daemon.
+
+    Args:
+        operation: The call, given a connected client.
+
+    Returns:
+        Whatever the call returns.
+
+    Raises:
+        GroveClientError: The daemon is unreachable or refused the call.
+    """
     client = GroveClient(
         BackendConfig(
             label="node",
@@ -43,8 +54,13 @@ def _call[T](operation: Callable[[GroveClient], Awaitable[T]]) -> T:
         finally:
             await client.close()
 
+    return asyncio.run(execute())
+
+
+def daemon_call[T](operation: Callable[[GroveClient], Awaitable[T]]) -> T:
+    """:func:`daemon_request` for a command body: a failure prints and exits 1."""
     try:
-        return asyncio.run(execute())
+        return daemon_request(operation)
     except GroveClientError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
@@ -57,7 +73,7 @@ def _echo(model: Any) -> None:
 @node_app.command("token")
 def token() -> None:
     """On a hub: mint a one-time join token for one new node."""
-    minted = _call(lambda client: client.mint_join_token())
+    minted = daemon_call(lambda client: client.mint_join_token())
     typer.echo(minted["token"])
     typer.secho(
         f"single use, expires in {minted['expires_in_seconds']}s; on the node run: "
@@ -81,26 +97,26 @@ def join(
             err=True,
         )
         raise typer.Exit(code=1)
-    _echo(_call(lambda client: client.join_hub(token)))
+    _echo(daemon_call(lambda client: client.join_hub(token)))
 
 
 @node_app.command("status")
 def status() -> None:
     """This daemon's role and, on a node, its hub link."""
-    _echo(_call(lambda client: client.node_self()))
+    _echo(daemon_call(lambda client: client.node_self()))
 
 
 @node_app.command("ls")
 def ls() -> None:
     """On a hub: every admitted node, reachable or not."""
-    nodes = _call(lambda client: client.list_nodes())
+    nodes = daemon_call(lambda client: client.list_nodes())
     typer.echo("[" + ",".join(n.model_dump_json() for n in nodes) + "]")
 
 
 @node_app.command("ping")
 def ping() -> None:
     """On a node: check the hub hop by hop: resolve, connect, then the key."""
-    result = _call(lambda client: client.ping_hub())
+    result = daemon_call(lambda client: client.ping_hub())
     _echo(result)
     if not all(hop.ok for hop in result.hops):
         raise typer.Exit(code=1)
@@ -111,18 +127,18 @@ def drain(
     undo: bool = typer.Option(False, "--undo", help="Accept new workspaces again."),
 ) -> None:
     """On a node: refuse new workspaces while running ones finish; the hub stops placing here."""
-    _echo(_call(lambda client: client.drain_node(not undo)))
+    _echo(daemon_call(lambda client: client.drain_node(not undo)))
 
 
 @node_app.command("reconnect")
 def reconnect() -> None:
     """On a node: drop the link's current wait and re-register now."""
-    _call(lambda client: client.reconnect_hub())
+    daemon_call(lambda client: client.reconnect_hub())
     typer.echo("reconnecting")
 
 
 @node_app.command("forget")
 def forget(node_id: str = typer.Argument(..., help="The node id `grove node ls` shows.")) -> None:
     """On a hub: revoke a node's key. Its next call is refused and its link ends."""
-    _call(lambda client: client.forget_node(node_id))
+    daemon_call(lambda client: client.forget_node(node_id))
     typer.echo(f"forgot {node_id}")

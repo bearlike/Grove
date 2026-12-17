@@ -40,6 +40,7 @@ it. Read down a table to see what an area covers. Follow a link for the depth.
 |---|---|---|
 | Steering | Send a message to a running agent without attaching. | [Web dashboard](use-webapp.md#steering-the-agent) |
 | Questions and plans | A live question renders as a card and a plan approval as a dialog row. | [Web dashboard](use-webapp.md#steering-the-agent) |
+| Inbox | Agents mail updates, files and structured questions when a decision can wait, keeping humans in the loop without blocking a turn. | [Inbox](features-inbox.md) |
 | Attachments | Paste or attach an image or file and the agent is handed its path. | [Attachments](features-attachments.md) |
 | Artifacts | A file or a link the agent attaches, opened read-only from the workspace. | [Artifacts](features-artifacts.md) |
 | Image annotation | Draw over a staged image before sending it. | [Attachments](features-attachments.md#annotate-before-you-send) |

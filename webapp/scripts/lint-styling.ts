@@ -106,26 +106,6 @@ function stripComments(source: string): string {
 /** Blank out text, preserving every line break and column. */
 const blank = (text: string): string => text.replace(/[^\n]/g, " ");
 
-/**
- * Blank out the VALUE of a `variant` prop, for the same reason comments are
- * blanked: it flags the person complying with the rule.
- *
- * A vendored component's variants are upstream vocabulary, and several are
- * named after the look they produce — `elements`' `GenerationLoader` takes
- * `variant="rounded"`, which is a radius decision made upstream and CHOSEN
- * here, not invented here. That is the composition this linter exists to
- * encourage, and it read as a radius utility purely because the rules match
- * text rather than class attributes.
- *
- * Deliberately only `variant`, and only a literal: `className` must keep every
- * one of its bytes scanned, and an expression could hold anything.
- */
-function stripVariantValues(source: string): string {
-  return source.replace(/(\bvariant=")([^"\n]*)(")/g, (_, open: string, value: string, close: string) =>
-    open + blank(value) + close,
-  );
-}
-
 function walk(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -147,7 +127,7 @@ function main(): void {
       ported.push(`${key}  ← ${upstream}`);
       continue;
     }
-    const lines = stripVariantValues(stripComments(readFileSync(file, "utf8"))).split("\n");
+    const lines = stripComments(readFileSync(file, "utf8")).split("\n");
     lines.forEach((line, i) => {
       for (const { pattern, reason } of RULES) {
         for (const match of line.matchAll(pattern)) {

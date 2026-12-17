@@ -3,12 +3,13 @@
 import { useEffect, useRef } from "react";
 
 import { useAnnotationUi } from "@/components/grove/annotation";
+import { shellTransition } from "@/components/grove/shell/shell-motion";
 import { fileFromStaged } from "@/lib/grove/adapters/attachments";
 import type { LaunchSubmit } from "@/lib/grove/runtime/launch";
 import { useOnboardingUi, type OnboardingDemand } from "./onboarding-store";
 import { DEMO_PROMPTS, SAMPLE_IMAGE_NAME, SAMPLE_IMAGE_URL } from "./steps";
 
-const LANDING_KINDS = ["annotate", "prompt", "reset"] as const;
+const LANDING_KINDS = ["prompt", "reset"] as const;
 
 /**
  * The landing page's one subscription to the tour.
@@ -34,43 +35,45 @@ export function useOnboardingDemands(launch: LaunchSubmit): void {
   const stopTyping = (): void => window.clearInterval(typing.current);
   useEffect(() => stopTyping, []);
 
-  // "Annotate" on a brief with no sample staged yet stages it first; the
-  // annotator opens when the file lands, which is a later render.
-  const annotateWhenStaged = useRef(false);
-  const sampleIndex = launch.attachments.findIndex((file) => file.name === SAMPLE_IMAGE_NAME);
+  // The annotation demand lasts for the stop. Leaving it cancels a slow fetch
+  // or a pending opening, including when the reader goes Back instead of Next.
+  const { attachments, addFiles, replaceFile } = launch;
+  const sampleIndex = attachments.findIndex((file) => file.name === SAMPLE_IMAGE_NAME);
+  const sample = attachments[sampleIndex];
   useEffect(() => {
-    if (!annotateWhenStaged.current || sampleIndex < 0) return;
-    annotateWhenStaged.current = false;
-    openAnnotator({
-      file: fileFromStaged(launch.attachments[sampleIndex]!),
-      onSave: (annotated) => void launch.replaceFile(sampleIndex, annotated),
+    if (demand?.kind !== "annotate") return;
+    stopTyping();
+    if (!sample) {
+      const controller = new AbortController();
+      void fetch(SAMPLE_IMAGE_URL, { signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const blob = await response.blob();
+          if (!controller.signal.aborted) await addFiles([new File([blob], SAMPLE_IMAGE_NAME, { type: blob.type })]);
+        })
+        // The composer stays highlighted and navigable if the demo is unavailable.
+        .catch(() => undefined);
+      return () => controller.abort();
+    }
+    let active = true;
+    shellTransition(() => {
+      if (!active) return;
+      openAnnotator({
+        file: fileFromStaged(sample),
+        onSave: (annotated) => void replaceFile(sampleIndex, annotated),
+      });
     });
-  }, [launch, openAnnotator, sampleIndex]);
+    return () => {
+      active = false;
+      if (useAnnotationUi.getState().request?.file.name === SAMPLE_IMAGE_NAME) shellTransition(closeAnnotator);
+    };
+  }, [demand, sample, sampleIndex, addFiles, replaceFile, openAnnotator, closeAnnotator]);
 
   useEffect(() => {
     const mine = take(LANDING_KINDS);
     if (!mine) return;
     switch (mine.kind) {
-      case "annotate": {
-        stopTyping();
-        annotateWhenStaged.current = true;
-        if (sampleIndex >= 0) {
-          annotateWhenStaged.current = false;
-          openAnnotator({
-            file: fileFromStaged(launch.attachments[sampleIndex]!),
-            onSave: (annotated) => void launch.replaceFile(sampleIndex, annotated),
-          });
-          return;
-        }
-        void fetch(SAMPLE_IMAGE_URL)
-          .then((response) => response.blob())
-          .then((blob) => launch.addFiles([new File([blob], SAMPLE_IMAGE_NAME, { type: "image/webp" })]))
-          .catch(() => undefined);
-        return;
-      }
       case "prompt": {
-        closeAnnotator();
-        annotateWhenStaged.current = false;
         stopTyping();
         if (launch.prompt === mine.text) return;
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -86,8 +89,6 @@ export function useOnboardingDemands(launch: LaunchSubmit): void {
         return;
       }
       case "reset": {
-        closeAnnotator();
-        annotateWhenStaged.current = false;
         stopTyping();
         // A prefix counts: the tour may have been closed mid-typing.
         if (launch.prompt && DEMO_PROMPTS.some((text) => text.startsWith(launch.prompt))) launch.setPrompt("");
@@ -95,7 +96,7 @@ export function useOnboardingDemands(launch: LaunchSubmit): void {
       }
     }
     // `demand` is read only to re-run when a new one lands; `take` decides.
-  }, [closeAnnotator, demand, launch, openAnnotator, take]);
+  }, [demand, launch, take]);
 }
 
 /**

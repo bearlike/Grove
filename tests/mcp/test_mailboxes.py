@@ -5,17 +5,22 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from grove.core.contracts.mailboxes import (
+    HumanMailboxAddress,
+    InboxPayload,
+    InboxQuestion,
     MailboxAddress,
     MailboxContact,
     MailboxDirectory,
     MailboxReceipt,
     MailboxSendRequest,
 )
+from grove.core.contracts.questions import AgentQuestionOptionView
 from grove.mcp.tools import GroveTools
 from tests.mcp.conftest import FakeGroveClient
 
 WORKSPACE = "a" * 32
 OTHER = "c" * 32
+OWNER = "usr_" + "0" * 8 + "1" * 24
 
 
 class _MailboxClient(FakeGroveClient):
@@ -34,7 +39,14 @@ class _MailboxClient(FakeGroveClient):
                     provider="codex",
                     runtime="host",
                     live=True,
-                )
+                ),
+                MailboxContact(
+                    address=HumanMailboxAddress(user_id=OWNER),
+                    display_name="Alex",
+                    provider="human",
+                    runtime="human",
+                    live=True,
+                ),
             ],
         )
 
@@ -81,3 +93,42 @@ async def test_the_tools_need_no_second_client() -> None:
 
     assert not hasattr(tools, "_mailbox_client")
     assert not hasattr(tools, "_require_mailbox_client")
+
+
+async def test_contacts_and_send_support_a_person_with_inbox_payload() -> None:
+    client = _MailboxClient()
+    tools = GroveTools(client)
+
+    directory = await tools.list_mailbox_contacts()
+    assert any(
+        c.runtime == "human" and c.address == HumanMailboxAddress(user_id=OWNER)
+        for c in directory.contacts
+    )
+
+    request = MailboxSendRequest(
+        sender=MailboxAddress(workspace_id=WORKSPACE),
+        recipient=HumanMailboxAddress(user_id=OWNER),
+        subject="Choose rollout",
+        body="Canary stayed below 200 ms.",
+        inbox=InboxPayload(
+            questions=[
+                InboxQuestion(
+                    id="rollout",
+                    kind="single_select",
+                    prompt="How should we roll out?",
+                    options=[
+                        AgentQuestionOptionView(label="10% first"),
+                        AgentQuestionOptionView(label="Everyone"),
+                    ],
+                )
+            ],
+            artifacts=["a1b2c3d4e5f6"],
+            labels=["release"],
+        ),
+    )
+
+    receipt = await tools.send_mailbox_message(request)
+
+    assert client.request == request
+    assert receipt.recipient == HumanMailboxAddress(user_id=OWNER)
+    assert receipt.stage == "delivered"

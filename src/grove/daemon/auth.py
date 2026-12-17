@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import secrets
-from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import Final
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -30,8 +32,10 @@ from starlette.status import (
 )
 
 from grove.core.agents.hook import ClaudeHook
-from grove.core.auth import Session, SessionStore
+from grove.core.auth import ChallengePurpose, Session, SessionStore
 from grove.core.contracts.auth import (
+    CreatedTokenView,
+    CreateTokenRequest,
     OidcExchangeRequest,
     PairingChallengeView,
     PairRequest,
@@ -51,6 +55,26 @@ from grove.core.errors import (
 )
 from grove.daemon.oidc import OidcVerifier
 from grove.daemon.principal import Principal
+
+#: ASGI scope key holding the signed-in person a hub forwarded to a node.
+#: Set only by ``FederationProxy._admit`` after verifying the hub signature.
+FEDERATION_PERSON_SCOPE: Final = "grove.federation.person"
+
+#: ASGI scope key marking a request that entered a node via ``FederationProxy._admit``.
+FEDERATION_FROM_HUB_SCOPE: Final = "grove.federation.from_hub"
+
+
+def from_hub(request: Request) -> bool:
+    """Whether ``request`` entered this node through a verified hub forward.
+
+    Args:
+        request: The inbound HTTP request.
+
+    Returns:
+        ``True`` only when ``FederationProxy._admit`` set the hub-handoff scope
+        key; ``False`` for direct requests.
+    """
+    return bool(request.scope.get(FEDERATION_FROM_HUB_SCOPE))
 
 
 def _envelope(code: str, message: str) -> dict[str, str]:
@@ -109,9 +133,10 @@ def make_require_principal(
         auth_store: Where Grove session bearers are validated.
         enabled: Whether auth is on at all; off admits every caller as local.
         oidc: The issuer's verifier, or ``None`` when no ID token is accepted.
-        people_only: Refuse the local user. A federation whose people sign in
-            sets it, because a paired bearer names a device and the hub must
-            know which person is asking.
+        people_only: Refuse paired remote devices. A federation whose people
+            sign in sets it, because a paired bearer names a device rather than
+            a person; this host's own ``local`` processes (workers, hub
+            forwarding, host CLI) remain admitted.
     """
     require_session = make_require_session(auth_store=auth_store, enabled=enabled)
 
@@ -127,8 +152,13 @@ def make_require_principal(
                 ) from exc
         else:
             principal = Principal.of_session(await require_session(request))
-        if people_only and principal.kind == "local":
+        if people_only and principal.kind == "paired":
             raise _http_for(AuthModeConflict("in a federation a person signs in; pairing is off"))
+        # A hub vouched for this person on a verified forward, so on this node
+        # the request is theirs. ``FederationProxy._admit`` is the only writer.
+        person = request.scope.get(FEDERATION_PERSON_SCOPE)
+        if isinstance(person, Mapping):
+            principal = replace(principal, kind="human", **person)
         request.state.principal = principal
         return principal
 
@@ -224,29 +254,108 @@ _SENTINEL_SESSION = Session(
 # ─── router ─────────────────────────────────────────────────────────────────
 
 
-def build_auth_router(
-    *,
-    auth_store: SessionStore,
-    require_principal: Callable[[Request], Awaitable[Principal]],
-    oidc: OidcVerifier | None = None,
-    people_only: bool = False,
-) -> APIRouter:
-    """Auth endpoints. Pairing, its poll and the OIDC exchange are unauthenticated by design.
+class _AuthRouter:
+    """Auth route handlers bound to one ``SessionStore`` and OIDC verifier."""
 
-    Where only people sign in (``people_only``) pairing refuses with
-    ``auth_mode_conflict``: a paired bearer names a device, and every daemon
-    there needs to know which person is asking.
-    """
+    def __init__(
+        self,
+        *,
+        auth_store: SessionStore,
+        require_principal: Callable[[Request], Awaitable[Principal]],
+        oidc: OidcVerifier | None,
+        people_only: bool,
+    ) -> None:
+        self._store = auth_store
+        self._require_principal = require_principal
+        self._oidc = oidc
+        self._people_only = people_only
 
-    router = APIRouter(prefix="/auth", tags=["auth"])
+    def router(self) -> APIRouter:
+        """Assemble the ``/auth`` FastAPI router."""
+        router = APIRouter(prefix="/auth", tags=["auth"])
+        auth_dep = [Depends(self._require_principal)]
+        router.add_api_route(
+            "/pair", self.pair_init, methods=["POST"], response_model=PairingChallengeView
+        )
+        router.add_api_route(
+            "/pair/{challenge_id}",
+            self.pair_poll,
+            methods=["GET"],
+            response_model=PairResultView,
+        )
+        router.add_api_route(
+            "/login/{challenge_id}",
+            self.login_challenge,
+            methods=["GET"],
+            response_model=PairingChallengeView,
+            dependencies=auth_dep,
+        )
+        router.add_api_route(
+            "/login/{challenge_id}/approve",
+            self.login_approve,
+            methods=["POST"],
+            status_code=204,
+            dependencies=auth_dep,
+        )
+        router.add_api_route(
+            "/oidc/session", self.oidc_session, methods=["POST"], response_model=SignInView
+        )
+        router.add_api_route(
+            "/pair/{challenge_id}/deny",
+            self.pair_deny,
+            methods=["POST"],
+            status_code=204,
+            dependencies=auth_dep,
+        )
+        router.add_api_route(
+            "/sessions",
+            self.list_sessions,
+            methods=["GET"],
+            response_model=list[SessionView],
+            dependencies=auth_dep,
+        )
+        router.add_api_route(
+            "/sessions/me",
+            self.session_me,
+            methods=["GET"],
+            response_model=SessionView,
+            dependencies=auth_dep,
+        )
+        router.add_api_route(
+            "/sessions/{session_id}",
+            self.revoke,
+            methods=["DELETE"],
+            status_code=204,
+            dependencies=auth_dep,
+        )
+        router.add_api_route(
+            "/tokens",
+            self.create_token,
+            methods=["POST"],
+            response_model=CreatedTokenView,
+            dependencies=auth_dep,
+        )
+        router.add_api_route(
+            "/pending",
+            self.list_pending,
+            methods=["GET"],
+            response_model=list[PairingChallengeView],
+            dependencies=auth_dep,
+        )
+        return router
 
-    @router.post("/pair", response_model=PairingChallengeView)
-    async def pair_init(req: PairRequest, request: Request) -> PairingChallengeView:
-        if people_only:
+    async def pair_init(self, req: PairRequest, request: Request) -> PairingChallengeView:
+        """Start a device pairing or terminal sign-in challenge."""
+        if req.purpose == ChallengePurpose.PAIR and self._people_only:
             raise _http_for(AuthModeConflict("in a federation a person signs in; pairing is off"))
+        if req.purpose == ChallengePurpose.LOGIN and (self._oidc is None or not self._oidc.enabled):
+            raise HTTPException(
+                HTTP_404_NOT_FOUND, _envelope("oidc_not_configured", "no OIDC issuer is configured")
+            )
         try:
-            challenge = auth_store.pair_init(
+            challenge = self._store.pair_init(
                 label=req.label,
+                purpose=req.purpose,
                 requester_addr=request.client.host if request.client else None,
             )
         except (AuthRateLimited, AuthStoreUnreadable) as exc:
@@ -258,104 +367,192 @@ def build_auth_router(
             # of the file while doing it.
             raise _http_for(exc) from exc
         except GroveError as exc:
-            raise HTTPException(
-                422,
-                _envelope("invalid_label", str(exc)),
-            ) from exc
+            raise HTTPException(422, _envelope("invalid_label", str(exc))) from exc
         return PairingChallengeView.from_engine(challenge)
 
-    @router.get("/pair/{challenge_id}", response_model=PairResultView)
-    async def pair_poll(challenge_id: UUID, request: Request) -> PairResultView:
+    async def pair_poll(self, challenge_id: UUID, request: Request) -> PairResultView:
+        """Poll a pairing or terminal sign-in challenge; returns the bearer once on consume."""
         try:
-            challenge, token = auth_store.pair_poll(
+            challenge, token = self._store.pair_poll(
                 challenge_id,
                 requester_addr=request.client.host if request.client else None,
             )
         except (PairingNotFound, AuthRateLimited, AuthStoreUnreadable) as exc:
             raise _http_for(exc) from exc
         if token is not None:
-            # Find the freshly-minted session so we can attach its expiry.
-            sessions = sorted(
-                auth_store.list_sessions(include_revoked=False),
-                key=lambda s: s.created_at,
-            )
-            session = sessions[-1]
+            session = self._store.validate(token)
             return PairResultView.consumed(challenge, token=token, session=session)
         return PairResultView.pending(challenge)
 
-    @router.post("/oidc/session", response_model=SignInView)
-    async def oidc_session(req: OidcExchangeRequest) -> SignInView:
-        """Trade a verified ID token for a Grove bearer that names the same person.
+    async def login_challenge(self, challenge_id: UUID) -> PairingChallengeView:
+        """Inspect a pending terminal sign-in challenge for browser confirmation.
 
-        What the CLI device flow and a browser sign-in call once, so neither has
-        to carry the ID token (and refresh it) on every request afterwards.
+        Never returns ``PAIR`` challenges so device-pairing codes stay host-only.
         """
-        if oidc is None or not oidc.enabled:
+        try:
+            challenge = self._store.get_challenge(challenge_id)
+        except PairingNotFound as exc:
+            raise _http_for(exc) from exc
+        if challenge.purpose != ChallengePurpose.LOGIN:
+            raise _http_for(PairingNotFound(f"no login challenge with id {challenge_id}"))
+        return PairingChallengeView.from_engine(challenge)
+
+    async def login_approve(self, challenge_id: UUID, request: Request) -> None:
+        """Approve a terminal sign-in challenge as the signed-in caller.
+
+        Only a signed-in person (``caller.kind == "human"``) may approve a
+        ``LOGIN`` challenge over HTTP. Device pairing approval stays host-only.
+        """
+        caller = principal_of(request)
+        if caller.kind != "human":
+            raise _http_for(
+                AuthModeConflict("only a signed-in person may approve a terminal sign-in")
+            )
+        try:
+            self._store.login_approve(
+                challenge_id,
+                subject=caller.subject,
+                issuer=caller.issuer,
+                email=caller.email,
+            )
+        except (PairingNotFound, PairingAlreadyResolved, AuthModeConflict) as exc:
+            raise _http_for(exc) from exc
+
+    async def oidc_session(self, req: OidcExchangeRequest) -> SignInView:
+        """Trade a verified ID token for a Grove bearer that names the same person."""
+        if self._oidc is None or not self._oidc.enabled:
             raise HTTPException(
                 HTTP_404_NOT_FOUND, _envelope("oidc_not_configured", "no OIDC issuer is configured")
             )
         try:
-            person = await asyncio.to_thread(oidc.verify, req.id_token)
-            token = auth_store.mint_human(req.label, subject=person.subject, issuer=person.issuer)
+            person = await asyncio.to_thread(self._oidc.verify, req.id_token)
+            token = self._store.mint_human(
+                req.label,
+                subject=person.subject,
+                issuer=person.issuer,
+                email=person.email,
+            )
         except (AuthInvalidToken, AuthStoreUnreadable) as exc:
             raise _http_for(exc) from exc
-        session = auth_store.validate(token)
-        return SignInView(token=token, expires_at=session.expires_at, subject=person.subject)
+        session = self._store.validate(token)
+        return SignInView(
+            token=token,
+            expires_at=session.expires_at,
+            subject=person.subject,
+            email=person.email or None,
+        )
 
-    @router.post("/pair/{challenge_id}/deny", status_code=204)
-    async def pair_deny(
-        challenge_id: UUID,
-        _caller: Principal = Depends(require_principal),  # noqa: B008
-    ) -> None:
+    async def pair_deny(self, challenge_id: UUID) -> None:
+        """Deny a pending pairing or terminal sign-in challenge."""
         try:
-            auth_store.pair_deny(challenge_id)
+            self._store.pair_deny(challenge_id)
         except (PairingNotFound, PairingAlreadyResolved) as exc:
             raise _http_for(exc) from exc
 
-    @router.get("/sessions", response_model=list[SessionView])
-    async def list_sessions(
-        _caller: Principal = Depends(require_principal),  # noqa: B008
-    ) -> list[SessionView]:
-        return [SessionView.from_engine(s) for s in auth_store.list_sessions()]
+    async def list_sessions(self, request: Request) -> list[SessionView]:
+        """List active sessions; a signed-in person sees only their own."""
+        caller = principal_of(request)
+        sessions = self._store.list_sessions()
+        if caller.kind == "human":
+            sessions = [
+                s for s in sessions if s.owned_by(issuer=caller.issuer, subject=caller.subject)
+            ]
+        return [SessionView.from_engine(s) for s in sessions]
 
-    @router.get("/sessions/me", response_model=SessionView)
-    async def session_me(
-        caller: Principal = Depends(require_principal),  # noqa: B008
-    ) -> SessionView:
-        """The caller's own session; a caller presenting an ID token directly has none, so it
-        is described from the token."""
-        for session in auth_store.list_sessions():
+    async def session_me(self, request: Request) -> SessionView:
+        """The caller's own session; a raw ID token caller is described from the token."""
+        caller = principal_of(request)
+        for session in self._store.list_sessions():
             if str(session.session_id) == caller.token_id:
                 return SessionView.from_engine(session)
         return SessionView.of_principal(
-            subject=caller.subject, token_id=caller.token_id, expires_at=caller.expires_at
+            subject=caller.subject,
+            token_id=caller.token_id,
+            expires_at=caller.expires_at,
+            email=caller.email,
         )
 
-    @router.delete("/sessions/{session_id}", status_code=204)
-    async def revoke(
-        session_id: UUID,
-        _caller: Principal = Depends(require_principal),  # noqa: B008
-    ) -> None:
+    async def revoke(self, session_id: UUID, request: Request) -> None:
+        """Revoke an active session; a signed-in person may revoke only their own."""
+        caller = principal_of(request)
+        if caller.kind == "human":
+            target = next(
+                (s for s in self._store.list_sessions() if s.session_id == session_id), None
+            )
+            if target is None or not target.owned_by(issuer=caller.issuer, subject=caller.subject):
+                raise _http_for(SessionNotFound(f"no session with id {session_id}"))
         try:
-            auth_store.revoke(session_id)
+            self._store.revoke(session_id)
         except SessionNotFound as exc:
             raise _http_for(exc) from exc
 
-    @router.get("/pending", response_model=list[PairingChallengeView])
-    async def list_pending(
-        _caller: Principal = Depends(require_principal),  # noqa: B008
-    ) -> list[PairingChallengeView]:
-        """Surface in-progress pairings to authorized clients (the webapp
-        'pending devices' panel). Bare list — pending and approved
-        challenges only; terminal records GC themselves."""
-        return [PairingChallengeView.from_engine(c) for c in auth_store.list_pending_challenges()]
+    async def create_token(self, req: CreateTokenRequest, request: Request) -> CreatedTokenView:
+        """Mint a named, fixed-expiry API token for the signed-in caller.
 
-    return router
+        Stored in the same ``SessionStore`` and validated on the same bearer
+        path as every other session. Plaintext token is returned once.
+        """
+        caller = principal_of(request)
+        if caller.kind != "human":
+            raise _http_for(
+                AuthModeConflict("sign in as a person before creating a personal API token")
+            )
+        try:
+            token = self._store.mint_human(
+                req.label,
+                subject=caller.subject,
+                issuer=caller.issuer,
+                email=caller.email,
+                ttl=timedelta(days=req.expires_in_days),
+                sliding=False,
+            )
+        except AuthStoreUnreadable as exc:
+            raise _http_for(exc) from exc
+        except GroveError as exc:
+            raise HTTPException(422, _envelope("invalid_label", str(exc))) from exc
+        session = self._store.validate(token)
+        return CreatedTokenView(
+            session_id=session.session_id,
+            label=session.label,
+            token=token,
+            created_at=session.created_at,
+            expires_at=session.expires_at,
+            subject=session.subject,
+            email=session.email or None,
+        )
+
+    async def list_pending(self) -> list[PairingChallengeView]:
+        """Surface in-progress device pairings to authorized clients."""
+        return [PairingChallengeView.from_engine(c) for c in self._store.list_pending_challenges()]
+
+
+def build_auth_router(
+    *,
+    auth_store: SessionStore,
+    require_principal: Callable[[Request], Awaitable[Principal]],
+    oidc: OidcVerifier | None = None,
+    people_only: bool = False,
+) -> APIRouter:
+    """Auth endpoints. Pairing, its poll and the OIDC exchange are unauthenticated by design.
+
+    Where only people sign in (``people_only``) device pairing refuses with
+    ``auth_mode_conflict``: a paired bearer names a device, and every daemon
+    there needs to know which person is asking.
+    """
+    return _AuthRouter(
+        auth_store=auth_store,
+        require_principal=require_principal,
+        oidc=oidc,
+        people_only=people_only,
+    ).router()
 
 
 __all__ = [
+    "FEDERATION_FROM_HUB_SCOPE",
+    "FEDERATION_PERSON_SCOPE",
     "Principal",
     "build_auth_router",
+    "from_hub",
     "make_require_hook_token",
     "make_require_principal",
     "make_require_session",

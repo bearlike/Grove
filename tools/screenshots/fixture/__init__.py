@@ -9,6 +9,7 @@ same objects without either reaching into the other.
 """
 
 from .history import HistoryCorpus, HistoryCurve, HistoryDay, HistoryProvider, HistoryToolName
+from .inbox import DemoInboxFile, DemoInboxLetter, DemoInboxThread
 from .transcript import ToolStep, Transcript, Turn
 from .weights import weighted
 from .workspace import DemoAgent, DemoPhase, DemoTicket, DemoWorkspace, TicketClaim
@@ -18,6 +19,9 @@ __all__ = [
     "DEMO_PATH",
     "AdapterKind",
     "DemoAgent",
+    "DemoInboxFile",
+    "DemoInboxLetter",
+    "DemoInboxThread",
     "DemoPhase",
     "DemoTicket",
     "DemoWorkspace",

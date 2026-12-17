@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { DEMO_WORKSPACE_ID } from "../../components/grove/onboarding/demo-workspace";
-import { ONBOARDING_STEPS } from "../../components/grove/onboarding/steps";
+import { DEMO_INBOX_THREAD_ID, DEMO_WORKSPACE_ID } from "../../components/grove/onboarding/demo-workspace";
+import { ONBOARDING_STEPS, SAMPLE_IMAGE_URL } from "../../components/grove/onboarding/steps";
 
 /**
  * The tour is a browser-only artifact: a mask cut over a live rectangle and a
@@ -18,11 +18,12 @@ async function seen(page: Page): Promise<void> {
   await page.addInitScript(() => window.localStorage.setItem("grove.onboarding.seen", "true"));
 }
 
-/** Click "Take the tour" until the card appears: a click before hydration is silently dropped. */
+/** Click "Take the tour" from the account menu until the card appears: a click before hydration is silently dropped. */
 async function openTour(page: Page): Promise<void> {
   await expect(page.locator('[data-pill="project"]')).toBeEnabled({ timeout: 60_000 });
   await expect(async () => {
-    await page.getByTestId("launch-take-tour").click();
+    await page.getByTestId("account-menu").click();
+    await page.getByTestId("account-take-tour").click();
     await expect(page.getByTestId("onboarding-card")).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
 }
@@ -80,7 +81,7 @@ test.describe("onboarding tour", () => {
     await expect(card).toBeHidden();
   });
 
-  test("walks all thirteen stops across the three routes with the hole on the anchor", async ({ page }) => {
+  test("walks the full tour across the four routes with the hole on the anchor", async ({ page }) => {
     await seen(page);
     // The demo workspace's Diagram tab embeds the hosted draw.io editor; the
     // tour only needs the TAB, so the editor is stubbed the way diagram.spec
@@ -92,32 +93,41 @@ test.describe("onboarding tour", () => {
     await openTour(page);
 
     const card = page.getByTestId("onboarding-card");
-    expect(STEPS).toHaveLength(13);
-    for (const [index, step] of STEPS.entries()) {
+    for (const [index, step] of STEPS.slice(0, -1).entries()) {
       await expect(card).toHaveAttribute("data-step", String(index), { timeout: 15_000 });
       await expect(card.getByRole("heading", { name: step.title })).toBeVisible();
+      const preview = card.locator("img.tour-preview");
+      const dark = await page.locator("html").evaluate((el) => el.classList.contains("dark"));
+      await expect(preview).toHaveAttribute("src", `/onboarding/previews/${step.scene}-${dark ? "light" : "dark"}.webp`);
+      await expect(preview).toBeVisible();
+      await expect(preview).toHaveJSProperty("naturalWidth", 672);
+      await expect(card).toBeInViewport({ ratio: 1 });
       const anchor = page.locator(step.selector).first();
       await expect(anchor, `${step.title} anchor`).toBeVisible({ timeout: 15_000 });
       // A stop with its own padding or a union hole is not the padded anchor.
       if (step.position !== "center" && !step.highlight && !step.padding) await expectHoleOver(page, anchor);
       // A stop about a menu shows the menu, open.
-      if (step.open) await expect(page.locator(step.open)).toHaveAttribute("aria-expanded", "true");
+      if (step.open) await expect(page.locator(step.open).first()).toHaveAttribute("aria-expanded", "true");
       // The transcript step must show the SAMPLE'S turns, promptly: the demo
       // is written into the activity cache on open, so the page resolves a
       // session immediately instead of waiting for a stream reconnect.
       if (step.title === "Transcript and steering") {
         await expect(page.getByTestId("transcript").first()).toContainText("Add a health endpoint", { timeout: 5_000 });
         await expect(page.getByText("Pick a session to follow")).toHaveCount(0);
-      }
-      // The Info step is where the demo's populated state is on screen: two
-      // tickets, a phase claim with a checklist, runtime facts and identity.
-      if (step.title === "The work panel") {
         await expect(page).toHaveURL(new RegExp(`/w/${DEMO_WORKSPACE_ID}`));
         await expect(page.getByTestId("shell-header")).toContainText("Sample ·");
-        await expect(page.getByTestId("queue-card")).toBeVisible();
+        await expect(page.getByTestId("queue-pill")).toBeVisible();
       }
       if (step.title === "Draw with the agent") {
         await expect(page.getByTestId("work-panel-tab-diagram")).toHaveAttribute("data-state", "active");
+      }
+      if (step.title === "Agent mail, on your schedule") {
+        await expect(page).toHaveURL(new RegExp(`/inbox\\?c=${DEMO_INBOX_THREAD_ID}`));
+        await expect(page.getByTestId("mail-row").first()).toContainText("Sample · Health endpoint");
+      }
+      if (step.title === "Decisions and files in one thread") {
+        await expect(page.getByTestId("mail-question-group")).toContainText("GET /healthz");
+        await expect(page.getByTestId("mail-attachment-footer")).toContainText("plan.md");
       }
       // The board stop is samples only, and its cards change column by themselves.
       if (step.title === "The board") {
@@ -134,8 +144,20 @@ test.describe("onboarding tour", () => {
         await expect(page.getByTestId("ticket-refs")).toContainText("418");
         await expect(page.getByTestId("task-phase-summary")).toBeVisible();
       }
-      if (index < STEPS.length - 1) await page.getByTestId("onboarding-next").click();
+      await page.getByTestId("onboarding-next").click();
     }
+    await expect(card.getByRole("heading", { name: "You’re all set!" })).toBeVisible();
+    await expect(card).toContainText("Thanks for trying Grove");
+    await expect(card).toContainText(`${STEPS.length} of ${STEPS.length}`);
+    await expect(card).toBeInViewport({ ratio: 1 });
+    const issues = card.getByRole("link", { name: "Grove Issues on GitHub" });
+    await expect(issues).toHaveAttribute("href", "https://github.com/bearlike/Grove/issues");
+    await expect(issues).toHaveAttribute("target", "_blank");
+    await page.getByTestId("onboarding-back").click();
+    await expect(card.getByRole("heading", { name: "The board" })).toBeVisible();
+    await page.getByTestId("onboarding-next").click();
+    await expect(page.getByTestId("onboarding-next")).toHaveText("Finish");
+    await expect(page.getByTestId("onboarding-next").locator("kbd")).toHaveCount(0);
     // The demo is torn down with the tour: the route leaves it and nothing invented stays.
     await page.getByTestId("onboarding-next").click();
     await expect(card).toBeHidden();
@@ -148,31 +170,68 @@ test.describe("onboarding tour", () => {
     await expect(page.getByTestId("fleet-tree")).not.toContainText("Sample · Health endpoint", { timeout: 15_000 });
   });
 
+  test("keeps the preview opposite the app when the system theme changes", async ({ page }) => {
+    await seen(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await openTour(page);
+    const preview = page.getByTestId("onboarding-card").locator("img.tour-preview");
+    await expect(preview).toHaveAttribute("src", /welcome-light\.webp$/);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(preview).toHaveAttribute("src", /welcome-dark\.webp$/);
+  });
+
   test("re-measures when a demand changes the layout, without a tab switch", async ({ page }) => {
     await seen(page);
     await page.goto("/");
     await openTour(page);
     const card = page.getByTestId("onboarding-card");
-    // Stop 6 (index 5) stages the sample image and opens the annotation pane
-    // beside the page, which re-flows everything AFTER the stop was measured.
-    for (let i = 0; i < 5; i += 1) await page.getByTestId("onboarding-next").click();
+    // Hold the sample back. The card must never disappear, even for a frame,
+    // while the highlight moves from the composer to the new editor.
+    let release!: () => void;
+    const staged = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(SAMPLE_IMAGE_URL, async (route) => {
+      await staged;
+      await route.continue();
+    });
+    for (let i = 0; i < 4; i += 1) await page.getByTestId("onboarding-next").click();
+    const original = await card.elementHandle();
+    await page.getByTestId("onboarding-next").click();
     await expect(card).toHaveAttribute("data-step", "5");
+    await expectHoleOver(page, page.getByTestId("launch-composer"));
+    release();
     await expect(page.getByTestId("launch-attachments")).toContainText("tour-sample-annotated-photo.webp", { timeout: 15_000 });
-    await expect(page.getByTestId("annotation-pane")).toBeVisible({ timeout: 15_000 });
-    await expectHoleOver(page, page.getByTestId("annotation-pane"));
+    const pane = page.getByTestId("annotation-pane");
+    await expect(pane).toBeVisible({ timeout: 15_000 });
+    await expectHoleOver(page, pane);
+    expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+    await page.getByTestId("onboarding-back").click();
+    await expect(pane).toBeHidden();
+    await page.keyboard.press("ArrowRight");
+    await expectHoleOver(page, pane);
+    await expect(page.getByTestId("launch-attachments").getByRole("group")).toHaveCount(1);
   });
 
   test("is reachable from the account menu on any page, and lands on the composer", async ({ page }) => {
     await seen(page);
     await page.goto("/fleet");
     await expect(page.getByTestId("fleet-page")).toBeVisible({ timeout: 60_000 });
+    // `/fleet` auto-collapses the rail on entry, so wait for that settle and reopen it before opening the account menu.
+    await expect(page.locator('[data-testid="app-sidebar"][data-collapsed="true"]')).toBeAttached({ timeout: 10_000 });
+    await page.getByTestId("shell-sidebar-toggle").click();
+    await expect(page.getByTestId("app-sidebar")).toHaveAttribute("data-collapsed", "false");
     await page.getByTestId("account-menu").click();
     await page.getByTestId("account-take-tour").click();
     await expect(page.getByTestId("launch-page")).toBeVisible({ timeout: 30_000 });
     const card = page.getByTestId("onboarding-card");
     await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card.getByRole("button", { name: "Skip" }).locator("kbd")).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "Continue" }).locator("kbd")).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(card).toHaveAttribute("data-step", "1");
+    await expect(card.getByRole("button", { name: "Back" }).locator("kbd")).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(card).toHaveAttribute("data-step", "0");
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
   });

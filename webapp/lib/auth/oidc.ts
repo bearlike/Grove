@@ -120,7 +120,7 @@ export class OidcClient {
     url.searchParams.set("client_id", this.config.clientId);
     url.searchParams.set("redirect_uri", redirectUri);
     url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", "openid");
+    url.searchParams.set("scope", "openid email");
     url.searchParams.set("code_challenge", await oauth.calculatePKCECodeChallenge(verifier));
     url.searchParams.set("code_challenge_method", "S256");
     url.searchParams.set("state", pending.state);

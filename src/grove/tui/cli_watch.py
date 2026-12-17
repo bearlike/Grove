@@ -230,10 +230,16 @@ def watch_cmd(
 
 
 @watch_app.command("ls")
-def watch_ls() -> None:
+def watch_ls(
+    for_workspace: str = typer.Option(
+        "",
+        "--for",
+        help="Only the watches that call back into this workspace, on whichever host holds it.",
+    ),
+) -> None:
     """Every watch on this host — pending, and recently settled."""
     try:
-        _emit(_run(lambda client: client.list_watches()))
+        _emit(_run(lambda client: client.list_watches(for_workspace or None)))
     except (GroveClientError, OSError) as exc:
         _fail(exc)
 

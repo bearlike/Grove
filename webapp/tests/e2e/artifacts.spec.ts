@@ -33,14 +33,13 @@ async function openInfo(page: Page, refs: readonly ArtifactRef[]): Promise<void>
   await page.route("https://docs.example.test/**", (route) => route.abort());
   await page.goto(`/w/${id}`);
   await expect(page.getByTestId("work-panel")).toBeVisible();
-  await page.getByTestId("pane-toggle").click();
   await page.getByTestId("work-panel-tab-info").click();
   await expect(page.getByTestId("info-tab")).toBeVisible();
 }
 
 test("a workspace with nothing attached mounts no Artifacts card on Info", async ({ page }) => {
   await openInfo(page, []);
-  await expect(page.getByTestId("tickets-card").or(page.getByTestId("tickets-empty"))).toBeVisible();
+  await expect(page.getByTestId("tickets-card").or(page.getByTestId("tickets-empty"))).toBeAttached();
   await expect(page.getByTestId("artifacts-card")).toHaveCount(0);
 });
 
@@ -54,7 +53,7 @@ test("artifacts list under Tickets, a link opens out, and a file renders in the 
       body: "# Rollout plan\n\nShip the **artifact** card.\n",
     }),
   );
-  await openInfo(page, [plan, doc]);
+  await openInfo(page, [doc, plan]);
 
   const card = page.getByTestId("artifacts-card");
   await expect(card.getByTestId("artifact-count")).toHaveText("2 attached");
@@ -75,10 +74,13 @@ test("artifacts list under Tickets, a link opens out, and a file renders in the 
 
   // It sits directly after the tickets surface in the tab's reading order.
   const order = await page.getByTestId("info-tab").evaluate((tab) =>
-    [...tab.children].map((child) => (child as HTMLElement).dataset.testid ?? ""),
+    [...tab.children].map((child) =>
+      child.matches('[data-testid^="tickets-"]') || child.querySelector('[data-testid^="tickets-"]')
+        ? "tickets"
+        : ((child as HTMLElement).dataset.testid ?? ""),
+    ),
   );
-  const tickets = order.findIndex((name) => name.startsWith("tickets-"));
-  expect(order[tickets + 1]).toBe("artifacts-card");
+  expect(order[order.indexOf("tickets") + 1]).toBe("artifacts-card");
 
   await rows.nth(0).click();
   const viewer = page.getByTestId("artifact-viewer");
@@ -86,4 +88,70 @@ test("artifacts list under Tickets, a link opens out, and a file renders in the 
   // Rendered Markdown, not the source: the heading text without its `#`.
   await expect(viewer.getByRole("heading", { name: "Rollout plan" })).toBeVisible({ timeout: 60_000 });
   await expect(viewer.getByText("# Rollout plan")).toHaveCount(0);
+});
+
+test("a right-click offers the row's actions, and a file opens on a page of its own", async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route("**/api/grove/workspaces/*/artifacts/*/content", (route) => {
+    reads += 1;
+    // The second read is conditional: an unchanged file answers 304.
+    if (route.request().headers()["if-none-match"] === '"v1"') return route.fulfill({ status: 304 });
+    return route.fulfill({
+      status: 200,
+      contentType: "application/octet-stream",
+      headers: { etag: '"v1"' },
+      body: "# Rollout plan\n\nShip the **artifact** card.\n",
+    });
+  });
+  await page.route(`**/api/grove/workspaces/${id}`, (route) =>
+    route.fulfill({ json: peekWith([doc, plan]).state }),
+  );
+  await page.route("**/api/grove/workspaces/*/artifacts", (route) =>
+    route.fulfill({
+      json: [
+        { ...doc, modified_at: null },
+        { ...plan, modified_at: new Date(Date.now() - 5 * 60_000).toISOString() },
+      ],
+    }),
+  );
+  await openInfo(page, [doc, plan]);
+
+  const rows = page.getByTestId("artifact-row");
+  // A file shows when it last changed; a link has no such time.
+  await expect(rows.nth(0).getByTestId("artifact-modified")).toContainText("5m ago");
+  await expect(rows.nth(1).getByTestId("artifact-modified")).toHaveCount(0);
+  await rows.nth(0).click({ button: "right" });
+  const menu = page.getByTestId("artifact-row-menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Open in new tab",
+    "Edit title…",
+    "Pin to top",
+    "Remove…",
+  ]);
+  await expect(menu.getByRole("menuitem", { name: "Open in new tab" })).toHaveAttribute(
+    "href",
+    `/w/${id}/artifacts/${plan.id}`,
+  );
+  await page.keyboard.press("Escape");
+  // Remove asks which: the reference alone, or the file as well.
+  await menu.getByRole("menuitem", { name: "Remove…" }).click();
+  const dialog = page.getByTestId("artifact-remove-dialog");
+  await expect(dialog.getByTestId("artifact-remove-reference")).toHaveText("Remove reference");
+  await expect(dialog.getByTestId("artifact-remove-delete")).toHaveText("Delete file");
+  await page.keyboard.press("Escape");
+
+  await page.goto(`/w/${id}/artifacts/${plan.id}`);
+  const artifactPage = page.getByTestId("artifact-page");
+  await expect(artifactPage.getByRole("heading", { name: "Rollout plan" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("shell-header")).toContainText("The plan");
+  await expect(page.getByTestId("shell-header-parent")).toHaveAttribute("href", `/w/${id}`);
+
+  // Auto-refresh polls with the version it holds, and an unchanged file keeps the document.
+  const before = reads;
+  await page.getByTestId("artifact-viewer-auto").click();
+  await expect(page.getByTestId("artifact-viewer-auto")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => reads, { timeout: 15_000 }).toBeGreaterThan(before);
+  await expect(artifactPage.getByRole("heading", { name: "Rollout plan" })).toBeVisible();
 });

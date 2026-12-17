@@ -24,6 +24,7 @@ from __future__ import annotations
 import os
 import stat
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 from urllib.parse import urlsplit
@@ -39,10 +40,27 @@ _LINK_SCHEMES: Final = frozenset({"http", "https"})
 
 @dataclass(slots=True, frozen=True)
 class ArtifactContent:
-    """One file artifact's bytes and the name a viewer picks a renderer by."""
+    """One file artifact's bytes and the name a viewer picks a renderer by.
+
+    ``version`` changes whenever the file does (see :func:`_version`). It is
+    empty for content that never changes, such as a message attachment.
+    """
 
     name: str
     data: bytes
+    version: str = ""
+
+
+def _version(status: os.stat_result) -> str:
+    """A cheap validator for a file's content: its modification time and size.
+
+    Args:
+        status: The file's ``stat`` result.
+
+    Returns:
+        A short token that differs after any write, without reading a byte.
+    """
+    return f"{status.st_mtime_ns:x}-{status.st_size:x}"
 
 
 class ArtifactFiles:
@@ -115,7 +133,8 @@ class ArtifactFiles:
         except OSError as exc:
             raise ArtifactUnavailable("artifact file is unavailable") from exc
         try:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
+            status = os.fstat(fd)
+            if not stat.S_ISREG(status.st_mode):
                 raise ArtifactUnavailable("artifact file is unavailable")
             with os.fdopen(fd, "rb", closefd=False) as source:
                 data = source.read(MAX_ARTIFACT_BYTES + 1)
@@ -123,7 +142,68 @@ class ArtifactFiles:
             os.close(fd)
         if len(data) > MAX_ARTIFACT_BYTES:
             raise ArtifactInvalid("artifact file exceeds the 32 MiB limit")
-        return ArtifactContent(name=Path(ref.target).name, data=data)
+        return ArtifactContent(name=Path(ref.target).name, data=data, version=_version(status))
+
+    def version(self, ref: ArtifactRef) -> str:
+        """The file's current version, from one ``stat`` and no read.
+
+        A viewer that already holds the bytes asks this to learn whether they
+        are still current, so an unchanged file costs no I/O beyond the stat.
+
+        Args:
+            ref: A stored ref of kind ``file``.
+
+        Returns:
+            The same token :meth:`read` reports for the file as it is now.
+
+        Raises:
+            ArtifactInvalid: The ref is a link.
+            ArtifactUnavailable: The file is gone or has left the allowed roots.
+        """
+        if ref.kind != "file":
+            raise ArtifactInvalid("a link artifact has no content to read")
+        return _version(self._contained(Path(ref.target)).stat())
+
+    def modified_at(self, ref: ArtifactRef) -> datetime | None:
+        """When a file artifact's file last changed.
+
+        Args:
+            ref: A stored ref of either kind.
+
+        Returns:
+            The file's modification time, or ``None`` for a link and for a
+            file that is gone or has left the allowed roots: a listing shows
+            no time for those, it never fails on them.
+        """
+        if ref.kind != "file":
+            return None
+        try:
+            status = self._contained(Path(ref.target)).stat()
+        except (ArtifactUnavailable, OSError):
+            return None
+        return datetime.fromtimestamp(status.st_mtime, tz=UTC)
+
+    def delete(self, ref: ArtifactRef) -> None:
+        """Delete a file artifact's file from disk. A file already gone is a no-op.
+
+        The path is unlinked as it was named, so a symlink loses the link and
+        never the file it points at.
+
+        Args:
+            ref: A stored ref of kind ``file``.
+
+        Raises:
+            ArtifactInvalid: The ref is a link, which has no file.
+            ArtifactUnavailable: The path is not a regular file under an
+                allowed root, so nothing is deleted.
+        """
+        if ref.kind != "file":
+            raise ArtifactInvalid("a link artifact has no file to delete")
+        path = Path(ref.target)
+        if not os.path.lexists(path):
+            return
+        self._contained(path)
+        path.unlink(missing_ok=True)
 
     def _contained(self, path: Path) -> Path:
         """The real path of *path*, proven to be a regular file under a root.

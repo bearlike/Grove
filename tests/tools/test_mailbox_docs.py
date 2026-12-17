@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).parents[2]
 DOCS = (
     ROOT / "docs" / "configure-agents.md",
+    ROOT / "docs" / "features-inbox.md",
     ROOT / "docs" / "use-mcp.md",
     ROOT / "docs" / "use-cli.md",
 )
@@ -79,6 +80,11 @@ def test_the_documented_examples_match_the_real_cli_flags() -> None:
         ROOT / "src" / "grove" / "skills" / "working-in-grove" / "SKILL.md"
     ).read_text()
 
-    for flag in ("--to", "--subject", "--body", "--from", "--to-agent", "--in-reply-to"):
+    for flag in ("--to", "--subject", "--body", "--from", "--to-agent", "--in-reply-to", "--inbox"):
         assert f'"{flag}"' in cli, f"{flag} is documented but not a real CLI flag"
     assert 'grove mailbox send --to <workspace-id> --subject "Ready for review"' in working_skill
+    assert "grove artifacts attach" in working_skill
+    assert "inbox.artifacts" in working_skill
+    assert "--to owner" in working_skill
+    assert "--in-reply-to" in working_skill
+    assert "mermaid" in working_skill

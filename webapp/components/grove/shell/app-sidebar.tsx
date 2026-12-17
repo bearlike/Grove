@@ -30,6 +30,7 @@ export function AppSidebar({
   search,
   onOpenSearch,
   fleetAttention = 0,
+  inboxUnread = 0,
   usageAttention = 0,
   headerAction,
 }: {
@@ -40,6 +41,8 @@ export function AppSidebar({
   onOpenSearch(event: ReactMouseEvent<HTMLButtonElement>): void;
   /** Workspaces needing human attention (waiting, blocked, or errored); shown on Fleet only when > 0. */
   fleetAttention?: number;
+  /** Unread conversations in Inbox; shown on Inbox only when > 0. */
+  inboxUnread?: number;
   /** Subscription accounts at/near limit or stale; shown on Usage only when > 0. */
   usageAttention?: number;
   /** The mobile sheet's native close control belongs in this band, not a full-height gutter. */
@@ -94,10 +97,13 @@ export function AppSidebar({
                   badge={
                     item.href === "/fleet"
                       ? fleetAttention
-                      : item.href === "/usage"
-                        ? usageAttention
-                        : 0
+                      : item.href === "/inbox"
+                        ? inboxUnread
+                        : item.href === "/usage"
+                          ? usageAttention
+                          : 0
                   }
+                  badgeUnit={item.href === "/inbox" ? "unread" : "need attention"}
                 />
               ))}
             </>
@@ -255,12 +261,15 @@ function NavRow({
   collapsed,
   active,
   badge = 0,
+  badgeUnit = "need attention",
 }: {
   item: NavItem;
   collapsed: boolean;
   active: boolean;
-  /** Attention count; rendered only when > 0 so calm state stays quiet. */
+  /** Attention or unread count; rendered only when > 0 so calm state stays quiet. */
   badge?: number;
+  /** Accessible phrasing paired with the count. */
+  badgeUnit?: string;
 }): React.ReactNode {
   const { href, label, icon: Icon } = item;
   const row = (
@@ -272,7 +281,7 @@ function NavRow({
     >
       <Link
         href={href}
-        aria-label={badge > 0 ? `${label} (${badge} need attention)` : label}
+        aria-label={badge > 0 ? `${label} (${badge} ${badgeUnit})` : label}
         aria-keyshortcuts={href === "/fleet" ? "Meta+Shift+K Control+Shift+K" : undefined}
         data-testid={`rail-nav-${label.toLowerCase()}`}
       >

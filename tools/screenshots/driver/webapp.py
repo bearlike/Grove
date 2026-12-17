@@ -257,11 +257,10 @@ class WebappCapture:
     daemon or dev server.
     """
 
-    def __init__(self, *, sandbox: Sandbox, worktree: Path, out_dir: Path) -> None:
+    def __init__(self, *, sandbox: Sandbox, worktree: Path) -> None:
         self._sandbox = sandbox
         self._worktree = worktree
         self._webapp_dir = worktree / "webapp"
-        self._out_dir = out_dir
         self._services: list[_Service] = []
 
     @property
@@ -306,6 +305,8 @@ class WebappCapture:
             [
                 str(self._webapp_dir / "node_modules" / ".bin" / "next"),
                 "start",
+                "-H",
+                "127.0.0.1",
                 "-p",
                 str(WEBAPP_PORT),
             ],
@@ -315,7 +316,7 @@ class WebappCapture:
         self._wait_http(self.webapp_url, timeout=60, label="webapp")
         logger.warning("webapp up on {}", self.webapp_url)
 
-    def shoot(self) -> int:
+    def shoot(self, out_dir: Path) -> int:
         """Run the browser script, returning its exit code."""
         node = shutil.which("node")
         assert node is not None  # preflight() proved this
@@ -323,7 +324,7 @@ class WebappCapture:
         env.update(
             {
                 "BASE": self.webapp_url,
-                "OUT": str(self._out_dir),
+                "OUT": str(out_dir),
                 "WORKTREE": str(self._worktree),
                 "STORAGE_STATE": str(self._sandbox.path("storage-state.json")),
             }

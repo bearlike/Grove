@@ -1,77 +1,53 @@
 import type { OnboardingDemand } from "./onboarding-store";
 
-/**
- * One stop on the tour. `selector` is a CSS selector against a `data-testid`,
- * `data-pill` or `data-slot` that already exists on the page — the tour adds
- * no anchors of its own, so a surface renamed under it fails the source census
- * in `tests/unit/onboarding.test.ts` rather than silently pointing at nothing.
- */
+/** A stop points at a real control. The onboarding census checks every selector. */
 export interface OnboardingStep {
   readonly selector: string;
   readonly title: string;
   readonly body: string;
-  /** Which page the anchor lives on; the bridge navigates there before the step shows. */
-  readonly route: "landing" | "fleet" | "workspace" | "any";
-  /** Asked of the page BEFORE this step is shown — stage a file, write a brief, pick a tab. */
+  /** The completion card links to Issues instead of showing a demo capture. */
+  readonly scene: string | null;
+  readonly route: "landing" | "fleet" | "workspace" | "inbox" | "any";
+  /** The page stages the file, writes the brief or picks a tab. */
   readonly demand?: OnboardingDemand;
   readonly position?: "top" | "right" | "bottom" | "left" | "center";
-  /**
-   * Everything the hole must cover, when the stop is about more than its
-   * anchor: an open menu beside its trigger, two sections of one tab. The hole
-   * is the union of these rectangles.
-   */
+  /** Use the union of these rectangles when present, otherwise the anchor. */
   readonly highlight?: readonly string[];
-  /** A popover trigger the tour clicks open for this stop and closes on leaving it. */
+  /** Open this menu for the duration of the stop. */
   readonly open?: string;
-  /** Extra room around the hole, `[horizontal, vertical]` px, where the default 6 reads as cramped. */
+  /** Extra room around the hole in horizontal and vertical pixels. */
   readonly padding?: readonly [number, number];
 }
 
 export const SAMPLE_IMAGE_NAME = "tour-sample-annotated-photo.webp";
 export const SAMPLE_IMAGE_URL = "/onboarding/tour-sample-annotated-photo.webp";
 
-/**
- * The landing brief the tour writes. It is the SAME ask the sample workspace's
- * transcript answers once the tour opens it — attach the ticket, open the PR, and
- * sketch the flow as a Grove diagram — so the reader sees a request here and
- * its outcome there, rather than two unrelated stories.
- */
+/** The sample workspace's transcript answers the same brief the tour types. */
 export const ISSUE_OPS_PROMPT =
   "Work issue #412: attach it, open a draft PR that closes it, and sketch the request flow as a draw.io diagram with the Grove diagram tools so we can edit it together.";
-/** Every brief the tour writes on the landing page, so the page can tell its own words from the user's. */
 export const DEMO_PROMPTS: readonly string[] = [ISSUE_OPS_PROMPT];
 
-/** Whichever launch or rail menu the tour has clicked open: one is open at a time. */
 const OPEN_MENU = '[data-slot="model-selector-content"], [data-slot="popover-content"]';
 const WORK_PANEL = '[data-testid="work-panel"]';
+const COMPOSER = '[data-testid="launch-composer"]';
 
-/**
- * The tour, in reading order and with ONE change of page per subject: the
- * launch composer, then the sample workspace that brief produced, then the
- * rail, then the board. Titles are one line and bodies are two sentences at
- * most: a tour is read standing up.
- *
- * Thirteen stops, by budget. A stop highlights the WHOLE thing it talks
- * about — the open menu, the section, the panel — never the tab that leads to
- * it, and related controls share one stop rather than taking one each.
- */
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   {
-    selector: '[data-testid="launch-composer"]',
+    selector: COMPOSER,
     route: "landing",
-    position: "bottom",
+    position: "left",
     padding: [28, 10],
+    scene: "welcome",
     title: "Welcome to Grove",
-    body:
-      "Every task gets its own workspace: a git worktree, a terminal and a coding agent, on this host, in a container or on a remote node. This composer is where one starts.",
+    body: "Start with a task. Grove gives your coding agent a workspace with its own terminal and a place to edit your code.",
   },
   {
     selector: '[data-testid="launch-input"]',
     route: "landing",
     demand: { kind: "prompt", text: ISSUE_OPS_PROMPT },
+    scene: "brief",
     title: "Write the brief",
-    body:
-      "Describe the work in plain language. Enter sends; Shift+Enter breaks a line. The expand control under the bar gives a long brief a whole dialog.",
+    body: "Describe the change and how to check it. Press Enter to send or Shift+Enter for a new line.",
   },
   {
     selector: '[data-pill="project"]',
@@ -79,43 +55,49 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     open: '[data-pill="project"]',
     highlight: ['[data-pill="project"]', OPEN_MENU],
     position: "right",
+    scene: "project",
     title: "Pick the project",
-    body:
-      "The repository the workspace is cut from. The directory pill beside it chooses where the agent starts inside it.",
+    body: "Choose the repository under Project. Use Placement to work in the current checkout or create a separate worktree.",
   },
   {
-    selector: '[data-pill="agent"]',
+    selector: '[data-pill="model"]',
     route: "landing",
-    open: '[data-pill="agent"]',
-    highlight: ['[data-pill="agent"]', OPEN_MENU],
+    open: '[data-pill="model"]',
+    highlight: ['[data-pill="model"]', OPEN_MENU],
     position: "right",
-    title: "Choose the agent",
-    body: "Claude Code, Codex or another configured roster entry. Each carries its own model catalog.",
+    scene: "agent",
+    title: "Choose the agent and model",
+    body: "Pick an agent, then choose a model from that agent’s list. You can also change the profile or reasoning effort when available.",
   },
   {
     selector: '[data-pill="runtime"]',
     route: "landing",
-    highlight: ['[data-pill="branch"]', '[data-pill="runtime"]', '[data-pill="model"]'],
-    title: "Placement, runtime and model",
-    body:
-      "Placement: the current checkout, or an isolated worktree on a new or existing branch. Runtime: this host, the project's container, or a remote node. Model: the agent's default unless you override it.",
+    highlight: ['[data-pill="runtime"]', '[data-pill="project"]'],
+    position: "left",
+    scene: "runtime",
+    title: "Choose where to run",
+    body: "Pick a host, container or remote node for the agent. Check the model before you send.",
   },
   {
-    selector: '[data-testid="annotation-pane"]',
+    // Keep the card mounted while the sample loads. The editor takes over the
+    // highlight as soon as it has a rectangle, even on a slow connection.
+    selector: COMPOSER,
+    highlight: ['[data-testid="annotation-pane"], [data-testid="annotation-expanded"]'],
     route: "landing",
     position: "left",
     demand: { kind: "annotate" },
+    scene: "annotate",
     title: "Attach and annotate",
-    body:
-      "Any file rides along with the brief: pick it, drop it or paste a screenshot. The pencil on a staged image opens it here, so you can draw arrows, boxes and notes on what you mean.",
+    body: "Drop a file or paste a screenshot into the brief. Select the pencil on an image to mark it with arrows, boxes or notes.",
   },
   {
     selector: '[data-testid="launch-input"]',
     route: "landing",
     demand: { kind: "prompt", text: ISSUE_OPS_PROMPT },
-    title: "Tickets and diagrams, in one ask",
-    body:
-      "Name an issue or pull request, here or in any later message, and the agent attaches it: its status shows on Info and Grove posts progress back to the ticket. Ask for a diagram and you edit it together.",
+    position: "left",
+    scene: "issue",
+    title: "Link a ticket to the work",
+    body: "Ask the agent to attach an issue and post progress there. This sample brief also asks for a draft PR and a diagram.",
   },
   {
     selector: '[data-testid="transcript"]',
@@ -123,37 +105,43 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     demand: { kind: "pane", view: "split" },
     highlight: ['[data-testid="transcript"]', '[data-testid="workspace-page"] [data-slot="composer-bar"]'],
     position: "right",
+    scene: "thread",
     title: "Transcript and steering",
-    body:
-      "A sample workspace working that brief. Every turn, tool call and edit lands here as it happens; reply below to steer. Sent mid-turn, a message queues and is delivered when the turn ends.",
+    body: "Follow the sample agent’s edits and tool calls here. If you reply during a turn, your message waits until the turn ends.",
   },
   {
     selector: WORK_PANEL,
     route: "workspace",
     position: "left",
-    demand: { kind: "work-tab", tab: "changes" },
-    title: "The work panel",
-    body:
-      "Changes and Files are the diff against the base branch. Terminal is the agent's live pane, and Controls holds lifecycle, the attach command, sharing, skills and MCP servers.",
-  },
-  {
-    selector: '[data-testid="task-card"]',
-    route: "workspace",
-    position: "left",
     demand: { kind: "work-tab", tab: "info" },
-    highlight: ['[data-testid="task-card"]', '[data-testid="tickets-card"]', '[data-testid="artifacts-card"]'],
+    scene: "task",
     title: "Task, tickets and artifacts",
-    body:
-      "Task is the agent's own phase and checklist. Tickets are the issues and pull requests it attached, each with its state. Artifacts are what it handed back: ask for a plan, PDF, CSV, image or link and it opens here in one click.",
+    body: "Check the agent’s phase and checklist in Info. Open a linked ticket or select an artifact to read the plan it produced.",
   },
   {
     selector: WORK_PANEL,
     route: "workspace",
     position: "left",
     demand: { kind: "work-tab", tab: "diagram" },
+    scene: "diagram",
     title: "Draw with the agent",
-    body:
-      "The agent was asked for a sketch and opened this draw.io editor with Grove's diagram tools. Drag a box: the agent reads your edit on its next turn. Ask for flows or UI mockups the same way.",
+    body: "Ask for a flowchart or mockup in draw.io. You can edit the same diagram and the agent can read your changes on its next turn.",
+  },
+  {
+    selector: '[data-testid="mail-index"]',
+    route: "inbox",
+    position: "right",
+    scene: "inbox",
+    title: "Agent mail, on your schedule",
+    body: "Agents can send updates and questions to your Inbox. Read them when you’re ready or use Compose to contact a live workspace.",
+  },
+  {
+    selector: '[data-testid="mail-reader"]',
+    route: "inbox",
+    position: "left",
+    scene: "reply",
+    title: "Decisions and files in one thread",
+    body: "Preview the attached plan before you decide. Choose an answer or write a reply to send it back to the workspace.",
   },
   {
     selector: '[data-testid="rail-project-context"]',
@@ -161,16 +149,24 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     position: "right",
     open: '[data-testid="rail-project-context"]',
     highlight: ['[data-testid="rail-project-context"]', OPEN_MENU, '[data-testid="fleet-tree"]'],
+    scene: "rail",
     title: "Projects and workspaces",
-    body:
-      "Scope the rail and the fleet to one repository, or see everything. Below, every live workspace sits under its project with a mark for what it reports; hover a row for status, usage and branch.",
+    body: "Filter the sidebar and Fleet by project. Hover over a workspace to see its branch, status and usage.",
   },
   {
     selector: '[data-testid="fleet-dashboard"]',
     route: "fleet",
     position: "center",
+    scene: "board",
     title: "The board",
-    body:
-      "Fleet lays every workspace on a board, one column per phase, and a card moves as its agent reports: these are samples. That is the tour; take it again from the account menu.",
+    body: "Fleet moves each sample workspace as its agent reports a new phase. You can replay the tour from your account menu.",
+  },
+  {
+    selector: '[data-testid="fleet-dashboard"]',
+    route: "fleet",
+    position: "center",
+    scene: null,
+    title: "You’re all set!",
+    body: "Thanks for trying Grove. If you find a bug or have a feature request, please open an issue on GitHub.",
   },
 ];

@@ -1,5 +1,6 @@
 import * as THREE from "../vendor/three.module.js";
-import { FADE_SPAN, PALETTE, TRAVEL } from "./palette.js";
+import { grain } from "./finishes.js";
+import { DISPLAY_PADDING, FADE_SPAN, PALETTE, TRAVEL } from "./palette.js";
 import { box, circle, cylinder, discStack, fasteners, material, roundedBox, setShadows, torus } from "./parts.js";
 
 // One courier robot: a rounded shell with a chrome face bezel, a display that
@@ -14,13 +15,16 @@ export function buildRobot(spec) {
   // Every material is this robot's own instance, so fading one robot never
   // fades its neighbours. Names are stable roles: the baker shares merged
   // geometry between robots by role, since every robot is built identically.
-  const body = named(material(0xc5c3c0, 0.38, 0.3), "robot-body");
-  const chrome = named(material(0xdcdad8, 0.85, 0.32), "robot-chrome");
-  const graphite = named(material(0x252423, 0.45, 0.46), "robot-graphite");
-  const rubber = named(material(0x242423, 0.05, 0.88), "robot-rubber");
-  const glow = named(material(PALETTE.softWhite, 0.15, 0.35, PALETTE.warmWhite, 0.65), "robot-glow");
-  const screen = named(new THREE.MeshPhysicalMaterial({ color: 0x080808, metalness: 0.18, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.12 }), "robot-screen");
-  const displayMaterial = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: PALETTE.glyph.clone(), emissiveIntensity: 2.6, roughness: 0.2, transparent: true });
+  const body = named(material(0xc1c3c5, 0.68, 0.47), "robot-body");
+  const chrome = named(material(0xcacbcc, 0.89, 0.34), "robot-chrome");
+  const graphite = named(material(0x303032, 0.66, 0.37), "robot-graphite");
+  const rubber = named(material(0x202021, 0.02, 0.84), "robot-rubber");
+  // Grain on the thin chrome bevel breaks a continuous reflection into sparkles.
+  body.roughnessMap = grain;
+  body.map = rubber.map = grain;
+  const glow = named(material(0x7b7975, 0.6, 0.28, PALETTE.warmWhite, 0.13), "robot-glow");
+  const screen = named(material(0x0e1012, 0.06, 0.14), "robot-screen");
+  const displayMaterial = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
 
   const place = (mesh, x, y, z, name) => {
     mesh.position.set(x, y, z);
@@ -32,22 +36,39 @@ export function buildRobot(spec) {
   // Casing, front to back. A dark reveal between two separate casings
   // survives lighting changes; painted lines on one box do not describe how
   // a machine is assembled.
-  place(roundedBox(2.25, 2.18, 2.08, 0.48, body, 6), 0, 0.18, 0);
-  place(roundedBox(2.29, 2.22, 0.08, 0.48, graphite), 0, 0.18, 0.76, "shell-seam");
-  place(roundedBox(2.27, 2.2, 0.32, 0.47, chrome, 6), 0, 0.18, 0.99);
-  place(roundedBox(1.99, 1.91, 0.08, 0.39, graphite), 0, 0.24, 1.19);
-  place(roundedBox(1.91, 1.83, 0.06, 0.37, glow), 0, 0.24, 1.235, "screen-halo");
-  place(roundedBox(1.81, 1.73, 0.075, 0.34, screen, 6), 0, 0.24, 1.285);
-  const display = place(new THREE.Mesh(new THREE.PlaneGeometry(1.03, 1.03), displayMaterial), 0, 0.24, 1.335, "display");
+  place(roundedBox(2.25, 2.18, 2.08, 0.31, body), 0, 0.18, 0);
+  place(roundedBox(2.27, 2.2, 0.05, 0.31, graphite, 2), 0, 0.18, 0.76, "shell-seam");
+  place(roundedBox(2.27, 2.2, 0.29, 0.31, chrome), 0, 0.18, 0.93);
+  place(roundedBox(2.18, 2.11, 0.14, 0.29, graphite), 0, 0.18, 1.12);
+  place(roundedBox(1.99, 1.92, 0.06, 0.23, glow), 0, 0.22, 1.21, "screen-halo");
+  place(roundedBox(1.94, 1.87, 0.1, 0.22, screen), 0, 0.22, 1.27);
+  const size = 1.03 * (1 + 2 * DISPLAY_PADDING);
+  const display = place(new THREE.Mesh(new THREE.PlaneGeometry(size, size), displayMaterial), 0, 0.24, 1.335, "display");
   // Never flash an untextured display: the choreography shows it once a
   // texture is assigned.
   display.visible = false;
 
+  // Recessed intake and a stamped access hatch on the roof. The phone's
+  // steeper camera sees this face more clearly than the side covers.
+  const hatch = place(roundedBox(1.54, 0.59, 0.035, 0.08, graphite, 2), 0, 1.27, -0.5, "intake");
+  hatch.rotation.x = -Math.PI / 2;
+  for (let i = -6; i <= 6; i += 1) {
+    place(new THREE.Mesh(box(0.054, 0.045, 0.52), body), i * 0.11, 1.28, -0.5);
+  }
+  // Laser-marked asset plate between the contacts, baked with the housing.
+  place(new THREE.Mesh(box(0.46, 0.012, 0.23), graphite), 0, 1.274, 0.33);
+  for (const [x, width] of [[-0.17, 0.02], [-0.12, 0.04], [-0.05, 0.02], [0, 0.02], [0.07, 0.05], [0.15, 0.02]]) {
+    place(new THREE.Mesh(box(width, 0.009, 0.15), body), x, 1.282, 0.33);
+  }
+  for (const x of [-0.83, 0.83]) {
+    place(new THREE.Mesh(box(0.018, 0.018, 1.53), graphite), x, 1.27, -0.06);
+  }
   spec.antennaTips = [-0.62, 0.62].map((x) => {
     const antenna = discStack([
-      [0.16, 0.12, 0, graphite], [0.09, 0.29, 0.16, chrome],
-      [0.145, 0.3, 0.4, chrome], [0.15, 0.035, 0.53, graphite],
-      [0.15, 0.065, 0.58, body],
+      [0.19, 0.1, -0.015, graphite], [0.155, 0.06, 0.06, chrome],
+      [0.125, 0.15, 0.15, graphite], [0.068, 0.27, 0.35, chrome],
+      [0.115, 0.08, 0.49, graphite], [0.13, 0.065, 0.56, chrome],
+      [0.082, 0.025, 0.6, body],
     ], 24);
     antenna.position.set(x, 1.31, 0.1);
     antenna.rotation.z = -Math.sign(x) * 0.14;
@@ -63,8 +84,9 @@ export function buildRobot(spec) {
   const bolts = [];
   for (const side of [-1, 1]) {
     const ear = discStack([
-      [0.26, 0.09, 0, graphite], [0.22, 0.12, side * 0.055, chrome],
-      [0.155, 0.13, side * 0.08, body],
+      [0.29, 0.12, 0, graphite], [0.245, 0.12, side * 0.055, chrome],
+      [0.205, 0.13, side * 0.08, graphite], [0.12, 0.04, side * 0.15, chrome],
+      [0.07, 0.02, side * 0.17, graphite],
     ], 32, "x");
     ear.name = "ear";
     ear.position.set(side * 1.19, 0.62, -0.02);
@@ -74,19 +96,22 @@ export function buildRobot(spec) {
     panel.rotation.y = side * Math.PI / 2;
     const lid = place(roundedBox(1.34, 0.87, 0.08, 0.14, body), side * 1.675, -0.28, -0.05);
     lid.rotation.copy(panel.rotation);
-    for (let index = 0; index < 4; index += 1) {
-      place(new THREE.Mesh(box(0.018, 0.22, 0.055), graphite), side * 1.72, -0.28, -0.3 + index * 0.16);
+    for (let index = 0; index < 7; index += 1) {
+      const slot = place(new THREE.Mesh(box(0.022, 0.29, 0.058), graphite), side * 1.715, -0.25, -0.4 + index * 0.115);
+      slot.rotation.x = -0.22;
     }
-    for (const z of [-0.59, 0.49]) bolts.push({ position: [side * 1.73, -0.28, z], rotation: [0, side * Math.PI / 2, 0] });
+    for (const z of [-0.59, 0.49]) {
+      for (const y of [0.025, -0.48]) bolts.push({ position: [side * 1.72, y, z], rotation: [0, side * Math.PI / 2, 0] });
+    }
     group.add(buildTrack(side, rubber, graphite, chrome));
   }
   for (const x of [-0.99, 0.99]) {
-    for (const y of [-0.66, 1.05]) bolts.push({ position: [x, y, 1.18], rotation: [0, 0, 0] });
+    for (const y of [-0.7, 1.07]) bolts.push({ position: [x, y, 1.193], rotation: [0, 0, 0] });
   }
   group.add(fasteners(bolts, chrome, graphite));
   for (const x of [-0.37, 0.37]) {
-    place(new THREE.Mesh(torus(0.055, 0.017, 8, 20), chrome), x, -0.8, 1.175);
-    place(new THREE.Mesh(circle(0.043, 20), graphite), x, -0.8, 1.175);
+    place(new THREE.Mesh(torus(0.055, 0.017, 8, 20), chrome), x, -0.79, 1.198);
+    place(new THREE.Mesh(circle(0.043, 20), graphite), x, -0.79, 1.198);
   }
   setShadows(group, true, true, display);
 
@@ -119,7 +144,7 @@ function buildTrack(side, rubber, graphite, chrome) {
   outline.add(new THREE.EllipseCurve(0.815, 0, 0.525, 0.525, -Math.PI / 2, Math.PI / 2));
   outline.add(new THREE.LineCurve(new THREE.Vector2(0.815, 0.525), new THREE.Vector2(-0.815, 0.525)));
   outline.add(new THREE.EllipseCurve(-0.815, 0, 0.525, 0.525, Math.PI / 2, Math.PI * 1.5));
-  const treads = new THREE.InstancedMesh(box(0.64, 0.09, 0.15), rubber, 44);
+  const treads = new THREE.InstancedMesh(box(0.64, 0.09, 0.125), rubber, 38);
   treads.name = "treads";
   const pose = new THREE.Object3D();
   for (let index = 0; index < treads.count; index += 1) {
@@ -139,7 +164,14 @@ function buildTrack(side, rubber, graphite, chrome) {
     ], 32, "x");
     hub.name = "hub";
     hub.position.set(side * 0.34, 0, z);
-    const ring = new THREE.Mesh(torus(0.365, 0.017, 8, 40), chrome);
+    for (let i = 0; i < 6; i += 1) {
+      const angle = i * Math.PI / 3;
+      const lug = new THREE.Mesh(cylinder(0.033, 0.033, 0.04, 6), chrome);
+      lug.rotation.z = Math.PI / 2;
+      lug.position.set(side * 0.131, 0.19 * Math.cos(angle), 0.19 * Math.sin(angle));
+      hub.add(lug);
+    }
+    const ring = new THREE.Mesh(torus(0.365, 0.017, 6, 32), chrome);
     ring.rotation.y = Math.PI / 2;
     ring.position.x = side * 0.075;
     hub.add(ring);

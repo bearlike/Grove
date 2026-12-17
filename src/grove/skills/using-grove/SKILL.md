@@ -335,9 +335,20 @@ the text reached that session, never that a model read or obeyed it. Do not
 retry an `unknown` send or type a fallback into a pane. A reply is an ordinary
 send with the addresses swapped, so a conversation survives a daemon restart.
 
-The agent-facing workflow belongs in `working-in-grove`; configuration belongs
-in `configuring-grove`. Run `grove mailbox --help` and read the installed MCP
-schema before supplying flags.
+The agent-facing workflow belongs in `working-in-grove`, including asking a
+person in their Inbox (`--to owner` or `usr_…` with `--inbox`). When driving
+from outside a workspace, name the sending workspace on both commands and pass
+the exact id returned for that artifact:
+
+```bash
+grove artifacts attach reports/latency.html --workspace <workspace-id> --title "Latency report"
+# Copy the 12-hex id for reports/latency.html (for example a1b2c3d4e5f6).
+grove mailbox send --from <workspace-id> --to owner --subject "Latency report" \
+  --body "Summary attached." --inbox '{"artifacts":["a1b2c3d4e5f6"]}'
+```
+
+Configuration belongs in `configuring-grove`. Run `grove mailbox --help` and
+read the installed MCP schema before supplying flags.
 
 ## The other Grove skills
 

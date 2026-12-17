@@ -19,7 +19,7 @@ from grove.core.contracts.diagrams import (
     DiagramStopRequest,
     DiagramUpdateRequest,
 )
-from grove.tui.cli_workspace import clean_exit, resolve_or_infer_workspace
+from grove.tui.cli_workspace import clean_exit, reach_workspace
 
 diagram_app = typer.Typer(
     name="diagram",
@@ -76,7 +76,7 @@ def open_diagram(
 ) -> None:
     """Open an existing ``.drawio`` file for managed collaboration."""
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         _emit(manager.open_diagram(state.id, DiagramOpenRequest(path=path)))
 
 
@@ -91,7 +91,7 @@ def read_diagram(
 ) -> None:
     """Read the current acknowledged XML, session identity, and revision."""
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         _emit(manager.read_diagram(state.id))
 
 
@@ -106,7 +106,7 @@ def read_diagram_preview(
 ) -> None:
     """Print the current first-page preview's attachment path and revision metadata."""
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         _emit_preview(manager.read_diagram_preview(state.id))
 
 
@@ -124,7 +124,7 @@ def update_diagram(
 ) -> None:
     """Conditionally save XML; preserve the input when a conflict is reported."""
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         _emit(
             manager.update_diagram(
                 state.id,
@@ -150,7 +150,7 @@ def stop_diagram(
 ) -> None:
     """Stop collaboration conditionally and return the retained read-only document."""
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         _emit(
             manager.stop_diagram(
                 state.id,

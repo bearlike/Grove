@@ -13,7 +13,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pair Init */
+        /**
+         * Pair Init
+         * @description Start a device pairing or terminal sign-in challenge.
+         */
         post: operations["pair_init_auth_pair_post"];
         delete?: never;
         options?: never;
@@ -28,10 +31,58 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pair Poll */
+        /**
+         * Pair Poll
+         * @description Poll a pairing or terminal sign-in challenge; returns the bearer once on consume.
+         */
         get: operations["pair_poll_auth_pair__challenge_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/{challenge_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Login Challenge
+         * @description Inspect a pending terminal sign-in challenge for browser confirmation.
+         *
+         *     Never returns ``PAIR`` challenges so device-pairing codes stay host-only.
+         */
+        get: operations["login_challenge_auth_login__challenge_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login/{challenge_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login Approve
+         * @description Approve a terminal sign-in challenge as the signed-in caller.
+         *
+         *     Only a signed-in person (``caller.kind == "human"``) may approve a
+         *     ``LOGIN`` challenge over HTTP. Device pairing approval stays host-only.
+         */
+        post: operations["login_approve_auth_login__challenge_id__approve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -50,9 +101,6 @@ export interface paths {
         /**
          * Oidc Session
          * @description Trade a verified ID token for a Grove bearer that names the same person.
-         *
-         *     What the CLI device flow and a browser sign-in call once, so neither has
-         *     to carry the ID token (and refresh it) on every request afterwards.
          */
         post: operations["oidc_session_auth_oidc_session_post"];
         delete?: never;
@@ -70,7 +118,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pair Deny */
+        /**
+         * Pair Deny
+         * @description Deny a pending pairing or terminal sign-in challenge.
+         */
         post: operations["pair_deny_auth_pair__challenge_id__deny_post"];
         delete?: never;
         options?: never;
@@ -85,7 +136,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Sessions */
+        /**
+         * List Sessions
+         * @description List active sessions; a signed-in person sees only their own.
+         */
         get: operations["list_sessions_auth_sessions_get"];
         put?: never;
         post?: never;
@@ -104,8 +158,7 @@ export interface paths {
         };
         /**
          * Session Me
-         * @description The caller's own session; a caller presenting an ID token directly has none, so it
-         *     is described from the token.
+         * @description The caller's own session; a raw ID token caller is described from the token.
          */
         get: operations["session_me_auth_sessions_me_get"];
         put?: never;
@@ -126,8 +179,34 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke */
+        /**
+         * Revoke
+         * @description Revoke an active session; a signed-in person may revoke only their own.
+         */
         delete: operations["revoke_auth_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Token
+         * @description Mint a named, fixed-expiry API token for the signed-in caller.
+         *
+         *     Stored in the same ``SessionStore`` and validated on the same bearer
+         *     path as every other session. Plaintext token is returned once.
+         */
+        post: operations["create_token_auth_tokens_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -142,9 +221,7 @@ export interface paths {
         };
         /**
          * List Pending
-         * @description Surface in-progress pairings to authorized clients (the webapp
-         *     'pending devices' panel). Bare list — pending and approved
-         *     challenges only; terminal records GC themselves.
+         * @description Surface in-progress device pairings to authorized clients.
          */
         get: operations["list_pending_auth_pending_get"];
         put?: never;
@@ -408,6 +485,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mailboxes/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Conversations
+         * @description One page of your conversations, pinned first and then newest first.
+         */
+        get: operations["list_conversations_mailboxes_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Modify Conversations
+         * @description Mark read or unread, pin, archive or label up to 100 conversations.
+         */
+        patch: operations["modify_conversations_mailboxes_inbox_patch"];
+        trace?: never;
+    };
+    "/mailboxes/inbox/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compose
+         * @description Start one conversation with a workspace. The sender is you.
+         */
+        post: operations["compose_mailboxes_inbox_messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mailboxes/inbox/{thread_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Conversation
+         * @description One conversation and its letters, oldest first. Marks nothing read.
+         */
+        get: operations["read_conversation_mailboxes_inbox__thread_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mailboxes/inbox/{thread_id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply
+         * @description Reply in a conversation with text, or with answers to its open questions.
+         */
+        post: operations["reply_mailboxes_inbox__thread_id__reply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/speech/transcriptions": {
         parameters: {
             query?: never;
@@ -472,6 +633,101 @@ export interface paths {
         post?: never;
         /** Unpin */
         delete: operations["unpin_sidebar_pins__workspace_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/{workspace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notes
+         * @description The workspace's notes, newest created first.
+         */
+        get: operations["list_notes_notes__workspace_id__get"];
+        put?: never;
+        /**
+         * Create Note
+         * @description Add a note. Answers the workspace's notes.
+         */
+        post: operations["create_note_notes__workspace_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/{workspace_id}/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Note
+         * @description Replace a note's text. Answers the workspace's notes.
+         */
+        put: operations["update_note_notes__workspace_id___note_id__put"];
+        post?: never;
+        /**
+         * Delete Note
+         * @description Delete a note and its files. Answers the workspace's notes.
+         */
+        delete: operations["delete_note_notes__workspace_id___note_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/{workspace_id}/{note_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Note File
+         * @description Attach one file to a note, base64 in JSON. Answers the workspace's notes.
+         */
+        post: operations["attach_note_file_notes__workspace_id___note_id__files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notes/{workspace_id}/{note_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Note File
+         * @description The bytes of one attached file.
+         *
+         *     Octet-stream with ``nosniff`` whatever the file is, so an uploaded
+         *     HTML or SVG file downloads and never renders on the dashboard's origin.
+         */
+        get: operations["read_note_file_notes__workspace_id___note_id__files__file_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Detach Note File
+         * @description Remove one file from a note. Answers the workspace's notes.
+         */
+        delete: operations["detach_note_file_notes__workspace_id___note_id__files__file_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2872,7 +3128,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Artifacts
+         * @description Every attached artifact with its file's last-modified time.
+         *
+         *     The workspace view already carries the refs. This adds the one thing
+         *     only a look at the disk can say, read per request and never stored.
+         */
+        get: operations["list_artifacts_workspaces__ws_id__artifacts_get"];
         put?: never;
         /**
          * Attach Artifact
@@ -2889,9 +3152,37 @@ export interface paths {
          * @description Remove an artifact by its id or by the target it was attached with.
          *
          *     ``ref`` is a query parameter because a target is a path or a URL, and
-         *     neither survives as one path segment. Idempotent.
+         *     neither survives as one path segment. Idempotent. ``delete_file`` also
+         *     deletes a file artifact's file, under the same allowed-directory check
+         *     a read makes; a file outside them is 404 and nothing is detached.
          */
         delete: operations["detach_artifact_workspaces__ws_id__artifacts_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{ws_id}/artifacts/{artifact_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin Artifact
+         * @description Pin an artifact to the top of the workspace's list. Idempotent.
+         *
+         *     An artifact starts unpinned. An unknown id is 404 ``artifact_unavailable``.
+         */
+        put: operations["pin_artifact_workspaces__ws_id__artifacts__artifact_id__pin_put"];
+        post?: never;
+        /**
+         * Unpin Artifact
+         * @description Unpin an artifact. It stays attached. Idempotent.
+         */
+        delete: operations["unpin_artifact_workspaces__ws_id__artifacts__artifact_id__pin_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2907,6 +3198,10 @@ export interface paths {
         /**
          * Read Artifact Content
          * @description The current bytes of one attached file artifact.
+         *
+         *     The ``ETag`` is the file's modification time and size. A viewer that
+         *     polls sends it back as ``If-None-Match`` and gets a bodiless 304 while
+         *     the file is unchanged, which costs one ``stat`` and no read.
          *
          *     Only an attached artifact is addressable, so a client never names a
          *     path, and the engine re-checks the allowed directories on every read.
@@ -3208,6 +3503,29 @@ export interface components {
             title?: string | null;
         };
         /**
+         * ArtifactView
+         * @description One attached artifact as ``GET /workspaces/{id}/artifacts`` lists it.
+         *
+         *     ``modified_at`` is when a file artifact's file last changed. It is read
+         *     from disk for each listing and never stored, so it is ``None`` for a link
+         *     and for a file that is gone or has left the allowed directories.
+         */
+        ArtifactView: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "link" | "file";
+            /** Target */
+            target: string;
+            /** Title */
+            title?: string | null;
+            /** Modified At */
+            modified_at?: string | null;
+        };
+        /**
          * AssignmentTicketEvent
          * @description A normalized, authenticated Gitea or GitHub assignee delivery.
          *
@@ -3396,6 +3714,16 @@ export interface components {
          * @enum {string}
          */
         BranchProvenance: "grove" | "attached";
+        /**
+         * ChallengePurpose
+         * @description What kind of session an approved ``PairingChallenge`` mints.
+         *
+         *     ``PAIR`` is host-approved device pairing (no HTTP approval endpoint).
+         *     ``LOGIN`` is a terminal sign-in that a signed-in person approves in the
+         *     browser over HTTP, minting a human session for that person.
+         * @enum {string}
+         */
+        ChallengePurpose: "pair" | "login";
         /**
          * ChallengeState
          * @description Lifecycle states for a `PairingChallenge`.
@@ -3671,6 +3999,19 @@ export interface components {
             location?: string | null;
         };
         /**
+         * CreateTokenRequest
+         * @description ``POST /auth/tokens`` body: name and lifetime for a per-person API token.
+         */
+        CreateTokenRequest: {
+            /** Label */
+            label: string;
+            /**
+             * Expires In Days
+             * @default 30
+             */
+            expires_in_days: number;
+        };
+        /**
          * CreateWorkspaceRequest
          * @description Payload for ``WorkspaceManager.create()``.
          *
@@ -3725,6 +4066,35 @@ export interface components {
             project_cwd?: string | null;
         };
         /**
+         * CreatedTokenView
+         * @description A newly minted per-person API token — plaintext ``token`` is returned once.
+         */
+        CreatedTokenView: {
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Label */
+            label: string;
+            /** Token */
+            token: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Subject */
+            subject: string;
+            /** Email */
+            email?: string | null;
+        };
+        /**
          * DashboardEvent
          * @description The SSE streaming envelope.
          *
@@ -3743,7 +4113,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "snapshot" | "workspace_changed" | "session_activity" | "pane_snapshot" | "heartbeat" | "catalog_changed" | "workspace_source_changed";
+            kind: "snapshot" | "workspace_changed" | "session_activity" | "pane_snapshot" | "heartbeat" | "catalog_changed" | "workspace_source_changed" | "mailbox_changed";
             /** Seq */
             seq: number;
             /** Workspace Id */
@@ -4318,6 +4688,24 @@ export interface components {
             tmux_socket: string;
         };
         /**
+         * HumanMailboxAddress
+         * @description A person's mailbox, named by who they are to their identity provider.
+         *
+         *     ``user_id`` is ``usr_`` then 32 hex characters in two parts. The first 8
+         *     are the realm: a digest of the OIDC issuer, or :data:`HOST_REALM` for the
+         *     host's own user. The last 24 are a digest of ``(issuer, subject)``, the same
+         *     pair ``Principal.identity_key`` holds.
+         *
+         *     That gives one id per person on every daemon that trusts the same issuer,
+         *     keeps two issuers that reuse a ``sub`` apart, and lets a reader tell which
+         *     identity provider an id came from without a lookup. It carries no email, so
+         *     it survives one changing and is safe in a URL or a log line.
+         */
+        HumanMailboxAddress: {
+            /** User Id */
+            user_id: string;
+        };
+        /**
          * IdlePredicate
          * @description Freeze every workspace whose agent has been idle past its cooldown.
          *
@@ -4331,6 +4719,229 @@ export interface components {
              * @enum {string}
              */
             kind: "idle";
+        };
+        /**
+         * InboxComposeRequest
+         * @description A person's first letter to one workspace. The sender is the session's person.
+         */
+        InboxComposeRequest: {
+            recipient: components["schemas"]["MailboxAddress"];
+            /** Subject */
+            subject: string;
+            /** Body */
+            body: string;
+            /** Attachments */
+            attachments?: string[];
+        };
+        /**
+         * InboxConversationView
+         * @description One conversation, with everything a list row draws and nothing it must fetch.
+         *
+         *     ``thread_id`` is the id of the first letter. ``unread`` counts incoming
+         *     letters not yet opened. ``last_is_reply`` is true when the newest letter is
+         *     the person's own and answers an earlier one. ``workspace_title`` is kept
+         *     from the last letter so the row still reads well after a kill.
+         *     ``file_previews`` holds up to two distinct resolved files from the thread
+         *     (newest letters first, preserving order within each letter). ``needs_answer``
+         *     is true when the newest letter carrying questions in the thread has not yet
+         *     been answered.
+         */
+        InboxConversationView: {
+            /** Thread Id */
+            thread_id: string;
+            workspace: components["schemas"]["MailboxAddress"];
+            /** Workspace Title */
+            workspace_title: string;
+            /** Subject */
+            subject: string;
+            /** Labels */
+            labels?: string[];
+            /** Pinned */
+            pinned: boolean;
+            /** Archived */
+            archived: boolean;
+            /** Messages */
+            messages: number;
+            /** Incoming */
+            incoming: number;
+            /** Unread */
+            unread: number;
+            /** Files */
+            files: number;
+            /** File Previews */
+            file_previews?: components["schemas"]["MailboxFile"][];
+            /** Needs Answer */
+            needs_answer?: boolean;
+            /**
+             * Last Direction
+             * @enum {string}
+             */
+            last_direction: "in" | "out";
+            /** Last Is Reply */
+            last_is_reply: boolean;
+            /** Preview */
+            preview: string;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+        };
+        /**
+         * InboxListView
+         * @description One page of conversations, pinned first and then newest first.
+         *
+         *     ``unread`` counts unread conversations in the Inbox view whatever the
+         *     filter, which is the figure the rail shows. ``next_cursor`` is ``None`` on
+         *     the last page.
+         */
+        InboxListView: {
+            /** Unread */
+            unread: number;
+            /** Conversations */
+            conversations?: components["schemas"]["InboxConversationView"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
+        /**
+         * InboxMessageView
+         * @description One letter. ``in`` came from the agent and ``out`` is the person's own.
+         *
+         *     ``answered_by`` is set on a letter with questions once a reply carrying
+         *     answers points at it, and names that reply. ``read_at`` is ``None`` for an
+         *     incoming letter the person has not opened.
+         */
+        InboxMessageView: {
+            /** Id */
+            id: string;
+            /** In Reply To */
+            in_reply_to?: string | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "in" | "out";
+            /** Body */
+            body: string;
+            inbox?: components["schemas"]["InboxPayload"] | null;
+            /** Files */
+            files?: components["schemas"]["MailboxFile"][];
+            /** Answered By */
+            answered_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Read At */
+            read_at?: string | null;
+        };
+        /**
+         * InboxModifyRequest
+         * @description Change state on up to 100 conversations. A field left out is left alone.
+         *
+         *     ``read=True`` marks incoming letters read, up to ``read_through`` when it is
+         *     given so a letter that arrived after the page was drawn stays unread.
+         *     ``read=False`` clears the newest incoming letter. ``labels`` replaces the set.
+         */
+        InboxModifyRequest: {
+            /** Thread Ids */
+            thread_ids: string[];
+            /** Read */
+            read?: boolean | null;
+            /** Read Through */
+            read_through?: string | null;
+            /** Pinned */
+            pinned?: boolean | null;
+            /** Archived */
+            archived?: boolean | null;
+            /** Labels */
+            labels?: string[] | null;
+        };
+        /**
+         * InboxPayload
+         * @description What a letter carries beyond its text, when a person is at one end.
+         *
+         *     ``artifacts`` is for an agent's letter and names artifacts registered on the
+         *     sending workspace. ``attachments`` is for a person's letter and names uploads
+         *     made to the receiving workspace. A letter carries one list or neither.
+         *     ``answers`` holds one item per question of the letter it replies to, in order.
+         *     ``labels`` count on the first letter of a conversation only.
+         */
+        InboxPayload: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Questions */
+            questions?: components["schemas"]["InboxQuestion"][];
+            /** Answers */
+            answers?: components["schemas"]["QuestionAnswerItem"][];
+            /** Artifacts */
+            artifacts?: string[];
+            /** Attachments */
+            attachments?: string[];
+            /** Labels */
+            labels?: string[];
+        };
+        /**
+         * InboxQuestion
+         * @description One question an agent puts to a person in a letter.
+         *
+         *     The three kinds are the subset of ``AgentQuestionKind`` a letter can carry.
+         *     A yes or no question is a ``single_select`` with two options.
+         */
+        InboxQuestion: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "single_select" | "multi_select" | "free_text";
+            /** Prompt */
+            prompt: string;
+            /** Header */
+            header?: string | null;
+            /** Options */
+            options?: components["schemas"]["AgentQuestionOptionView"][];
+        };
+        /**
+         * InboxReplyRequest
+         * @description A person's reply in a conversation: text, or answers to one letter's questions.
+         *
+         *     ``answers`` goes with ``question_id``, the letter that asked, and holds one
+         *     item per question in order. Text alone never answers a question. The
+         *     recipient is the conversation's workspace and cannot be named here.
+         */
+        InboxReplyRequest: {
+            /** Body */
+            body?: string | null;
+            /** Answers */
+            answers?: components["schemas"]["QuestionAnswerItem"][];
+            /** Question Id */
+            question_id?: string | null;
+            /** Attachments */
+            attachments?: string[];
+        };
+        /**
+         * InboxThreadView
+         * @description One conversation and its letters, oldest first.
+         */
+        InboxThreadView: {
+            conversation: components["schemas"]["InboxConversationView"];
+            /** Messages */
+            messages?: components["schemas"]["InboxMessageView"][];
+        };
+        /**
+         * InboxUnreadView
+         * @description How many Inbox conversations hold unread mail after a change.
+         */
+        InboxUnreadView: {
+            /** Unread */
+            unread: number;
         };
         /**
          * InitStatus
@@ -4614,7 +5225,7 @@ export interface components {
         };
         /**
          * MailboxContact
-         * @description One addressable agent, as the directory sees it right now.
+         * @description One addressable agent or person, as the directory sees it right now.
          *
          *     ``live`` is the whole admission rule: a contact that is not live cannot be
          *     delivered to, and every other field is description. It is resolved per
@@ -4622,7 +5233,8 @@ export interface components {
          *     moment it pauses without anything having to invalidate a registration.
          */
         MailboxContact: {
-            address: components["schemas"]["MailboxAddress"];
+            /** Address */
+            address: components["schemas"]["MailboxAddress"] | components["schemas"]["HumanMailboxAddress"];
             /** Display Name */
             display_name: string;
             /** Provider */
@@ -4631,7 +5243,7 @@ export interface components {
              * Runtime
              * @enum {string}
              */
-            runtime: "host" | "container" | "remote";
+            runtime: "host" | "container" | "remote" | "human";
             /** Live */
             live: boolean;
         };
@@ -4650,6 +5262,28 @@ export interface components {
             body_limit_bytes: number;
             /** Contacts */
             contacts?: components["schemas"]["MailboxContact"][];
+        };
+        /**
+         * MailboxFile
+         * @description One file or link a letter points at, as Grove resolved it when the letter was sent.
+         *
+         *     ``source`` says which store ``id`` belongs to: an ``artifact`` of the agent's
+         *     workspace, or an ``upload`` a person made to it. ``url`` is set only for a
+         *     link artifact. Never a path: the reader opens the file through the
+         *     workspace's own content route.
+         */
+        MailboxFile: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "artifact" | "upload";
+            /** Url */
+            url?: string | null;
         };
         /**
          * MailboxMessageView
@@ -4687,15 +5321,17 @@ export interface components {
         MailboxReceipt: {
             /** Message Id */
             message_id?: string | null;
-            sender?: components["schemas"]["MailboxAddress"] | null;
-            recipient?: components["schemas"]["MailboxAddress"] | null;
+            /** Sender */
+            sender?: components["schemas"]["MailboxAddress"] | components["schemas"]["HumanMailboxAddress"] | null;
+            /** Recipient */
+            recipient?: components["schemas"]["MailboxAddress"] | components["schemas"]["HumanMailboxAddress"] | null;
             /**
              * Stage
              * @enum {string}
              */
             stage: "delivered" | "rejected" | "unknown";
             /** Reason */
-            reason?: ("not_live" | "too_large" | "transport_failed") | null;
+            reason?: ("not_live" | "too_large" | "transport_failed" | "invalid_reference") | null;
             /** Detail */
             detail?: string | null;
             /**
@@ -4703,6 +5339,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Files */
+            files?: components["schemas"]["MailboxFile"][];
         };
         /**
          * MailboxSendRequest
@@ -4714,14 +5352,17 @@ export interface components {
          *     rather than a second verb over a server-held receipt.
          */
         MailboxSendRequest: {
-            sender: components["schemas"]["MailboxAddress"];
-            recipient: components["schemas"]["MailboxAddress"];
+            /** Sender */
+            sender: components["schemas"]["MailboxAddress"] | components["schemas"]["HumanMailboxAddress"];
+            /** Recipient */
+            recipient: components["schemas"]["MailboxAddress"] | components["schemas"]["HumanMailboxAddress"];
             /** Subject */
             subject: string;
             /** Body */
             body: string;
             /** In Reply To */
             in_reply_to?: string | null;
+            inbox?: components["schemas"]["InboxPayload"] | null;
         };
         /**
          * ModelOptionView
@@ -4877,6 +5518,48 @@ export interface components {
             base_ref: string;
         };
         /**
+         * NoteFileView
+         * @description One file attached to a note. ``size`` is its byte count.
+         */
+        NoteFileView: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+        };
+        /**
+         * NoteRequest
+         * @description A note's Markdown text, for a create or an edit. Empty is allowed.
+         */
+        NoteRequest: {
+            /** Body */
+            body: string;
+        };
+        /**
+         * NoteView
+         * @description One note: its Markdown text, when it was written and last changed (UTC), and its files.
+         */
+        NoteView: {
+            /** Id */
+            id: string;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Files */
+            files: components["schemas"]["NoteFileView"][];
+        };
+        /**
          * OidcExchangeRequest
          * @description ``POST /auth/oidc/session`` body: an ID token to trade for a Grove bearer.
          */
@@ -4896,6 +5579,8 @@ export interface components {
         PairRequest: {
             /** Label */
             label: string;
+            /** @default pair */
+            purpose: components["schemas"]["ChallengePurpose"];
         };
         /**
          * PairResultView
@@ -4912,6 +5597,10 @@ export interface components {
             token?: string | null;
             /** Expires At */
             expires_at?: string | null;
+            /** Subject */
+            subject?: string | null;
+            /** Email */
+            email?: string | null;
         };
         /**
          * PairingChallengeView
@@ -4938,6 +5627,8 @@ export interface components {
              */
             expires_at: string;
             state: components["schemas"]["ChallengeState"];
+            /** @default pair */
+            purpose: components["schemas"]["ChallengePurpose"];
         };
         /**
          * PhaseView
@@ -5890,6 +6581,10 @@ export interface components {
              * @default local
              */
             subject: string;
+            /** Email */
+            email?: string | null;
+            /** Sliding */
+            sliding?: boolean | null;
         };
         /**
          * SetPhaseRequest
@@ -5963,6 +6658,8 @@ export interface components {
             expires_at: string;
             /** Subject */
             subject: string;
+            /** Email */
+            email?: string | null;
         };
         /**
          * SubagentActivityView
@@ -8011,6 +8708,8 @@ export interface components {
             hibernated_at?: string | null;
             /** Created By */
             created_by?: string | null;
+            /** Owner Id */
+            owner_id?: string | null;
             /** Error Detail */
             error_detail?: string | null;
             /** Description */
@@ -8029,6 +8728,8 @@ export interface components {
             ticket_refs: components["schemas"]["TicketRef"][];
             /** Artifact Refs */
             artifact_refs?: components["schemas"]["ArtifactRef"][];
+            /** Artifact Pins */
+            artifact_pins?: string[];
             /** @default host */
             runtime: components["schemas"]["Runtime"];
             /** Runtime Fallback Reason */
@@ -8388,6 +9089,66 @@ export interface operations {
             };
         };
     };
+    login_challenge_auth_login__challenge_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingChallengeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_approve_auth_login__challenge_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                challenge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     oidc_session_auth_oidc_session_post: {
         parameters: {
             query?: never;
@@ -8507,6 +9268,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_token_auth_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedTokenView"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -8997,6 +9791,176 @@ export interface operations {
             };
         };
     };
+    list_conversations_mailboxes_inbox_get: {
+        parameters: {
+            query?: {
+                view?: "inbox" | "sent" | "all";
+                label?: string | null;
+                workspace?: string | null;
+                q?: string | null;
+                unread?: boolean;
+                files?: boolean;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxListView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    modify_conversations_mailboxes_inbox_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxModifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxUnreadView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compose_mailboxes_inbox_messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxComposeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_conversation_mailboxes_inbox__thread_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxThreadView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reply_mailboxes_inbox__thread_id__reply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailboxReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transcribe_speech_transcriptions_post: {
         parameters: {
             query?: never;
@@ -9132,6 +10096,242 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notes_notes__workspace_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_note_notes__workspace_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_note_notes__workspace_id___note_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_note_notes__workspace_id___note_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_note_file_notes__workspace_id___note_id__files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_note_file_notes__workspace_id___note_id__files__file_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                note_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detach_note_file_notes__workspace_id___note_id__files__file_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                note_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteView"][];
                 };
             };
             /** @description Validation Error */
@@ -12250,6 +13450,37 @@ export interface operations {
             };
         };
     };
+    list_artifacts_workspaces__ws_id__artifacts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ws_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     attach_artifact_workspaces__ws_id__artifacts_post: {
         parameters: {
             query?: never;
@@ -12289,6 +13520,7 @@ export interface operations {
         parameters: {
             query: {
                 ref: string;
+                delete_file?: boolean;
             };
             header?: never;
             path: {
@@ -12318,10 +13550,76 @@ export interface operations {
             };
         };
     };
-    read_artifact_content_workspaces__ws_id__artifacts__artifact_id__content_get: {
+    pin_artifact_workspaces__ws_id__artifacts__artifact_id__pin_put: {
         parameters: {
             query?: never;
             header?: never;
+            path: {
+                ws_id: string;
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceStateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpin_artifact_workspaces__ws_id__artifacts__artifact_id__pin_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ws_id: string;
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceStateView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_artifact_content_workspaces__ws_id__artifacts__artifact_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
             path: {
                 ws_id: string;
                 artifact_id: string;

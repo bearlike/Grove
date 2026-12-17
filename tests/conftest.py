@@ -632,6 +632,7 @@ def _isolated_agent_hook_paths(
     monkeypatch.setattr("grove.core.paths.session_turns_path", lambda: base / "session-turns.json")
     # Sidebar reads and writes must not inherit the developer's real pins.
     monkeypatch.setattr("grove.core.paths.sidebar_pins_path", lambda: base / "sidebar-pins.json")
+    monkeypatch.setattr("grove.core.paths.notes_path", lambda: base / "notes.sqlite3")
     # The workspace-history store is reached by every `JsonWorkspaceStore.save`
     # and every `ActivityService` tick built without an injected path — i.e. most
     # of this suite — and it is the DURABLE half of the pair, so the quota

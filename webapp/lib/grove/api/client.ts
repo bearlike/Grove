@@ -1,14 +1,24 @@
 import type {
   AgentSummaryView,
   ArtifactAttachRequest,
+  ArtifactView,
   AttachmentView,
   BranchInfo,
   CommitSummaryView,
   CreateWorkspaceRequest,
   DashboardSnapshotView,
   HealthView,
+  InboxComposeRequest,
+  InboxListView,
+  InboxModifyRequest,
+  InboxReplyRequest,
+  InboxThreadView,
+  InboxUnreadView,
   MailboxDirectory,
+  MailboxReceipt,
   ModelOptionView,
+  NoteRequest,
+  NoteView,
   ProvisionProgressView,
   QuestionAnswerItem,
   SessionControlsView,
@@ -28,6 +38,8 @@ import type {
   UsageSeriesView,
   UsageSessionPageView,
   UsageSummaryView,
+  CreateTokenRequest,
+  CreatedTokenView,
   SessionView,
   WhoamiView,
   WorkspaceActivityView,
@@ -75,6 +87,26 @@ export function base64FromBytes(bytes: Uint8Array): string {
   }
   return btoa(binary);
 }
+
+/** A file artifact's bytes with the validator that says whether they are still current. */
+export interface ArtifactBytes {
+  readonly blob: Blob;
+  /** The daemon's `ETag`, or `null` from a daemon that sends none. */
+  readonly version: string | null;
+}
+
+/** Filters for listing conversations in the signed-in person's inbox. */
+export interface InboxQuery {
+  readonly view: "inbox" | "sent" | "all";
+  readonly label?: string;
+  readonly workspace?: string;
+  readonly q?: string;
+  readonly unread?: boolean;
+  readonly files?: boolean;
+}
+
+const INBOX_PATH = "/mailboxes/inbox";
+const INBOX_PAGE_LIMIT = 50;
 
 export class GroveProtocolError extends Error {
   override readonly name = "GroveProtocolError";
@@ -162,6 +194,49 @@ export class GroveClient {
   async setSidebarPin(id: string, pinned: boolean): Promise<string[]> {
     return this.json(await this.fetch(pinned ? "PUT" : "DELETE", `/sidebar/pins/${encodeURIComponent(id)}`));
   }
+  /**
+   * Per-workspace notes in newest-created-first order.
+   *
+   * Notes live on the daemon the browser talks to, never on the workspace's
+   * node, which is why the path is not under `/workspaces/`.
+   */
+  async listNotes(id: string, signal?: AbortSignal): Promise<NoteView[]> {
+    return this.get(`/notes/${encodeURIComponent(id)}`, signal);
+  }
+  async saveNote(id: string, noteId: string | null, body: string): Promise<NoteView[]> {
+    const request: NoteRequest = { body };
+    if (noteId === null) {
+      return this.postJson(`/notes/${encodeURIComponent(id)}`, request);
+    }
+    return this.putJson(`/notes/${encodeURIComponent(id)}/${encodeURIComponent(noteId)}`, request);
+  }
+  async deleteNote(id: string, noteId: string): Promise<NoteView[]> {
+    return this.json(
+      await this.fetch("DELETE", `/notes/${encodeURIComponent(id)}/${encodeURIComponent(noteId)}`),
+    );
+  }
+  async attachNoteFile(id: string, noteId: string, file: File): Promise<NoteView[]> {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return this.postJson(
+      `/notes/${encodeURIComponent(id)}/${encodeURIComponent(noteId)}/files`,
+      { name: file.name, content_base64: base64FromBytes(bytes) },
+    );
+  }
+  async detachNoteFile(id: string, noteId: string, fileId: string): Promise<NoteView[]> {
+    return this.json(
+      await this.fetch(
+        "DELETE",
+        `/notes/${encodeURIComponent(id)}/${encodeURIComponent(noteId)}/files/${encodeURIComponent(fileId)}`,
+      ),
+    );
+  }
+  async getNoteFile(id: string, noteId: string, fileId: string): Promise<Blob> {
+    const response = await this.fetch(
+      "GET",
+      `/notes/${encodeURIComponent(id)}/${encodeURIComponent(noteId)}/files/${encodeURIComponent(fileId)}`,
+    );
+    return response.blob();
+  }
   async listWorkspaces(): Promise<WorkspaceStateView[]> {
     return this.get("/workspaces");
   }
@@ -174,6 +249,18 @@ export class GroveClient {
   /** The caller's own session: its `subject` is who "mine" means. */
   async getMe(): Promise<SessionView> {
     return this.get("/auth/sessions/me");
+  }
+  /** Active sessions and personal API tokens visible to the caller. */
+  async listAuthSessions(): Promise<SessionView[]> {
+    return this.get("/auth/sessions");
+  }
+  /** Mint a named, fixed-expiry personal API token (plaintext shown once). */
+  async createApiToken(req: CreateTokenRequest): Promise<CreatedTokenView> {
+    return this.postJson("/auth/tokens", req);
+  }
+  /** Revoke one of the caller's sessions or personal API tokens. */
+  async revokeAuthSession(sessionId: string): Promise<void> {
+    await this.fetch("DELETE", `/auth/sessions/${encodeURIComponent(sessionId)}`);
   }
   async getWorkspace(id: string): Promise<WorkspaceStateView> {
     return this.get(`/workspaces/${encodeURIComponent(id)}`);
@@ -318,25 +405,52 @@ export class GroveClient {
    * Artifacts: files and links a workspace hands back. The daemon classifies
    * and validates `target`, so no rule about paths or schemes lives here.
    */
+  /** Every attached artifact with its file's last-modified time, read from disk now. */
+  async listArtifacts(id: string): Promise<ArtifactView[]> {
+    return this.get(`/workspaces/${encodeURIComponent(id)}/artifacts`);
+  }
   async attachArtifact(id: string, request: ArtifactAttachRequest): Promise<WorkspaceStateView> {
     return this.postJson(`/workspaces/${encodeURIComponent(id)}/artifacts`, request);
   }
-  /** `ref` is the artifact's id or the target it was attached with. */
-  async detachArtifact(id: string, ref: string): Promise<WorkspaceStateView> {
+  /** Pin an artifact to the top of the workspace's list, or unpin it. */
+  async setArtifactPin(id: string, artifactId: string, pinned: boolean): Promise<WorkspaceStateView> {
     return this.json(
       await this.fetch(
-        "DELETE",
-        `/workspaces/${encodeURIComponent(id)}/artifacts?ref=${encodeURIComponent(ref)}`,
+        pinned ? "PUT" : "DELETE",
+        `/workspaces/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(artifactId)}/pin`,
       ),
     );
   }
-  /** One file artifact's current bytes. Always octet-stream: the name picks the renderer. */
-  async getArtifactContent(id: string, artifactId: string): Promise<Blob> {
+  /**
+   * `ref` is the artifact's id or the target it was attached with.
+   * `deleteFile` also deletes a file artifact's file from disk.
+   */
+  async detachArtifact(id: string, ref: string, deleteFile = false): Promise<WorkspaceStateView> {
+    const query = new URLSearchParams({ ref, ...(deleteFile ? { delete_file: "true" } : {}) });
+    return this.json(
+      await this.fetch("DELETE", `/workspaces/${encodeURIComponent(id)}/artifacts?${query}`),
+    );
+  }
+  /**
+   * One file artifact's current bytes. Always octet-stream: the name picks the renderer.
+   *
+   * @param version The `version` of the bytes the caller already holds, if any.
+   * @returns The bytes and their version, or `null` when `version` is still current.
+   */
+  async getArtifactContent(
+    id: string,
+    artifactId: string,
+    version?: string | null,
+  ): Promise<ArtifactBytes | null> {
     const response = await this.fetch(
       "GET",
       `/workspaces/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(artifactId)}/content`,
+      undefined,
+      undefined,
+      version ? { "if-none-match": version } : undefined,
     );
-    return response.blob();
+    if (response.status === 304) return null;
+    return { blob: await response.blob(), version: response.headers.get("etag") };
   }
   /** One file a person attached to a message, by its upload id. Always octet-stream. */
   async getAttachmentContent(id: string, attachmentId: string): Promise<Blob> {
@@ -475,6 +589,68 @@ export class GroveClient {
   /** Every agent this host can deliver mail to right now, live or not. */
   async getMailboxContacts(): Promise<MailboxDirectory> {
     return this.get("/mailboxes/contacts");
+  }
+  /**
+   * One page of inbox conversations matching `query`, pinned first and then newest first.
+   *
+   * @param query View and optional filters to apply server-side.
+   * @param cursor Opaque pagination cursor from the previous page, or null for the first page.
+   * @param signal Optional abort signal to cancel the request.
+   * @returns A page of conversations and the total Inbox unread count.
+   */
+  async listInbox(
+    query: InboxQuery,
+    cursor?: string | null,
+    signal?: AbortSignal,
+  ): Promise<InboxListView> {
+    const params = new URLSearchParams({
+      view: query.view,
+      limit: String(INBOX_PAGE_LIMIT),
+    });
+    if (query.label) params.set("label", query.label);
+    if (query.workspace) params.set("workspace", query.workspace);
+    if (query.q) params.set("q", query.q);
+    if (query.unread) params.set("unread", "true");
+    if (query.files) params.set("files", "true");
+    if (cursor) params.set("cursor", cursor);
+    return this.get(`${INBOX_PATH}${this.suffix(params)}`, signal);
+  }
+  /**
+   * Read one inbox conversation and its letters, oldest first; marks nothing read.
+   *
+   * @param threadId First letter id identifying the conversation.
+   * @param signal Optional abort signal to cancel the request.
+   */
+  async getInboxThread(threadId: string, signal?: AbortSignal): Promise<InboxThreadView> {
+    return this.get(`${INBOX_PATH}/${encodeURIComponent(threadId)}`, signal);
+  }
+  /**
+   * Change read state, pin, archive or labels on up to 100 conversations.
+   *
+   * @param change Target thread ids and the fields to update.
+   * @returns Updated total Inbox unread count after applying the change.
+   */
+  async modifyInbox(change: InboxModifyRequest): Promise<InboxUnreadView> {
+    return this.patchJson(INBOX_PATH, change);
+  }
+  /**
+   * Reply in an existing inbox conversation with text or question answers.
+   *
+   * @param threadId Conversation thread id to reply to.
+   * @param reply Reply text, question answers and optional attachment ids.
+   * @returns Delivery receipt describing whether the recipient accepted the letter.
+   */
+  async replyInbox(threadId: string, reply: InboxReplyRequest): Promise<MailboxReceipt> {
+    return this.postJson(`${INBOX_PATH}/${encodeURIComponent(threadId)}/reply`, reply);
+  }
+  /**
+   * Start a new inbox conversation with a workspace as the signed-in person.
+   *
+   * @param letter Recipient address, subject, body and optional attachment ids.
+   * @returns Delivery receipt describing whether the recipient accepted the letter.
+   */
+  async composeInbox(letter: InboxComposeRequest): Promise<MailboxReceipt> {
+    return this.postJson(`${INBOX_PATH}/messages`, letter);
   }
   async getControls(id: string): Promise<SessionControlsView> {
     return this.get(`/workspaces/${encodeURIComponent(id)}/controls`);
@@ -823,6 +999,7 @@ export class GroveClient {
     path: string,
     body?: unknown,
     signal?: AbortSignal,
+    extraHeaders?: Record<string, string>,
   ): Promise<Response> {
     const response = await fetch(`${GroveClient.basePath}${path}`, {
       method,
@@ -830,10 +1007,12 @@ export class GroveClient {
       headers: {
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...extraHeaders,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    if (!response.ok) throw await this.protocolError(response);
+    // 304 is the answer a conditional read asked for, not a failure.
+    if (!response.ok && response.status !== 304) throw await this.protocolError(response);
     return response;
   }
 

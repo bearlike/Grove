@@ -44,7 +44,7 @@ A watcher answers exactly one question — *has this settled?* — and holds no 
 ## Two rules the predicates paid for
 
 - **`ci` keys on an immutable head SHA, never a branch name** — a force-push makes a DIFFERENT commit with the same name, and a watch following the name answers about work nobody asked about. Terminal requires at least one check to have APPEARED and none still running: the window right after a push legitimately has no checks, and reading that as success is the failure mode the whole predicate exists to avoid.
-- **`command` runs in the workspace that REGISTERED it**, inside its container when that is where the agent lives. The daemon cannot claim to hold "the same environment the agent had". A timeout must TERMINATE the child, not merely stop awaiting it — and the guard is only real if the output reader's join is bounded too, which is the one guard here that survived its first mutation.
+- **`command` runs in the workspace that REGISTERED it**, inside its container when that is where the agent lives. The daemon cannot claim to hold "the same environment the agent had". **`admit` refuses a workspace this daemon does not hold.** A watch is registered on its recipient's host, so in a federation the command's workspace can be on another one; admitted, it settled at the first probe as "no longer exists", which was false of a workspace running elsewhere. A timeout must TERMINATE the child, not merely stop awaiting it — and the guard is only real if the output reader's join is bounded too, which is the one guard here that survived its first mutation.
 
 ## Testing it
 

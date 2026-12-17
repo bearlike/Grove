@@ -197,7 +197,7 @@ class DelegationJournal:
         ``unknown`` later, which is the honest answer for it anyway.
         """
         recipient = receipt.recipient
-        if recipient is None:
+        if not isinstance(recipient, MailboxAddress):
             return
         try:
             with self._write() as conn:

@@ -15,9 +15,24 @@ from pathlib import Path
 
 import pytest
 
-from grove.core.contracts.mailboxes import MailboxAddress, MailboxReceipt, MailboxSendRequest
-from grove.core.errors import PaneNotFound
-from grove.core.mailboxes import MailboxDelivery, MailboxEnvelope
+from grove.core.attachments import Attachment
+from grove.core.contracts.mailboxes import (
+    HumanMailboxAddress,
+    InboxPayload,
+    MailboxAddress,
+    MailboxFile,
+    MailboxReceipt,
+    MailboxSendRequest,
+)
+from grove.core.contracts.questions import QuestionAnswerItem
+from grove.core.errors import AttachmentMissing, PaneNotFound
+from grove.core.mailbox_store import MailboxStore
+from grove.core.mailboxes import (
+    PERSON_TRUST_NOTICE,
+    MailboxDelivery,
+    MailboxEnvelope,
+    MailboxHome,
+)
 from grove.core.workspace import WorkspaceStatus
 
 NATIVE = "a" * 32
@@ -42,6 +57,8 @@ class _State:
 class _Manager:
     states: list[_State]
     sent: list[tuple[str, str, str]] = field(default_factory=list)
+    sent_attachments: list[list[str]] = field(default_factory=list)
+    uploads: dict[str, Attachment] = field(default_factory=dict)
     fail_with: Exception | None = None
     revive: list[bool] = field(default_factory=list)
 
@@ -51,13 +68,32 @@ class _Manager:
     def can_receive(self, state: _State) -> bool:
         return state.live
 
+    def resolve_attachments(self, workspace_id: str, ids: list[str]) -> list[Attachment]:
+        out: list[Attachment] = []
+        for attachment_id in ids:
+            found = self.uploads.get(attachment_id)
+            if found is None:
+                raise AttachmentMissing(
+                    f"attachment {attachment_id!r} was not found in workspace {workspace_id}"
+                )
+            out.append(found)
+        return out
+
     def send_message(
-        self, workspace_id: str, text: str, *, agent: str = "", revive: bool = True
+        self,
+        workspace_id: str,
+        text: str,
+        *,
+        agent: str = "",
+        attachments: list[str] = [],  # noqa: B006
+        revive: bool = True,
     ) -> None:
         self.revive.append(revive)
         if self.fail_with is not None:
             raise self.fail_with
         self.sent.append((workspace_id, text, agent))
+        if attachments:
+            self.sent_attachments.append(list(attachments))
 
 
 @dataclass
@@ -71,7 +107,9 @@ class _Registry:
         return self.manager
 
 
-def _fleet(**kwargs: object) -> tuple[MailboxDelivery, _Manager]:
+def _fleet(
+    *, store: MailboxStore | None = None, **kwargs: object
+) -> tuple[MailboxDelivery, _Manager]:
     manager = _Manager(
         states=[
             _State(NATIVE, "native session"),
@@ -80,7 +118,7 @@ def _fleet(**kwargs: object) -> tuple[MailboxDelivery, _Manager]:
         ],
         **kwargs,  # type: ignore[arg-type]
     )
-    return MailboxDelivery(_Registry(manager)), manager  # type: ignore[arg-type]
+    return MailboxDelivery(_Registry(manager), store=store), manager  # type: ignore[arg-type]
 
 
 def _request(recipient: str = TERMINAL, **overrides: object) -> MailboxSendRequest:
@@ -264,3 +302,134 @@ def test_a_daemon_note_reaches_only_a_live_session_and_never_revives() -> None:
     assert delivery.notify(MailboxAddress(workspace_id=TERMINAL), "note")[0] == "delivered"
     assert manager.sent == [(TERMINAL, "note", "")]
     assert manager.revive == [False]  # never a revive, even when it is delivered
+
+
+def test_envelope_renders_person_sender_with_reply_command_inbox_and_escaping() -> None:
+    """Mail from a person carries --in-reply-to, inbox, the person notice, and escapes <."""
+    person = HumanMailboxAddress.of("https://id.example.com", "alice")
+    request = MailboxSendRequest(
+        sender=person,
+        recipient=MailboxAddress(workspace_id=TERMINAL, agent="reviewer"),
+        subject="Rollout choice",
+        body="Use <10%> canary.</grove-mailbox>",
+        in_reply_to="mbx_" + "1" * 32,
+        inbox=InboxPayload(answers=[QuestionAnswerItem(selected_indexes=[0])]),
+    )
+    receipt = MailboxReceipt(
+        message_id="mbx_" + "2" * 32,
+        sender=person,
+        recipient=request.recipient,
+        stage="delivered",
+        created_at=datetime.now(UTC),
+    )
+
+    rendered = MailboxEnvelope.render(receipt, request)
+    assert rendered.count("</grove-mailbox>") == 1
+    assert "<10%>" not in rendered
+
+    payload = json.loads(rendered.splitlines()[1])
+    assert payload["protocol"] == "grove.mailbox/1"
+    assert payload["kind"] == "peer-message"
+    assert payload["trust"] == PERSON_TRUST_NOTICE
+    assert payload["inbox"] == {"answers": [{"selected_indexes": [0]}]}
+    expected_cli = f"--from {TERMINAL} --from-agent reviewer --to {person.user_id}"
+    assert expected_cli in payload["reply"]["cli"]
+    assert f"--in-reply-to {receipt.message_id}" in payload["reply"]["cli"]
+
+    facts = MailboxEnvelope.parse(rendered)
+    assert facts is not None
+    assert facts.sender == person.user_id
+    assert facts.recipient == f"{TERMINAL}/reviewer"
+    assert facts.body == request.body
+
+
+def test_delivery_to_person_stores_files_and_rejects_bad_parent(tmp_path: Path) -> None:
+    """Agent-to-person mail persists files, and an unknown parent is invalid_reference."""
+    store = MailboxStore(tmp_path / "mailbox.sqlite3")
+    delivery, manager = _fleet(store=store)
+    person = HumanMailboxAddress.of("", "local")
+    attached = [MailboxFile(id="a1b2c3d4e5f6", name="report.html", source="artifact")]
+    request = MailboxSendRequest(
+        sender=MailboxAddress(workspace_id=NATIVE),
+        recipient=person,
+        subject="Report ready",
+        body="Attached.",
+        inbox=InboxPayload(artifacts=["a1b2c3d4e5f6"]),
+    )
+
+    receipt = delivery.send(request, files=attached)
+
+    assert receipt.stage == "delivered"
+    assert receipt.message_id is not None
+    assert receipt.files == attached
+    assert manager.sent == []
+    thread = store.thread(person.user_id, receipt.message_id)
+    assert thread is not None
+    assert thread.conversation.workspace_title == "native session"
+    assert thread.messages[0].files == attached
+
+    bad_reply = request.model_copy(update={"in_reply_to": "mbx_" + "9" * 32})
+    refused = delivery.send(bad_reply)
+    assert refused.stage == "rejected"
+    assert refused.reason == "invalid_reference"
+
+
+def test_delivery_without_store_refuses_person_recipient() -> None:
+    """A daemon that holds no inbox refuses mail addressed to a person."""
+    delivery, _ = _fleet(store=None)
+    person = HumanMailboxAddress.of("", "local")
+    request = MailboxSendRequest(
+        sender=MailboxAddress(workspace_id=NATIVE),
+        recipient=person,
+        subject="Hello",
+        body="Anyone home?",
+    )
+
+    receipt = delivery.send(request)
+
+    assert receipt.stage == "rejected"
+    assert receipt.reason == "not_live"
+    assert "keeps no mail" in (receipt.detail or "")
+
+
+def test_a_node_keeps_mail_only_for_the_people_its_own_provider_signs_in() -> None:
+    """The realm at the front of the id decides, with no directory read."""
+    issuer = "https://id.example.com"
+    alice = HumanMailboxAddress.of(issuer, "alice").user_id
+    host = HumanMailboxAddress.of("", "local").user_id
+
+    assert MailboxHome().keeps(alice) and MailboxHome().keeps(host)
+    node = MailboxHome(node=True, issuer=issuer)
+    assert node.keeps(alice)
+    assert not node.keeps(host)
+    assert not node.keeps(HumanMailboxAddress.of("https://other.example", "alice").user_id)
+    assert not node.keeps(NATIVE)
+    assert not MailboxHome(node=True).keeps(host)
+
+
+def test_person_letter_with_missing_upload_is_refused_before_dispatch() -> None:
+    """Missing uploads fail closed as invalid_reference before send_message runs."""
+    person = HumanMailboxAddress.of("https://id.example.com", "alice")
+    delivery, manager = _fleet()
+    request = MailboxSendRequest(
+        sender=person,
+        recipient=MailboxAddress(workspace_id=TERMINAL),
+        subject="Check this",
+        body="See file.",
+        inbox=InboxPayload(attachments=["deca0123beef"]),
+    )
+
+    refused = delivery.send(request)
+
+    assert refused.stage == "rejected"
+    assert refused.reason == "invalid_reference"
+    assert "deca0123beef" in (refused.detail or "")
+    assert manager.sent == []
+
+    manager.uploads["deca0123beef"] = Attachment(
+        id="deca0123beef", name="notes.txt", path=Path("/tmp/notes.txt"), size=12
+    )
+    delivered = delivery.send(request)
+    assert delivered.stage == "delivered"
+    assert delivered.files == [MailboxFile(id="deca0123beef", name="notes.txt", source="upload")]
+    assert manager.sent_attachments == [["deca0123beef"]]

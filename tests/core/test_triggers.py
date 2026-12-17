@@ -22,6 +22,7 @@ from grove.core.activity import SessionActivity, WorkspaceActivity
 from grove.core.agents.model import AgentActivity, AgentActivityState, AgentSession
 from grove.core.config import TriggerRule, TriggersConfig, load_config
 from grove.core.contracts.mailboxes import MailboxAddress
+from grove.core.contracts.tickets import TicketRef
 from grove.core.contracts.watches import (
     TriggerFireRequest,
     TriggerPredicate,
@@ -31,7 +32,7 @@ from grove.core.contracts.watches import (
 )
 from grove.core.errors import GroveError
 from grove.core.instructions import GroveInstruction
-from grove.core.phase import PhaseReport
+from grove.core.phase import PhaseReport, TicketClaim
 from grove.core.watches.dispatch import TriggerDispatch
 from grove.core.watches.log import WatchLog
 from grove.core.watches.mailbox import MailboxWatchCourier
@@ -186,6 +187,82 @@ def test_a_handed_off_phase_is_not_reminded() -> None:
 def test_a_grove_seeded_bare_scope_is_not_a_report() -> None:
     seeded = PhaseReport.model_validate({"phase": "scope", "updated_at": NOW - timedelta(hours=1)})
     assert _decide(("phase",), _watched(), _seen(phase=seeded)) is None
+
+
+# ─── ticket_phase_missing ───────────────────────────────────────────────────
+
+
+def _ticket(num: str = "2849") -> TicketRef:
+    return TicketRef(provider="github", id=num, kind="pull_request")
+
+
+def test_ticket_phase_missing_fires_when_workspace_past_scope_with_unreported_ticket() -> None:
+    state = _state(ticket_refs=[_ticket("2849")])
+    # Even a 1-minute-old workspace build phase (not stale!) triggers when its
+    # attached ticket still sits at bare seeded scope.
+    phase = PhaseReport(
+        phase="build",
+        note="coding",
+        updated_at=NOW - timedelta(minutes=1),
+        tickets=(TicketClaim(ticket="github:2849", phase="scope"),),
+    )
+    seen = _seen(state=state, phase=phase)
+    firing = _decide(("ticket-phase",), _watched(), seen)
+    assert firing is not None and firing.rule.name == "ticket-phase"
+    text = firing.rule.render(TriggerWatcher.values(seen, NOW))
+    assert "github:2849" in text
+    assert "--ticket" in text
+
+
+def test_ticket_phase_missing_ignores_no_tickets_or_active_ticket_claim() -> None:
+    # No tickets attached -> silent.
+    assert _decide(("ticket-phase",), _watched(), _seen()) is None
+
+    # Multi-ticket workspace where one ticket is actively tracked and another is
+    # legitimately untouched at bare scope -> silent.
+    state = _state(ticket_refs=[_ticket("2849"), _ticket("2850")])
+    phase = PhaseReport(
+        phase="build",
+        note="working 2849",
+        updated_at=NOW - timedelta(minutes=1),
+        tickets=(
+            TicketClaim(ticket="github:2849", phase="build", note="in progress"),
+            TicketClaim(ticket="github:2850", phase="scope"),
+        ),
+    )
+    assert _decide(("ticket-phase",), _watched(), _seen(state=state, phase=phase)) is None
+
+
+def test_ticket_phase_missing_waits_during_initial_scope_then_fires_and_respects_cap() -> None:
+    state = _state(ticket_refs=[_ticket("2849")], created_at=NOW - timedelta(minutes=3))
+    scoped = PhaseReport(phase="scope", note="reading", updated_at=NOW - timedelta(minutes=1))
+    # Still within after_minutes of session start while scoping -> do not nag yet.
+    assert (
+        _decide(
+            ("ticket-phase",),
+            _watched(),
+            _seen(state=state, phase=scoped, session_started_at=NOW - timedelta(minutes=3)),
+        )
+        is None
+    )
+    # Past after_minutes with no ticket phase -> fires, spaced, capped at max_sends=2.
+    rule = CATALOG["ticket-phase"]
+    assert rule.max_sends == 2
+    old_seen = _seen(
+        state=_state(ticket_refs=[_ticket("2849")], created_at=NOW - timedelta(minutes=15)),
+        phase=scoped,
+        session_started_at=NOW - timedelta(minutes=15),
+    )
+    predicate, sends = _watched(), 0
+    for minutes in range(0, 45, 5):
+        firing = TriggerWatcher.decide(
+            predicate, old_seen, (rule,), now=NOW + timedelta(minutes=minutes)
+        )
+        if firing is not None:
+            sends += 1
+            predicate = firing.predicate
+        predicate = predicate.model_copy(update={"progress": 10})
+    assert sends == 2
 
 
 # ─── compaction ─────────────────────────────────────────────────────────────
@@ -453,11 +530,12 @@ def test_every_selector_field_narrows(target: TriggerTarget, hit: bool) -> None:
 # ─── the catalog and its cascade ────────────────────────────────────────────
 
 
-def test_the_packaged_catalog_ships_the_five_rules_in_order() -> None:
+def test_the_packaged_catalog_ships_the_six_rules_in_order() -> None:
     assert [(r.name, r.when) for r in CATALOG.values()] == [
         ("start", "session_start"),
         ("compaction", "compaction"),
         ("phase", "phase_stale"),
+        ("ticket-phase", "ticket_phase_missing"),
         ("unnamed", "unnamed"),
         ("moved", "worktree_moved"),
     ]
@@ -527,6 +605,7 @@ def test_the_start_rule_points_at_the_skill_and_reads_placement_rather_than_infe
     record rather than infer it from where it is standing."""
     start = CATALOG["start"]
     assert "working-in-grove" in start.text
+    assert "Inbox" in start.text
     assert "repository root itself" in start.text and "rather than inferring" in start.text
     # Spent on the first turn of every session. The last ~60 words are the
     # feature hint, which carries its own 350-character cap.

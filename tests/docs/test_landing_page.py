@@ -12,6 +12,7 @@ import yaml
 from PIL import Image
 from tools.landing_aura import BAND, FLOOR, LEFT, OUTPUT, RIGHT, AuraField
 from tools.landing_bundle import LandingBundle
+from tools.screenshots.landing import CROPS
 
 ROOT = Path(__file__).parents[2]
 DOCS = ROOT / "docs"
@@ -54,9 +55,8 @@ def test_landing_machine_has_physical_details_and_a_moving_belt() -> None:
 def test_site_root_is_the_landing_page_and_leads_into_the_docs() -> None:
     """A visitor to the published URL meets the landing page, not the sidebar.
 
-    `index.md` is the site root, so this is the page GitHub Pages serves first;
-    its two buttons are the only way into the documentation, and both must
-    point at the docs home rather than past it into a mid-guide page.
+    Documentation leads to the docs home. Get started takes a new user
+    straight to the first workspace guide.
     """
     rendered = (DOCS / "index.md").read_text()
 
@@ -68,7 +68,8 @@ def test_site_root_is_the_landing_page_and_leads_into_the_docs() -> None:
     # At the root, links into the docs are page-relative and land on the home.
     assert 'href="home/"' in rendered
     assert 'href="../"' not in rendered
-    assert 'href="getting-started/"' not in rendered
+    assert 'href="getting-started/">Get started' in rendered
+    assert 'href="home/">Docs</a>' in rendered
     # Old inbound links pointed at the site root's anchors; keep them resolving.
     assert 'id="install"' in rendered
     assert 'id="explore-the-docs"' in rendered
@@ -79,10 +80,12 @@ def test_site_root_is_the_landing_page_and_leads_into_the_docs() -> None:
     readme_links = re.findall(r'<a href="([^"]+)"', supports)
     landing_links = re.findall(r'<li><a href="([^"]+)"', rendered)
     assert landing_links == readme_links, (landing_links, readme_links)
-    landing_marks = re.findall(r'src="logos/support/([a-z-]+)\.png"', rendered)
+    landing_marks = re.findall(r'src="(logos/(?:support|agent-displays)/[a-z-]+\.svg)"', rendered)
     assert len(landing_marks) == len(landing_links) >= 6
     for mark in landing_marks:
-        assert (DOCS / "logos" / "support" / f"{mark}.png").is_file(), mark
+        svg = ElementTree.parse(DOCS / mark).getroot()
+        assert svg.attrib["viewBox"] == "0 0 24 24", mark
+        assert svg.find("{http://www.w3.org/2000/svg}path") is not None, mark
 
 
 @pytest.mark.parametrize("mark", ["slack", "langfuse"])
@@ -141,7 +144,7 @@ def test_github_banners_are_the_landing_page_at_the_sizes_github_wants() -> None
     assert 'src="docs/logos/support/' not in readme
 
 
-def test_landing_hero_reads_title_marks_body_install_actions() -> None:
+def test_landing_hero_reads_title_body_marks_install_actions() -> None:
     """The card installs the PyPI distribution, never the unrelated `grove`.
 
     Each tab's radio has a panel the checked-state CSS reveals, so a tab added
@@ -151,10 +154,10 @@ def test_landing_hero_reads_title_marks_body_install_actions() -> None:
     css = (DOCS / "stylesheets" / "grove-landing.css").read_text()
     title = rendered.index('id="grove-landing-title"')
     support = rendered.index('class="grove-landing__support"')
-    body = rendered.index("Bring your own coding agents")
+    body = rendered.index("<p>", title)
     install = rendered.index('class="grove-landing__install"')
     actions = rendered.index('class="grove-landing__actions"')
-    assert title < support < body < install < actions
+    assert title < body < support < install < actions
     card = rendered[install:actions]
     tools = re.findall(r'id="grove-install-([a-z]+)"', card)
     assert tools == ["uv", "pipx", "pip"]
@@ -179,6 +182,62 @@ def test_landing_hero_reads_title_marks_body_install_actions() -> None:
         assert all(line.startswith("<code>") for line in lines), lines
     assert 'href="getting-started/#install"' in card
     assert rendered.count('id="install"') == 1
+
+
+def test_overview_keeps_the_scene_separate_and_reuses_lazy_product_shots() -> None:
+    source = (DOCS / "index.md").read_text()
+    hero, overview = source.split('<div class="grove-overview dark"', 1)
+    assert "data-grove-factory-canvas" in hero
+    assert overview.count("<section ") == 4
+    assert overview.count('class="ms-btn ') == 1
+    assert 'id="start-building"' in overview
+    for heading in re.findall(r"<h[12]\b[^>]*>(.*?)</h[12]>", source, re.S):
+        assert not re.search(r"\.(?:<br>|</span>|$)", heading)
+    assert 'href="getting-started/">Get started' in overview
+    images = re.findall(r'<img src="(img/landing/[^"]+)"([^>]+)>', overview)
+    assert len(images) == len(CROPS)
+    for src, attrs in images:
+        assert (DOCS / src).is_file()
+        assert 'loading="lazy"' in attrs and 'fetchpriority="low"' in attrs
+        assert 'decoding="async"' in attrs and 'sizes="auto,' in attrs
+        assert src in attrs.split('srcset="', 1)[1].split('"', 1)[0]
+    footer = overview.split("<footer", 1)[1]
+    resources = footer.split('aria-label="Resources"', 1)[1].split("</nav>", 1)[0]
+    assert re.findall(r'href="([^"]+)"', resources) == ["getting-started/#install", "home/"]
+    assert "https://x.com/KrishnaAlagiri" in footer
+    assert "https://github.com/bearlike/Grove" in footer
+    assert "https://thekrishna.in/" in footer
+
+
+def test_landing_srcsets_match_the_generated_lossless_webps() -> None:
+    """The strict link checker does not inspect every srcset candidate."""
+    source = (DOCS / "index.md").read_text()
+    overview = source.split('id="explore-the-docs"', 1)[1]
+    srcsets = re.findall(r'srcset="([^"]+)"', overview)
+    expected = {
+        f"img/landing/{crop.name}-{width}.webp": width
+        for group in CROPS.values()
+        for crop in group
+        for width in crop.widths
+    }
+    found = {}
+    for srcset in srcsets:
+        for candidate in srcset.split(","):
+            name, size = candidate.split()
+            found[name] = int(size.removesuffix("w"))
+    assert found == expected
+    for path, width in expected.items():
+        asset = DOCS / path
+        assert asset.read_bytes()[12:16] == b"VP8L", path
+        with Image.open(asset) as image:
+            assert image.width == width, path
+    assert 'href="img/landing/fleet-full.webp"' in source
+    with Image.open(DOCS / "img/landing/fleet-full.webp") as image:
+        assert image.size == (4800, 2700)
+    assert {p.name for p in (DOCS / "img/landing").glob("*.webp")} == {
+        "fleet-full.webp",
+        *(Path(path).name for path in expected),
+    }
 
 
 def test_documentation_home_keeps_the_theme_kit_layout() -> None:
@@ -228,10 +287,17 @@ def test_landing_scene_uses_only_local_runtime_assets() -> None:
     source = (DOCS / "index.md").read_text()
     runtime = SCRIPTS / "vendor" / "three.module.js"
 
-    assert re.search(
-        r'<script type="module" src="javascripts/grove-factory\.min\.js(\?v=\d+)?"></script>',
-        source,
-    )
+    assert 'src="javascripts/grove-landing.js' in source
+    assert 'src="javascripts/grove-factory.min.js' not in source
+    loader = (SCRIPTS / "grove-landing.js").read_text()
+    assert 'import("./grove-factory.min.js' in loader
+    for name in ("factory.webp", "factory-mobile.webp"):
+        poster = DOCS / "img" / "banners" / name
+        assert f"img/banners/{name}" in source
+        assert poster.stat().st_size < 150_000
+        with Image.open(poster) as frame:
+            assert frame.format == "WEBP" and frame.width >= 720
+            assert frame.convert("L").getextrema()[1] > 180
     assert runtime.is_file()
     assert (runtime.parent / "three.core.js").is_file()
     assert "from './three.core.js'" in runtime.read_text()
@@ -271,13 +337,8 @@ def test_landing_bundle_is_built_from_the_current_sources() -> None:
     assert {"grove-factory.js", "factory/scene.js", "vendor/three.core.js"} <= inputs
 
 
-def test_landing_page_defers_the_docs_themes_cdn_libraries() -> None:
-    """The landing page prefetches the theme's CDN libraries instead of running them.
-
-    Mermaid alone is 3.5 MB and nothing on this page uses it. Prefetching keeps
-    the documentation pages the visitor opens next warm without making the
-    landing page download, parse and execute libraries it never calls.
-    """
+def test_landing_page_skips_unused_downloads() -> None:
+    """Even prefetches compete with the poster on a slow connection."""
     front_matter = (DOCS / "index.md").read_text().split("---", 2)[1]
     assert yaml.safe_load(front_matter)["defer_vendor_scripts"] is True
     config = yaml.safe_load((ROOT / "mkdocs.yml").read_text().replace("!!python/name:", ""))
@@ -286,13 +347,17 @@ def test_landing_page_defers_the_docs_themes_cdn_libraries() -> None:
     html = """<link href="https://cdn.example/swiper.css" rel="stylesheet"/>
 <link href="css/local.css" rel="stylesheet"/>
 <script src="https://unpkg.example/mermaid.min.js"></script>
-<script integrity="sha384-x" src="js/mermaid-init.js"></script>"""
+<script src="search/main.js"></script>
+<script integrity="sha384-x" src="js/mermaid-init-v2.js"></script>
+<script integrity="sha384-y" src="js/search-enhance.js"></script>"""
     deferred = defer_vendor_scripts.defer(html)
-    assert '<link rel="prefetch" href="https://cdn.example/swiper.css">' in deferred
-    assert '<link rel="prefetch" href="https://unpkg.example/mermaid.min.js">' in deferred
-    # Same-origin assets are untouched: the theme's own glue stays in place.
+    assert "cdn.example" not in deferred and "unpkg.example" not in deferred
+    assert "search/main.js" not in deferred
+    assert "search/main.js" in (SCRIPTS / "grove-landing.js").read_text()
+    # Keep search controls and local styling but skip documentation renderers.
     assert '<link href="css/local.css" rel="stylesheet"/>' in deferred
-    assert '<script integrity="sha384-x" src="js/mermaid-init.js"></script>' in deferred
+    assert "mermaid-init-v2.js" not in deferred
+    assert '<script integrity="sha384-y" src="js/search-enhance.js"></script>' in deferred
     assert '<script src="https://' not in deferred
 
     class Page:
@@ -378,25 +443,18 @@ def test_landing_scene_has_no_cool_light_and_neutral_machine() -> None:
     assert max(red, green, blue) - min(red, green, blue) < 12, "the shell is tinted"
 
 
-def test_landing_aura_is_the_generated_field_and_grain_is_fine() -> None:
-    """The aura is the committed field the tool renders, masked and layered.
-
-    The field is synthesized from measured profiles, so the committed PNG must
-    be exactly what the tool produces, or the reference and the page drift.
-    """
+def test_landing_keeps_decorative_art_off_the_page() -> None:
+    """Keep the original banner artwork reproducible but off the page."""
     committed = Image.open(ROOT / OUTPUT).convert("RGB")
     assert committed.tobytes() == AuraField.render().tobytes()
     css = (DOCS / "stylesheets" / "grove-landing.css").read_text()
     rendered = (DOCS / "index.md").read_text()
-    assert 'url("../img/landing/aura.png")' in css
-    assert 'class="grove-landing__aura"' in rendered
+    assert "aura.png" not in css and "radial-gradient" not in css
+    assert 'class="grove-landing__aura"' not in rendered
     assert 'class="grove-landing__grain"' in rendered
-    # Set dressing is still. Only the robots and the coil tops move, so no
-    # CSS animation anywhere on the page competes with the scene for the GPU.
-    assert "aura-drift" not in rendered and "aura-drift" not in css
-    assert "@keyframes" not in css and "animation:" not in css
-    # The accent word carries the underline, not the whole headline.
-    assert 'One software <span class="grove-landing__mark">factory</span>.' in rendered
+    assert "factory-mesh.svg" not in css + rendered
+    assert "grove-route" not in css + rendered
+    assert "@keyframes" not in css
 
 
 def test_landing_background_and_aura_settle_to_neutral_black() -> None:
@@ -418,100 +476,75 @@ def test_landing_background_and_aura_settle_to_neutral_black() -> None:
     assert opacity is not None and float(opacity.group(1)) <= 0.02
 
 
-def test_landing_controls_share_light_text_on_machined_dark_surfaces() -> None:
+def test_landing_actions_use_the_docs_button_hierarchy() -> None:
+    source = (DOCS / "index.md").read_text()
     css = (DOCS / "stylesheets" / "grove-landing.css").read_text()
-    assert "--factory-control:" in css
-    assert "--factory-control-edge:" in css
-    assert "--factory-control-height: 2rem;" in css
-    assert "font-size: var(--factory-control-font-size);" in css
-    assert "color: #1c0c08" not in css
-    assert "border-radius: 999px" not in css
-    assert ".grove-landing__button--primary::before" in css
-    assert ".grove-landing__nav-cta::before" in css
+    # The sticky header must outlive the hero's clipped scroll boundary.
+    header, hero = source.split('<div class="grove-landing dark"', 1)
+    assert 'class="grove-landing__header dark"' in header and "</header>" in header
+    assert "data-grove-factory-canvas" in hero
+    nav = header.split("<nav ", 1)[1].split("</nav>", 1)[0]
+    actions = source.split('class="grove-landing__actions"', 1)[1].split("</div>", 1)[0]
+    for group, secondary in [(nav, "ghost"), (actions, "secondary")]:
+        assert group.count('class="ms-btn ms-btn--primary"') == 1
+        assert f'class="ms-btn ms-btn--{secondary}' in group
+        assert 'href="https://github.com/bearlike/Grove"' in group
+    assert 'href="home/"' in actions and "Documentation</a>" in actions
     assert ":focus-visible" in css
-    assert ".grove-landing__support a::after" in css
-    frame = css.split(".grove-landing__support a {", 1)[1].split("}", 1)[0]
-    artwork = css.split(".grove-landing__support img {", 1)[1].split("}", 1)[0]
-    assert "padding: 0;" in frame
-    assert "object-fit: cover;" in artwork
+    assert "prefers-reduced-motion: reduce" in css
+
+
+def test_landing_marks_have_accessible_names_and_reuse_the_agent_displays() -> None:
     source = (DOCS / "index.md").read_text()
-    assert source.count('<span class="grove-landing__button-icon">') == source.count("<svg") > 0
-    assert "Documentation</a>" in source
-    # Every tile carries its window and its surface. The total is the README's
-    # Supports row, so adding a supported tool never needs this line edited.
-    readme = (ROOT / "README.md").read_text()
-    supports = readme.split("<strong>Supports</strong>", 1)[1].split("</p>", 1)[0]
-    assert (
-        source.count('class="grove-landing__support-window"')
-        == source.count("--support-surface:")
-        == supports.count("<a href=")
-    )
-    assert "width: 112%;" in artwork and "max-width: none;" in artwork
-    assert "border: 2px solid var(--factory-control-edge);" in css
-    assert all("inset" not in shadow for shadow in re.findall(r"box-shadow:\s*([^;]+)", css))
-    assert "align-self: stretch;" in css
+    row = source.split('class="grove-landing__support"', 1)[1].split("</ul>", 1)[0]
+    names = re.findall(r'<a [^>]*aria-label="([^"]+)"', row)
+    assert len(set(names)) == row.count("<li>")
+    assert names[:3] == ["Claude Code", "Codex", "OpenCode"]
+    assert row.count('src="logos/agent-displays/') == 3
+    assert row.count('alt=""') == len(names)
 
 
-def test_landing_mesh_is_subtle_decorative_and_respects_reduced_motion() -> None:
+def test_inbox_leads_collaboration_with_the_mailbox_in_view() -> None:
     source = (DOCS / "index.md").read_text()
-    css = (DOCS / "stylesheets" / "grove-landing.css").read_text()
-    assert 'class="grove-landing__mesh" aria-hidden="true"' in source
-    asset = DOCS / "img" / "landing" / "factory-mesh.svg"
-    assert asset.is_file()
-    svg = ElementTree.parse(asset).getroot()
-    assert svg.attrib["viewBox"] == "0 0 1600 1000"
-    rows = svg.findall(".//{http://www.w3.org/2000/svg}path[@class='mesh-row']")
-    assert len(rows) >= 16
-    motion = svg.find("{http://www.w3.org/2000/svg}style")
-    assert motion is not None and motion.text is not None
-    # The drawing is still: every animation step repainted this whole
-    # full-viewport document, and nothing but the scene is meant to move.
-    assert "animation" not in motion.text and "@keyframes" not in motion.text
-    assert "--next-row" not in asset.read_text() and "--delay" not in asset.read_text()
-    # The edge fade is the page's composited CSS mask, never an SVG mask.
-    assert svg.find(".//{http://www.w3.org/2000/svg}mask") is None
-    assert len(svg.findall(".//{http://www.w3.org/2000/svg}path[@class='mesh-stream']")) >= 5
-    assert '<object data="img/landing/factory-mesh.svg?v=5"' in source
-    assert svg.attrib["preserveAspectRatio"] == "xMidYMid slice"
-    mesh = css.split(".grove-landing__mesh {", 1)[1].split("}", 1)[0]
-    opacity = re.search(r"opacity:\s*([\d.]+)", mesh)
-    assert opacity is not None and float(opacity.group(1)) <= 0.16
-    assert 'url("../img/landing/factory-mesh.svg")' not in mesh
-    assert ".grove-landing__mesh object" in css
-    assert "pointer-events: none" in mesh
-    assert "grove-mesh-flow" not in css
+    section = source.split('aria-labelledby="collaboration"', 1)[1].split("</section>", 1)[0]
+    grid = section.split('class="grove-columns grove-review"')[1]
+    assert re.findall(r'<a href="([^"]+)"', grid) == [
+        "features-inbox/",
+        "features-ticket-providers/",
+        "features-attachments/",
+        "features-diagrams/",
+    ]
+    lead = grid.split("</a>", 1)[0]
+    assert 'src="img/landing/inbox-' in lead
+    assert 'srcset="img/landing/inbox-mobile-' in lead
+    assert 'alt="Grove Inbox' in lead
+    assert grid.count("<h3>") == 4
 
 
-def test_landing_typography_uses_the_themes_current_hero_roles() -> None:
-    """Use the theme's loaded families and its display face's real weight."""
+def test_landing_uses_one_sans_family_and_reserves_mono_for_commands() -> None:
     css = (DOCS / "stylesheets" / "grove-landing.css").read_text()
-    heading = re.search(r"\.grove-landing__copy h1\s*\{[^}]*font-family:[^}]+\}", css)
-    assert heading is not None
-    assert "font-family: var(--font-display);" in heading.group()
-    assert "font-weight: 400;" in heading.group()
-    assert "font-synthesis: none;" in heading.group()
-    paragraph = css.split(".grove-landing__copy p {", 1)[1].split("}", 1)[0]
-    assert "font-family: var(--font-body);" in paragraph
+    banner = (ROOT / "tools" / "landing_banners.mjs").read_text()
     assert "font-family: var(--font-sans);" in css
-    assert ".grove-landing__nav .grove-landing__nav-link { display: none; }" in css
-    assert "IBM Plex Serif" not in css
+    assert "font-synthesis: none;" in css
+    assert "--font-display" not in css + banner and "--font-body" not in css + banner
+    commands = css.split(".grove-landing__install-panel {", 1)[1].split("}", 1)[0]
+    assert "var(--font-mono)" in commands and css.count("var(--font-mono)") == 1
+    buttons = css.split(") .ms-btn {", 1)[1].split("}", 1)[0]
+    assert "border-radius: var(--pill);" in buttons
+    assert "min-height: var(--control-height);" in buttons
+    assert "font-size: var(--ui-size);" in buttons
 
 
-@pytest.mark.parametrize("control", ["nav-link", "nav-pill", "nav-cta", "button"])
-def test_landing_control_typography_matches_navigation(control: str) -> None:
-    """A boxed action must not silently switch from the navigation's display role."""
-    css = (DOCS / "stylesheets" / "grove-landing.css").read_text()
-    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
-    declarations = {}
-    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
-        if f".grove-landing__{control}" in {s.strip() for s in selectors.split(",")}:
-            declarations.update(re.findall(r"([\w-]+):\s*([^;]+);", body))
-    assert declarations["font-family"] == "var(--font-display)"
-    assert declarations["font-size"] == "var(--factory-control-font-size)"
-    assert declarations["font-weight"] == "400"
-    assert declarations["font-synthesis"] == "none"
-    assert declarations["line-height"] == "var(--leading-ui)"
-    assert declarations["letter-spacing"] == "normal"
+def test_landing_copy_selects_only_runnable_commands() -> None:
+    """The clipboard and manual selection both use the entire visible panel."""
+    source = (DOCS / "index.md").read_text()
+    assert 'src="javascripts/grove-install.js"' in source
+    assert 'aria-label="Copy both commands" hidden' in source
+    for tool in ("uv", "pipx", "pip"):
+        panel = source.split(f'data-install="{tool}">', 1)[1].split("</pre>", 1)[0]
+        commands = re.findall(r"<code>(.*?)</code>", panel)
+        assert panel == "\n".join(f"<code>{line}</code>" for line in commands)
+        assert "$" not in panel and "#" not in panel
 
 
 def test_landing_aura_is_a_solar_ramp_that_only_darkens() -> None:
@@ -548,6 +581,7 @@ def test_home_and_overview_keep_the_shared_readme_pitch() -> None:
         "features-containers.md": "features-containers/",
         "features-attachments.md": "features-attachments/",
         "features-diagrams.md": "features-diagrams/",
+        "features-inbox.md": "features-inbox/",
         "issue-ops.md": "issue-ops/",
         "features-slack.md": "features-slack/",
     }

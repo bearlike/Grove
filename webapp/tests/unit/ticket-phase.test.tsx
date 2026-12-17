@@ -111,7 +111,9 @@ describe("a ticket row", () => {
     expect(html).toContain("text-success");
     expect(html).toContain('data-testid="ticket-claim"');
     expect(html).toContain('data-testid="phase-badge"');
-    expect(html).toContain("Step 3 of 6");
+    // The badge is the whole claim; a second line restating its step is gone.
+    expect(html).toContain("3/6");
+    expect(html).not.toContain("Step 3 of 6");
   });
 
   it("calls a missing agent claim not reported, rather than inventing scope", () => {

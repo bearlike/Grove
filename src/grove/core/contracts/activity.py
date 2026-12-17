@@ -706,6 +706,9 @@ class DashboardEvent(BaseModel):
         "heartbeat",
         "catalog_changed",
         "workspace_source_changed",
+        # A person's mail changed. ``detail["user_id"]`` names whose, and the
+        # frame carries no mail: a client that is somebody else ignores it.
+        "mailbox_changed",
     ]
     seq: int
     workspace_id: str | None = None

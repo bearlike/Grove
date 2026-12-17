@@ -46,7 +46,12 @@ const reference = {
   "surface-rail": 19,
   "surface-raised": 36,
   "surface-selected": 63,
-  "border-source": 48,
+  // Hierarchical dark border ladder: outer panel/dialog #4c4c4c (76) → top-level
+  // card/section #3f3f3f (63) → nested subgroup #353535 (53) → inner row/seam #2e2e2e (46).
+  "border-outer": 76,
+  "border-source": 63,
+  "border-nested": 53,
+  "border-subtle": 46,
 };
 
 describe("dark card backgrounds", () => {

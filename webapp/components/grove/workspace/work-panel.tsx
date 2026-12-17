@@ -9,6 +9,7 @@ import {
   PanelTopIcon,
   RadioIcon,
   SlidersHorizontalIcon,
+  StickyNoteIcon,
   TerminalIcon,
   WorkflowIcon,
 } from "lucide-react";
@@ -61,6 +62,9 @@ const InfoTab = dynamic(() => import("./info-tab").then((m) => m.InfoTab), {
   loading: TabFallback,
 });
 const ControlsTab = dynamic(() => import("./controls-tab").then((m) => m.ControlsTab), {
+  loading: TabFallback,
+});
+const NotesTab = dynamic(() => import("./notes-tab").then((m) => m.NotesTab), {
   loading: TabFallback,
 });
 const DiagramTab = dynamic(() => import("./diagram-tab").then((m) => m.DiagramTab), {
@@ -149,8 +153,8 @@ export function WorkPanel({
 }) {
   const panels = useWorkspacePanels(privileged?.peek.state.id ?? null);
   const diagram = privileged ? diagramOf(privileged.peek.state) : null;
-  // Order is the census's, never the caller's — a subset cannot reorder the
-  // strip, and a seventh tab lands in the right place for both audiences at once.
+  // Order is the census's, never the caller's: a subset cannot reorder the
+  // strip, and a new tab lands in the right place for both audiences at once.
   const offered = offeredPanelTabs(privileged !== undefined, diagram !== null);
   const panelTabs = privileged ? (panels.data ?? []) : [];
   // Falls back against what is OFFERED, not against the whole census: Diagram
@@ -234,6 +238,9 @@ export function WorkPanel({
               canInterrupt={privileged.canInterrupt}
             />
           </TabsContent>
+          <TabsContent value="notes" className="flex min-h-0 flex-1 flex-col">
+            <NotesTab workspaceId={privileged.peek.state.id} />
+          </TabsContent>
           {/* Keep editable iframe drafts alive, not visible. Radix forceMount
               makes Presence true even for an inactive tab, so its built-in
               hidden flag stays false. Explicit hiding must own layout; inert
@@ -276,7 +283,7 @@ export function WorkPanel({
 /**
  * How each tab presents itself. A `Record` over the union, NOT a second list of
  * tab names: the order and the census both live in `PANEL_TAB_VALUES`
- * (`./selectors`), so a sixth tab added there without an entry here fails to
+ * (`./selectors`), so a new tab added there without an entry here fails to
  * compile rather than silently missing from the strip. The same "total by
  * construction" shape `selectors.ts` already uses for its ticket-state maps.
  */
@@ -288,6 +295,7 @@ const TAB_CHROME: Record<PanelTab, { label: string; Icon: LucideIcon }> = {
   files: { label: "Files", Icon: FileDiffIcon },
   info: { label: "Info", Icon: InfoIcon },
   controls: { label: "Controls", Icon: SlidersHorizontalIcon },
+  notes: { label: "Notes", Icon: StickyNoteIcon },
 };
 
 /**

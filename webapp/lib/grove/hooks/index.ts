@@ -13,7 +13,31 @@ export { usePublicDiff, usePublicTurns, usePublicWorkspace } from "./public";
 export { groveKeys } from "./keys";
 export { ToolBodyProvider, useToolBody, useToolBodySource } from "./tool-body";
 export type { ToolBodySource } from "./tool-body";
-export { useArtifactContent, useAttachArtifact, useAttachmentContent, useDetachArtifact } from "./artifacts";
+export {
+  useArtifactAutoRefresh,
+  useArtifactContent,
+  useArtifactTimes,
+  useAttachArtifact,
+  useAttachmentContent,
+  useDetachArtifact,
+  useSetArtifactPin,
+} from "./artifacts";
+export {
+  useAttachNoteFile,
+  useDeleteNote,
+  useDetachNoteFile,
+  useNoteFileContent,
+  useNotes,
+  useSaveNote,
+} from "./notes";
+export {
+  useComposeInbox,
+  useInboxList,
+  useInboxThread,
+  useInboxUnread,
+  useModifyInbox,
+  useReplyInbox,
+} from "./inbox";
 export { useGallery, useGalleryDocument, useGalleryPreview, useSaveGalleryPreview } from "./gallery";
 export { useAddProject, useProjectCandidates } from "./projects";
 export type { AddProjectRequest } from "./projects";

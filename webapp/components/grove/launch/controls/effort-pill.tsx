@@ -5,9 +5,8 @@ import { useMemo, type ReactNode } from "react";
 import { EffortMark } from "@/components/grove/effort-icon";
 import { ModelMenuRule } from "@/components/grove/model-menu";
 import { LaunchPill, type LaunchPillOption } from "../control-pill";
-import { useLaunchControls, useLaunchRepo, useLaunchProblem } from "../launch-state";
+import { useLaunchControls, useLaunchProblem } from "../launch-state";
 import { effortLabel } from "@/lib/grove/adapters/launch";
-import { useAgents, useWorkspaceDefaults } from "@/lib/grove/hooks";
 
 // Picker-only, never sent: the levels are lowercase words, so a leading dash
 // cannot collide with one, the same rule the model pill's Custom row follows.
@@ -21,15 +20,9 @@ const AGENT_DEFAULT_OPTION = "-default";
  * value it sent. "Agent default" is a value, exactly like the model pill's, and
  * it is what an omitted `effort` produces.
  */
-export function EffortPill(): ReactNode {
+export function EffortPill({ efforts }: { readonly efforts: readonly string[] }): ReactNode {
   const { values, set } = useLaunchControls();
-  const repo = useLaunchRepo();
   const problem = useLaunchProblem("effort");
-  const agents = useAgents(repo);
-  const defaults = useWorkspaceDefaults(repo);
-  // `defaults.agent` is the engine's resolved agent (#1093), never a guess.
-  const agentName = values.agentName ?? defaults.data?.agent ?? null;
-  const efforts = agents.data?.find((agent) => agent.name === agentName)?.efforts ?? [];
   const options = useMemo<readonly LaunchPillOption[]>(
     () => [
       {

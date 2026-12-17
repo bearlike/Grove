@@ -74,6 +74,7 @@ import { lastActivityAt, nodeLabel } from "@/lib/grove/adapters";
 export function fleetRows(snapshot: DashboardSnapshotView | undefined): FleetRow[] {
   return (snapshot?.projects ?? []).flatMap((project) => {
     const node = nodeLabel(snapshot, project.node);
+    const nodeIsHost = node !== null && project.node == null;
     const projectKey = nodeKey(project.node, project.repo_root);
     return project.workspaces.map((workspace) => ({
       workspace,
@@ -81,6 +82,7 @@ export function fleetRows(snapshot: DashboardSnapshotView | undefined): FleetRow
       repoRoot: project.repo_root,
       projectKey,
       node,
+      ...(nodeIsHost ? { nodeIsHost: true } : {}),
     }));
   });
 }
@@ -212,6 +214,8 @@ export interface FleetGroup {
   readonly repoName: string | null;
   /** The node holding the group's checkout, when the fleet spans more than one. */
   readonly node: string | null;
+  /** True when `node` is this host (the hub) rather than a remote node. */
+  readonly nodeIsHost?: boolean;
   readonly rows: FleetRow[];
 }
 
@@ -222,12 +226,10 @@ export interface FleetGroup {
  * by that root (on its node) keeps them together while a project-name collision
  * remains two distinct groups, as does one repository checked out on two nodes.
  *
- * Groups take the order of their FIRST row, i.e. the project whose newest
- * workspace moved most recently leads. They were alphabetical, and the rail
- * groups by default, so a workspace that had just replied could sit below a
- * stale one in a project whose name sorts first — the reported "most recent
- * is not at the top" (#919). Map insertion order over sorted rows is that
- * order already.
+ * Within one node, groups take the order of their FIRST row (most recently
+ * active project first, #919). Across a federation, groups are clustered by
+ * node with this host first and remote nodes below (ordered by each node's
+ * most recent activity), so local projects stay together at the top.
  */
 export function fleetGroups(
   rows: readonly FleetRow[],
@@ -245,12 +247,27 @@ export function fleetGroups(
         key: row.projectKey,
         repoName: row.repoName,
         node: row.node,
+        ...(row.nodeIsHost ? { nodeIsHost: true } : {}),
         rows: [row],
       });
     }
   }
 
-  return [...groups.values()];
+  const list = [...groups.values()];
+  if (!list.some((group) => group.node !== null)) return list;
+
+  // Cluster by node: this host's projects first, then each remote node's
+  // projects together, keeping recency order inside each node and across remotes.
+  const host: FleetGroup[] = [];
+  const remote = new Map<string, FleetGroup[]>();
+  for (const group of list) {
+    if (group.nodeIsHost) host.push(group);
+    else {
+      const key = group.node ?? "";
+      remote.set(key, [...(remote.get(key) ?? []), group]);
+    }
+  }
+  return [...host, ...[...remote.values()].flat()];
 }
 
 /** How many criteria are doing work — the number the filter button badges. */
@@ -286,7 +303,7 @@ export interface FleetFacets {
     readonly count: number;
   }[];
   /** The nodes the fleet spans; empty when it is one machine. */
-  readonly nodes: readonly { readonly node: string; readonly count: number }[];
+  readonly nodes: readonly { readonly node: string; readonly host: boolean; readonly count: number }[];
   /** Where agents run on their node, in the engine's own order. */
   readonly runtimes: readonly { readonly runtime: Runtime; readonly count: number }[];
   readonly attention: number;
@@ -331,7 +348,11 @@ export function fleetFacets(rows: readonly FleetRow[]): FleetFacets {
     nodes: facetCounts(
       rows.filter((row) => row.node !== null),
       (row) => ({ id: row.node as string, label: row.node as string }),
-    ).map(({ id, count }) => ({ node: id, count })),
+    ).map(({ id, count }) => ({
+      node: id,
+      host: rows.some((row) => row.node === id && row.nodeIsHost === true),
+      count,
+    })),
     runtimes: facetCounts(rows, (row) => ({
       id: row.workspace.state.runtime,
       label: row.workspace.state.runtime,

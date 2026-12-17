@@ -10,9 +10,11 @@
 export {
   artifactDetail,
   artifactFaviconUrl,
+  artifactHref,
   artifactIsDiagram,
   artifactName,
   artifactViewerType,
+  artifactsInOrder,
 } from "./artifacts";
 export {
   applyDashboardEvent,
@@ -62,8 +64,9 @@ export type {
 } from "./attachments";
 
 export { baseBranchOf } from "./branch";
-export { counterpartProject, fleetNodes, nodeLabel } from "./nodes";
+export { counterpartProject, fleetNodes, nodeLabel, nodeTone } from "./nodes";
 export type { FleetNode } from "./nodes";
+export { NOTE_TINTS, noteTints, toggleTask } from "./notes";
 
 export {
   configureMessage,
@@ -235,4 +238,57 @@ export type {
 } from "./footer";
 
 export { isAwaited, listedWatches, orderWatches, watchSubject } from "./watches";
+
+export {
+  areAllQuestionsAnswered,
+  answerLetterFor,
+  buildAnswerItems,
+  buildMailRecipients,
+  conversationBelongsInDrafts,
+  conversationHasParticipation,
+  conversationShowsReplyArrow,
+  conversationShowsSentPrefix,
+  DEFAULT_BODY_LIMIT_BYTES,
+  displayLabels,
+  filterRecipients,
+  formatMailFileSize,
+  hasDuplicateRecipientTitle,
+  isConversationUnread,
+  isHighPriority,
+  isQuestionAnswered,
+  isQuestionStaleError,
+  isWorkspaceAddress,
+  lastDisplayedMessageId,
+  linkifyPlainText,
+  MAIL_VIEWS,
+  mailboxAddressKey,
+  mailFileCountError,
+  MAX_MAIL_FILES,
+  MAX_MAIL_SUBJECT,
+  openQuestionMessage,
+  pairAnswersWithQuestions,
+  parseMailView,
+  PRIORITY_HIGH_LABEL,
+  QUESTION_STALE_CODE,
+  questionLetterFor,
+  receiptMessage,
+  recipientForConversation,
+  recommendedOptionLabel,
+  REMOTE_FILE_HINT,
+  sameMailboxAddress,
+  senderInitials,
+  senderToneIndex,
+  sortConversations,
+  STALE_QUESTION_MESSAGE,
+  utf8ByteLength,
+} from "./inbox";
+export type {
+  MailRecipient,
+  MailView,
+  PairedAnswer,
+  QuestionPick,
+  SendOutcomeMessage,
+  ServerMailView,
+  TextSegment,
+} from "./inbox";
 

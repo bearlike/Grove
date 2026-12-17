@@ -22,7 +22,7 @@ import { nodeKey } from "@/lib/grove/api";
  * everywhere else there is no choice to offer. The hosts come from the fleet
  * the app already holds, so this costs no request.
  */
-export function NodePill(): ReactNode {
+export function useNodePill(): { label: string; row: ReactNode } | null {
   const { values, set } = useLaunchControls();
   const { snapshot } = useFleetStream();
   const hosts = useMemo(() => fleetNodes(snapshot), [snapshot]);
@@ -43,8 +43,9 @@ export function NodePill(): ReactNode {
   const repoName =
     current?.projects.find((project) => project.cwd === values.selectedProjectCwd)?.repo_name ?? null;
 
-  return (
+  const row = (
     <LaunchPill
+      row="Node"
       kind="node"
       ariaLabel="Node"
       value={nodeKey(values.node, "")}
@@ -58,4 +59,5 @@ export function NodePill(): ReactNode {
       }}
     />
   );
+  return { label: current?.name ?? "Node", row };
 }

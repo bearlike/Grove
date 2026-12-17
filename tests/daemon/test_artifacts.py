@@ -58,6 +58,41 @@ def test_attach_read_and_detach_a_file(daemon: tuple[TestClient, Path]) -> None:
     assert gone.json()["detail"]["error"] == "artifact_unavailable"
 
 
+def test_an_unchanged_file_answers_304_and_delete_file_removes_it(
+    daemon: tuple[TestClient, Path],
+) -> None:
+    client, repo_root = daemon
+    plan = repo_root / "plan.md"
+    plan.write_text("v1", encoding="utf-8")
+    (ref,) = client.post("/workspaces/ws1/artifacts", json={"target": str(plan)}).json()[
+        "artifact_refs"
+    ]
+    url = f"/workspaces/ws1/artifacts/{ref['id']}/content"
+
+    (listed,) = client.get("/workspaces/ws1/artifacts").json()
+    assert (listed["id"], listed["modified_at"] is not None) == (ref["id"], True)
+
+    pin = f"/workspaces/ws1/artifacts/{ref['id']}/pin"
+    assert client.put(pin).json()["artifact_pins"] == [ref["id"]]
+    assert client.delete(pin).json()["artifact_pins"] == []
+    assert client.put("/workspaces/ws1/artifacts/000000000000/pin").status_code == 404
+
+    etag = client.get(url).headers["etag"]
+    unchanged = client.get(url, headers={"If-None-Match": etag})
+    assert (unchanged.status_code, unchanged.content) == (304, b"")
+
+    plan.write_text("version two", encoding="utf-8")
+    changed = client.get(url, headers={"If-None-Match": etag})
+    assert (changed.status_code, changed.content) == (200, b"version two")
+    assert changed.headers["etag"] != etag
+
+    gone = client.delete(
+        "/workspaces/ws1/artifacts", params={"ref": ref["id"], "delete_file": True}
+    )
+    assert gone.json()["artifact_refs"] == []
+    assert not plan.exists()
+
+
 def test_a_link_attaches_and_has_no_content(daemon: tuple[TestClient, Path]) -> None:
     client, _repo_root = daemon
     attached = client.post("/workspaces/ws1/artifacts", json={"target": "https://example.com/d"})

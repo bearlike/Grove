@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { DEMO_PROMPTS, ISSUE_OPS_PROMPT, ONBOARDING_STEPS } from "@/components/grove/onboarding/steps";
-import { DEMO_STATE, DEMO_TURNS, demoBoardSnapshot } from "@/components/grove/onboarding/demo-workspace";
+import {
+  DEMO_INBOX_THREAD_ID,
+  DEMO_INBOX_THREADS,
+  DEMO_STATE,
+  DEMO_TURNS,
+  demoBoardSnapshot,
+  demoInboxList,
+} from "@/components/grove/onboarding/demo-workspace";
 import { columnOf } from "@/components/grove/fleet/kanban";
 import { fleetRows } from "@/components/grove/fleet/filter";
 import { code } from "./_source";
@@ -34,7 +41,7 @@ const ANCHORS = new Set<string>([
   ...Array.from(SOURCE.matchAll(/data-testid=\{LAUNCH_TESTIDS\.(\w+)\}/g), (match) => `launch-${match[1]!}`),
   ...Array.from(SOURCE.matchAll(/data-slot="([a-z-]+)"/g), (match) => `slot-${match[1]!}`),
   ...Array.from(SOURCE.matchAll(/kind="([a-z]+)"/g), (match) => `pill-${match[1]!}`),
-  ...["terminal", "trajectory", "info", "changes", "files", "controls", "diagram"].map((tab) => `work-panel-tab-${tab}`),
+  ...["terminal", "trajectory", "info", "changes", "files", "controls", "notes", "diagram"].map((tab) => `work-panel-tab-${tab}`),
 ]);
 
 const LAUNCH_VALUES = new Set(
@@ -96,12 +103,24 @@ describe("onboarding steps", () => {
     expect(ISSUE_OPS_PROMPT).toContain("Grove diagram tools");
   });
 
-  it("is thirteen stops, and changes page once per subject", () => {
-    expect(ALL).toHaveLength(13);
-    // Landing, then the workspace, then the rail and the board: no route is
-    // returned to once left, so the reader never switches context twice.
+  it("ends with a completion card and changes page once per subject", () => {
+    expect(ALL).toHaveLength(15);
+    expect(ALL[8]?.demand).toEqual({ kind: "work-tab", tab: "info" });
+    expect(ALL.at(-1)?.scene).toBeNull();
+    // Landing, then the workspace, then Inbox, then the rail and the board:
+    // no route is returned to once left, so the reader never switches context twice.
     const routes = ALL.map((step) => step.route).filter((route, index, all) => route !== all[index - 1]);
-    expect(routes).toEqual(["landing", "workspace", "any", "fleet"]);
+    expect(routes).toEqual(["landing", "workspace", "inbox", "any", "fleet"]);
+  });
+
+  it("the Inbox stops open a sample thread with an inline decision and file previews", () => {
+    const list = demoInboxList(new URLSearchParams());
+    expect(list.unread).toBeGreaterThan(0);
+    expect(list.conversations!.length).toBeGreaterThanOrEqual(4);
+    const thread = DEMO_INBOX_THREADS[DEMO_INBOX_THREAD_ID]!;
+    expect(thread.conversation.needs_answer).toBe(true);
+    expect(thread.messages!.at(-1)!.inbox?.questions?.length).toBeGreaterThan(0);
+    expect(thread.messages!.at(-1)!.files?.length).toBe(2);
   });
 
   it("highlights the thing a stop talks about, never the tab that leads to it", () => {
@@ -132,6 +151,14 @@ describe("onboarding steps", () => {
     expect(tour).toContain("prefers-reduced-motion");
   });
 
+  it("ships a light and dark preview for every step before completion", () => {
+    const files = readdirSync("public/onboarding/previews");
+    for (const { scene } of ALL.slice(0, -1)) {
+      expect(files).toContain(`${scene}-light.webp`);
+      expect(files).toContain(`${scene}-dark.webp`);
+    }
+  });
+
   it("reads standing up: one-line titles, bodies under 300 characters", () => {
     for (const step of ALL) {
       expect(step.title.length, step.title).toBeLessThan(40);
@@ -145,9 +172,11 @@ describe("onboarding steps", () => {
     for (const text of written) expect(DEMO_PROMPTS).toContain(text);
   });
 
-  it("runs the tour only on first visit, with no manual triggers in the launch page or account menu", () => {
+  it("runs the tour on first visit and keeps Take the tour reachable from the account menu", () => {
     expect(readFileSync("components/grove/onboarding/onboarding-tour.tsx", "utf8")).toContain("hasSeen()");
-    expect(readFileSync("components/grove/account/index.tsx", "utf8")).not.toContain("account-take-tour");
+    const account = readFileSync("components/grove/account/index.tsx", "utf8");
+    expect(account).toContain("account-take-tour");
+    expect(account).toContain("Take the tour");
     expect(readFileSync("components/grove/launch/launch-surface.tsx", "utf8")).not.toContain("launch-take-tour");
   });
 });

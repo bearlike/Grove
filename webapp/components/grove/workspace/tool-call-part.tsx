@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type PropsWithChildren, type ReactNode } from "react";
+import Link from "next/link";
 import { useToolBody } from "@/lib/grove/hooks";
 import { useAuiState, type ToolCallMessagePartProps } from "@assistant-ui/react";
 import { LoaderIcon } from "lucide-react";
@@ -104,14 +105,33 @@ export function ToolCallPart(props: ToolCallMessagePartProps): ReactNode {
   if (thought) return <ThoughtStep text={thought} />;
 
   const message = call ? outgoingAgentMessage(call) : null;
-  if (message && call) return (
-    <AgentMessage message={message}>
-      <section className="mt-3 flex min-w-0 flex-col gap-1.5 border-t border-border pt-2" data-testid="mailbox-delivery">
-        <SectionLabel>Delivery response</SectionLabel>
-        {call.result ? <ToolBody text={call.result} /> : <Absent>{running ? "Sending — no response yet." : "No response recorded."}</Absent>}
-      </section>
-    </AgentMessage>
-  );
+  if (message && call) {
+    const recipient = call.input?.recipient;
+    const toPerson =
+      !!recipient &&
+      typeof recipient === "object" &&
+      "user_id" in recipient &&
+      typeof (recipient as { user_id?: unknown }).user_id === "string";
+    return (
+      <AgentMessage message={message}>
+        <section className="mt-3 flex min-w-0 flex-col gap-1.5 border-t border-border pt-2" data-testid="mailbox-delivery">
+          <SectionLabel>Delivery response</SectionLabel>
+          {call.result ? <ToolBody text={call.result} /> : <Absent>{running ? "Sending — no response yet." : "No response recorded."}</Absent>}
+          {toPerson ? (
+            <div>
+              <Link
+                href="/inbox"
+                className="text-xs font-medium text-primary underline underline-offset-2"
+                data-testid="mailbox-open-inbox"
+              >
+                Open in Inbox
+              </Link>
+            </div>
+          ) : null}
+        </section>
+      </AgentMessage>
+    );
+  }
 
   // An EDIT step names its file and expands into the native split diff — the
   // artifact a reader opening an edit came for. Its request/response detail

@@ -17,7 +17,13 @@ from grove.core.admission import AdmissionLimits, BoundedInbox, InboxClosed
 from grove.core.agents import get_adapter
 from grove.core.agents.hook import ClaudeHook
 from grove.core.agents.transcript_scope import config_dir_scope
-from grove.core.file_events import FileEventBatch, FileEventRecovery, FileEventSource
+from grove.core.file_events import (
+    FileEventBatch,
+    FileEventRecovery,
+    FileEventSource,
+    has_ignored_dir_part,
+    is_ignored_dirname,
+)
 from grove.core.git import GitRepo
 from grove.core.phase import PhaseFile
 from grove.core.store import JsonWorkspaceStore
@@ -203,7 +209,11 @@ class ActivitySources:
             # roots. A path may be admitted by only one such directory, but using
             # a set keeps shared ROOT-placement worktrees correct.
             keys.update(self._worktree_dirs.get(event.path.parent, ()))
-            if event.path.is_dir() and event.path not in self._worktree_dirs:
+            if (
+                event.path.is_dir()
+                and event.path not in self._worktree_dirs
+                and not is_ignored_dirname(event.path.name)
+            ):
                 self._source_changed()
         for key in keys:
             self._invalidate(key, RefreshDomain.WORKTREE)
@@ -491,6 +501,8 @@ class ActivitySources:
         # every parent above it was walked by whichever file got there first.
         walked: set[Path] = {anchor}
         for relpath in files:
+            if has_ignored_dir_part(relpath):
+                continue
             parent = (root / relpath).parent
             while parent not in walked:
                 walked.add(parent)

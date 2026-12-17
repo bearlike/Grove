@@ -29,6 +29,7 @@ from grove.tui.cli_federation import federation_app
 from grove.tui.cli_login import register as register_login_commands
 from grove.tui.cli_mailbox import mailbox_app
 from grove.tui.cli_node import node_app
+from grove.tui.cli_notes import register as register_notes_commands
 from grove.tui.cli_onboarding import (
     AgentChoice,
     render_outcomes,
@@ -127,6 +128,7 @@ register_agent_commands(app)
 # commands). Its own noun so the workspace can be an option: the common caller
 # is an agent addressing its OWN session, which `GROVE_PHASE_FILE` resolves.
 register_control_commands(app)
+register_notes_commands(app)
 
 
 # `grove web` — serve the dashboard the wheel ships, on the user's own Node.
@@ -507,8 +509,9 @@ def auth_sessions() -> None:
         typer.echo("no active sessions")
         return
     for s in sessions:
+        who = f"  user={s.email or s.subject}" if s.subject else ""
         typer.echo(
-            f"{s.session_id}  label={s.label!r}  "
+            f"{s.session_id}  label={s.label!r}{who}  "
             f"created_at={s.created_at.isoformat()}  expires_at={s.expires_at.isoformat()}"
         )
 

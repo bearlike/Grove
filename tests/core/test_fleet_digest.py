@@ -469,6 +469,41 @@ async def test_a_batch_is_one_receipt_per_recipient_in_order_with_partial_succes
     assert receipt.replayed is False
 
 
+async def test_a_recipient_another_host_holds_is_carried_there_and_the_rest_sent_here() -> None:
+    mailbox = _Mailbox()
+    carried: list[str] = []
+
+    async def elsewhere(request: MailboxSendRequest) -> MailboxReceipt | None:
+        to = request.recipient.workspace_id
+        if to == A:
+            return None
+        if to == C:
+            raise RuntimeError("the other host is out of sight")
+        carried.append(to)
+        return MailboxReceipt(
+            sender=request.sender, recipient=request.recipient, stage="delivered", created_at=NOW
+        )
+
+    batch = MailboxBatch(
+        mailbox,  # type: ignore[arg-type]
+        hold=_Locks().hold,
+        journal=DelegationJournal(),
+        clock=lambda: NOW,
+        elsewhere=elsewhere,
+    )
+    receipt = await batch.send(_request(A, B, C))
+
+    assert [(r.recipient.workspace_id, r.stage) for r in receipt.receipts] == [
+        (A, "delivered"),
+        (B, "delivered"),
+        (C, "unknown"),
+    ]
+    # Only the recipient no other host holds was delivered by this daemon.
+    assert [sent.recipient.workspace_id for sent in mailbox.sent] == [A]
+    assert carried == [B]
+    assert receipt.receipts[2].reason == "transport_failed"
+
+
 async def test_duplicate_recipients_collapse_to_one_delivery() -> None:
     mailbox = _Mailbox()
     receipt = await _batch(mailbox).send(_request(A, B, A))

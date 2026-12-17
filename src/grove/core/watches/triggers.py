@@ -25,6 +25,10 @@ Then each condition adds what only it can know:
   so a ``/compact`` typed into an idle session reminds on the next working turn.
 * ``phase_stale`` fires once per phase REPORT, when a report the agent made has
   stood for ``after_minutes`` while it kept working.
+* ``ticket_phase_missing`` fires when the workspace has attached ticket(s) whose
+  individual phase claims are all still unreported (missing or bare seeded
+  ``scope``) after the workspace phase moved past ``scope`` or ``after_minutes``
+  elapsed, spaced by ``after_minutes``.
 * ``unnamed`` fires while the title still carries the generated prefix or the
   description is empty, at least ``_UNNAMED_SPACING`` apart.
 * ``worktree_moved`` fires while the session's latest file edit sits in another
@@ -47,7 +51,7 @@ from typing import TYPE_CHECKING
 from grove.core.agents.model import AgentActivityState
 from grove.core.config import TriggerRule
 from grove.core.contracts.watches import TriggerPredicate, WatchOutcome
-from grove.core.phase import PHASE_ORDER, PhaseReport
+from grove.core.phase import PhaseReport
 from grove.core.watches.watcher import StillWatching, Watcher
 from grove.core.workspace import LIVE_STATUSES, WorkspaceState, WorkspaceStatus, WorkspaceTitle
 
@@ -174,6 +178,18 @@ class TriggerEvidence:
             return "a generated title"
         return "no description" if undescribed else None
 
+    def unreported_tickets(self) -> tuple[str, ...]:
+        """Attached ticket keys that still have no active per-ticket phase claim."""
+        if not self.state.ticket_refs:
+            return ()
+        phase = self.phase
+        missing: list[str] = []
+        for ref in self.state.ticket_refs:
+            claim = phase.for_ticket(ref.key) if phase is not None else None
+            if claim is None or claim.is_seeded_default:
+                missing.append(ref.key)
+        return tuple(missing)
+
 
 #: Reads fresh evidence for a workspace id, or ``None`` when it cannot be told.
 EvidenceLookup = Callable[[str], TriggerEvidence | None]
@@ -275,10 +291,12 @@ class TriggerWatcher(Watcher[TriggerPredicate]):
         """The placeholders a rule's text may name, as this workspace fills them."""
         phase = seen.phase
         age = int((now - phase.updated_at).total_seconds() // 60) if phase else 0
+        tickets = seen.unreported_tickets() or tuple(ref.key for ref in seen.state.ticket_refs)
         return {
             "title": seen.state.title,
             "phase": phase.phase if phase else "",
             "age": f"{age}m",
+            "tickets": ", ".join(tickets),
             "missing": seen.missing_name() or "",
             "worktree": seen.moved_to or "",
             "shown": str(seen.state.changes_root),
@@ -322,32 +340,54 @@ class TriggerWatcher(Watcher[TriggerPredicate]):
         rule: TriggerRule, predicate: TriggerPredicate, seen: TriggerEvidence, *, now: datetime
     ) -> bool:
         """Whether *rule*'s own condition holds. The shared gate has already passed."""
-        if rule.when == "session_start":
-            started = seen.began_at
-            return started is not None and now - started <= _START_WINDOW
-        if rule.when == "compaction":
-            return (
-                seen.compactions is not None
-                and predicate.compactions is not None
-                and seen.compactions > predicate.compactions
-            )
-        if rule.when == "phase_stale":
-            phase = seen.phase
-            return (
-                phase is not None
-                and (phase.phase != PHASE_ORDER[0] or phase.note is not None)
-                and not phase.is_terminal
-                and now - phase.updated_at >= timedelta(minutes=rule.after_minutes)
-                and predicate.phase_reminded_at != phase.updated_at
-            )
-        if rule.when == "unnamed":
-            last = predicate.last_sent.get(rule.name)
-            return seen.missing_name() is not None and (
-                last is None or now - last >= _UNNAMED_SPACING
-            )
-        if rule.when == "worktree_moved":
-            return seen.moved_to is not None
-        return False
+        match rule.when:
+            case "session_start":
+                started = seen.began_at
+                due = started is not None and now - started <= _START_WINDOW
+            case "compaction":
+                due = (
+                    seen.compactions is not None
+                    and predicate.compactions is not None
+                    and seen.compactions > predicate.compactions
+                )
+            case "phase_stale":
+                phase = seen.phase
+                due = (
+                    phase is not None
+                    and not phase.is_seeded_default
+                    and not phase.is_terminal
+                    and now - phase.updated_at >= timedelta(minutes=rule.after_minutes)
+                    and predicate.phase_reminded_at != phase.updated_at
+                )
+            case "ticket_phase_missing":
+                due = TriggerWatcher._ticket_phase_missing(rule, predicate, seen, now=now)
+            case "unnamed":
+                last = predicate.last_sent.get(rule.name)
+                due = seen.missing_name() is not None and (
+                    last is None or now - last >= _UNNAMED_SPACING
+                )
+            case "worktree_moved":
+                due = seen.moved_to is not None
+            case _:
+                due = False
+        return due
+
+    @staticmethod
+    def _ticket_phase_missing(
+        rule: TriggerRule, predicate: TriggerPredicate, seen: TriggerEvidence, *, now: datetime
+    ) -> bool:
+        attached = seen.state.ticket_refs
+        # Only fire when NO attached ticket has an active report yet: a workspace
+        # tracking multiple tickets legitimately leaves untouched ones at `scope`.
+        if not attached or len(seen.unreported_tickets()) != len(attached):
+            return False
+        last = predicate.last_sent.get(rule.name)
+        if last is not None and now - last < timedelta(minutes=rule.after_minutes):
+            return False
+        if seen.phase is not None and seen.phase.index > 0:
+            return True
+        started = seen.began_at
+        return started is not None and now - started >= timedelta(minutes=rule.after_minutes)
 
 
 __all__ = ["EvidenceLookup", "Firing", "TextRenderer", "TriggerEvidence", "TriggerWatcher"]

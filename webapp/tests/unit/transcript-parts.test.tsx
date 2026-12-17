@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { FileEditPart } from "@/components/grove/workspace/file-edit-part";
-import { fileIconSlug } from "@/components/grove/workspace/file-type-icon";
+import { FileTypeIcon, fileIconSlug } from "@/components/grove/workspace/file-type-icon";
 
 const EDIT = {
   path: "/home/agent/.worktrees/x/src/grove/core/manager.py",
@@ -53,6 +53,15 @@ describe("file type icons", () => {
 
   it("falls back to the set's generic page rather than a lookalike of another language", () => {
     expect(fileIconSlug("notes.weirdext")).toBe("vscode-icons:default-file");
+  });
+
+  it("uses a filled Markdown badge rather than the hollow VS Code wireframe", () => {
+    expect(fileIconSlug("docs/plan.md")).toBe("mdi:language-markdown");
+    expect(fileIconSlug("README.md")).toBe("mdi:language-markdown");
+    const html = renderToStaticMarkup(<FileTypeIcon path="docs/plan.md" />);
+    expect(html).toContain('data-testid="file-type-icon"');
+    expect(html).toContain('fill="currentColor"');
+    expect(html).not.toContain('fill="none"');
   });
 });
 

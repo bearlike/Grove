@@ -247,7 +247,7 @@ test.describe("native sidebar project context", () => {
       // The title line no longer has a header band; the mark lands on the
       // raised card body, so that rung is the ground it must clear.
       const css = getComputedStyle(loader.closest("[data-slot='card']")!);
-      const pixel = loader.querySelector(".opacity-90")!;
+      const pixel = loader.querySelector(".working-matrix > span")!;
       const canvas = document.createElement("canvas").getContext("2d")!;
       const paint = (background: string, foreground?: string) => {
         canvas.globalAlpha = 1;

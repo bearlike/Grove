@@ -36,18 +36,20 @@ TOUR: Final[tuple[str, ...]] = (
     "webapp-workspace",
     "webapp-annotate",
     "webapp-diagram",
+    "webapp-inbox",
     "webapp-usage",
     "webapp-home",
 )
 """The tour, in narrative order: start a workspace, find a session, watch one
-work, hand it a marked-up image, read the diagram it drew, see what it spent,
-then the whole fleet. The two workspace-surface slides follow `webapp-workspace`
-because they are the same page with a pane swapped, so the crossfade between
-them reads as one workspace changing what it shows. The diagram slide is the
-full-pane shot rather than the split: at 960px the split's diagram is a
-thumbnail beside a transcript the previous slide already showed. `webapp-home` is the fleet
-dashboard and it lands last so the loop returns to the composer, which is the
-page a reader would actually open first."""
+work, hand it a marked-up image, read the diagram it drew, answer its mail and
+decisions in Inbox, see what it spent, then the whole fleet. The two
+workspace-surface slides follow `webapp-workspace` because they are the same
+page with a pane swapped, so the crossfade between them reads as one workspace
+changing what it shows. The diagram slide is the full-pane shot rather than the
+split: at 960px the split's diagram is a thumbnail beside a transcript the
+previous slide already showed. `webapp-home` is the fleet dashboard and it lands
+last so the loop returns to the composer, which is the page a reader would
+actually open first."""
 
 
 class SlideshowStyle(BaseModel):
@@ -136,18 +138,19 @@ class Slideshow(BaseModel):
         each weighs the same; the blends between them need no seat of their own,
         being linear mixes of colours already present.
 
-        AT THE PUBLISHED SIZE, NOT A COARSE TILE. A 120px thumbnail of each
-        slide is dominated by wallpaper and dark chrome, and the median cut
-        spends its 256 entries there: the annotation slide's red and violet
-        marker boxes came out umber and slate, on the one slide whose point is
-        the colour of what was drawn. Full-size stills cost nothing measurable
-        in output size (5669 KB against 5465 KB over seven slides) and keep
-        the saturated accents.
+        AT THE PUBLISHED SIZE, WITH `FASTOCTREE` RATHER THAN `MEDIANCUT`.
+        Across eight slides, ~99.5% of pixels belong to dark/white UI surfaces
+        and the eight-times-repeated yellow sand-dune backdrop. Population-
+        weighted `MEDIANCUT` spent 249 of 256 palette slots on greys and sand
+        tones, leaving zero bright reds, greens, teals or violets and snapping
+        every UI accent onto sand yellow. `FASTOCTREE` partitions occupied RGB
+        octants instead of pixel counts, preserving small saturated UI badges,
+        annotation boxes and buttons alongside the shared backdrop.
         """
         sheet = Image.new("RGB", (stills[0].width, stills[0].height * len(stills)))
         for index, still in enumerate(stills):
             sheet.paste(still, (0, index * still.height))
-        return sheet.quantize(colors=self.style.colors, method=Image.Quantize.MEDIANCUT)
+        return sheet.quantize(colors=self.style.colors, method=Image.Quantize.FASTOCTREE)
 
     def render(self, sources: list[Path], out_path: Path) -> int:
         """Write the looping GIF, returning its size in bytes."""
@@ -174,13 +177,24 @@ class Slideshow(BaseModel):
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Render the web dashboard tour GIF from the published framed shots."""
+    """Render the README (960px) and 2x HD (1920px) web dashboard tour GIFs."""
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument(
         "--out",
         type=Path,
         default=SHOTS_DIR / "webapp-tour.gif",
-        help="output GIF path",
+        help="low-resolution README GIF output path (960px wide)",
+    )
+    parser.add_argument(
+        "--hd-out",
+        type=Path,
+        default=SHOTS_DIR / "webapp-tour-hd.gif",
+        help="2x high-definition GIF output path for redistribution (1920px wide)",
+    )
+    parser.add_argument(
+        "--no-hd",
+        action="store_true",
+        help="skip rendering the 2x high-definition GIF",
     )
     args = parser.parse_args(argv)
 
@@ -191,8 +205,15 @@ def main(argv: list[str] | None = None) -> int:
         print("run `make docs-capture` first", file=sys.stderr)
         return 2
 
-    size = Slideshow().render(sources, args.out)
-    print(f"wrote {args.out} ({size / 1024:.0f} KB, {len(sources)} slides)")
+    base = Slideshow()
+    size = base.render(sources, args.out)
+    print(f"wrote {args.out} ({size / 1024:.0f} KB, {len(sources)} slides, {base.style.width}px)")
+    if not args.no_hd:
+        hd = Slideshow(style=SlideshowStyle(width=base.style.width * 2))
+        hd_size = hd.render(sources, args.hd_out)
+        print(
+            f"wrote {args.hd_out} ({hd_size / 1024:.0f} KB, {len(sources)} slides, {hd.style.width}px)"
+        )
     return 0
 
 

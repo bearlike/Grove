@@ -14,6 +14,11 @@ prefix is the only way in from the hub: the node checks the signature, rewrites
 the path back to ``/workspaces/…`` and stamps a node-local session bearer, so the
 verb then runs through the node's ordinary routes and ordinary auth.
 
+**Mail and watches also travel up.** A node's own sessions read the federation's
+contacts and watches, send mail for another host and register a watch for one
+through the hub, on the same prefix under the node's key. That key admits those
+routes there and nothing else, and never a command to run on another host.
+
 **A request may also NAME its node.** ``?node=<name>`` on any route is that
 node's request, forwarded whole, because a repo path, an agent list or a branch
 only means something on the host that holds the checkout. The hub's own name is
@@ -31,7 +36,7 @@ from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from contextlib import suppress
 from datetime import timedelta
 from functools import partial
-from typing import Any
+from typing import Any, Final
 from urllib.parse import parse_qs
 
 import httpx
@@ -43,6 +48,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from grove.core.auth import SessionStore
 from grove.core.config import FederationConfig, GroveConfig
+from grove.core.contracts.artifacts import ArtifactView
 from grove.core.contracts.federation import (
     JoinRequest,
     JoinResponse,
@@ -54,9 +60,10 @@ from grove.core.contracts.federation import (
     PingView,
     RegisterRequest,
 )
+from grove.core.contracts.mailboxes import MailboxAddress, MailboxReceipt, MailboxSendRequest
 from grove.core.contracts.project_identity import ProjectIdentity
 from grove.core.contracts.requests import CreateWorkspaceRequest
-from grove.core.errors import GroveError
+from grove.core.errors import GroveError, WatchUnobservable
 from grove.core.federation import (
     FORWARD_PREFIX,
     Hub,
@@ -72,8 +79,12 @@ from grove.core.registry import RepoRegistry
 from grove.core.workspace import Runtime
 from grove.daemon._node_fleet import NodeFleet
 from grove.daemon._sse import _SseHub
+from grove.daemon.auth import FEDERATION_FROM_HUB_SCOPE, FEDERATION_PERSON_SCOPE
+from grove.daemon.principal import Principal
 
 _WORKSPACE_PATH = re.compile(r"^/workspaces/([a-f0-9]{32})(/.*)?$")
+# One watch by id. The id names no host, so whichever daemon holds it answers.
+_WATCH_PATH = re.compile(r"^/watches/wch_[a-f0-9]{32}$")
 # The query parameter a request names its node with.
 _NODE_PARAM = "node"
 # What the hub answers when it cannot route a request, by why. Each is gated by
@@ -82,8 +93,15 @@ _REFUSALS: dict[type[GroveError], tuple[int, str]] = {
     OwnerUnreachable: (503, "owner_unreachable"),
     UnknownNode: (404, "node_not_found"),
     PlacementRefused: (HTTP_409_CONFLICT, "placement_refused"),
+    WatchUnobservable: (422, "watch_unobservable"),
 }
+#: Header carrying a hub-authenticated human principal to a node on forwarded requests.
+#: Stripped from every inbound client request and honored only in ``FederationProxy._admit``.
+PERSON_HEADER: Final = "x-grove-person"
+_PERSON_HEADER_BYTES: Final = PERSON_HEADER.encode()
+
 # Hop-by-hop headers never cross a proxy; the rest go through untouched.
+# ``PERSON_HEADER`` is listed here so a client can never inject it into a forward.
 _HOP_BY_HOP = frozenset(
     {
         b"connection",
@@ -95,8 +113,36 @@ _HOP_BY_HOP = frozenset(
         b"host",
         b"content-length",
         b"authorization",
+        _PERSON_HEADER_BYTES,
     }
 )
+
+
+def _encode_person(principal: Principal) -> str:
+    """Serialize a signed-in person's identity for the hub-to-node header."""
+    return json.dumps(
+        {"issuer": principal.issuer, "subject": principal.subject, "email": principal.email},
+        ensure_ascii=True,
+        separators=(",", ":"),
+    )
+
+
+def _decode_person(raw: str | None) -> dict[str, str] | None:
+    """Parse ``PERSON_HEADER`` from a verified hub forward, or ``None`` if absent/malformed."""
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    subject = parsed.get("subject")
+    issuer = parsed.get("issuer")
+    email = parsed.get("email", "")
+    if isinstance(subject, str) and subject and isinstance(issuer, str) and isinstance(email, str):
+        return {"issuer": issuer, "subject": subject, "email": email}
+    return None
 
 
 def _envelope(code: str, message: str) -> dict[str, str]:
@@ -294,8 +340,11 @@ class FederationProxy:
         name: str,
         runs_workspaces: bool,
         max_clock_skew_seconds: float,
+        keeps_person: Callable[[str], bool] = lambda _user_id: False,
     ) -> None:
         self.app = app
+        # Whether a person reads their mail on this node, so it never goes up.
+        self._keeps_person = keeps_person
         self._hub = hub
         self._node_key = node_key
         self._link = link
@@ -313,6 +362,10 @@ class FederationProxy:
             await self.app(scope, receive, send)
         elif self._node_key is not None and scope["path"].startswith(FORWARD_PREFIX + "/"):
             await self._admit(scope, receive, send)
+        elif self._hub is not None and scope["path"].startswith(FORWARD_PREFIX + "/"):
+            await self._admit_node(self._hub, scope, receive, send)
+        elif self._link is not None and _node_asks(scope["method"], scope["path"], _query(scope)):
+            await self._ask_hub(self._link, scope, receive, send)
         elif self._link is not None and self._link.draining and _is_create(scope):
             await _json(
                 send,
@@ -355,16 +408,53 @@ class FederationProxy:
             return
         elif (scope["method"], path) in _ADDRESSED_WRITES:
             body = await _body(receive)
-            owner = await asyncio.to_thread(hub.owner, _recipient(body))
+            if _ASKER in scope and _is_command_watch(path, body):
+                # A command watch runs an argv in a workspace. A node's key
+                # carries mail and waits, never a command onto another host.
+                raise WatchUnobservable(
+                    "a command watch runs in the workspace it names, which a node may not ask "
+                    "of another host. Watch for yourself and mail the result."
+                )
+            # A person as sender stays here, where the route refuses it. Forwarded,
+            # it would reach the node as a hub handoff and pass for the person.
+            owner = (
+                None
+                if _sent_by_person(body)
+                else await asyncio.to_thread(hub.owner, _recipient(body))
+            )
             if owner is not None:
                 await self._forward(owner, scope, body, send, receive)
             else:
                 await self.app(scope, _replay(body), send)
             return
-        elif scope["method"] == "GET" and path in _UNION_READS:
+        elif scope["method"] == "GET" and _union_read(path, _query(scope)):
             await self._union(scope, receive, send)
             return
+        elif scope["method"] == "DELETE" and _WATCH_PATH.match(path):
+            await self._cancel_wherever(hub, scope, receive, send)
+            return
         await self.app(scope, receive, send)
+
+    async def _cancel_wherever(self, hub: Hub, scope: Scope, receive: Receive, send: Send) -> None:
+        """Hub side: a watch is cancelled by the daemon that holds it, here or on a node.
+
+        A watch lives on its recipient's host and its id names none, so the hub
+        answers for its own and asks each reachable node only when it holds no
+        such watch. The local route's gate runs first: anything but its 404,
+        a refused caller included, is the answer.
+        """
+        status, answer = await _capture(self.app, scope, receive)
+        if status == 404:
+            for node in await asyncio.to_thread(hub.reachable_nodes):
+                with suppress(httpx.HTTPError):
+                    async with self._nodes.session() as client:
+                        theirs = await client.delete(
+                            self._nodes.url(node, scope["path"]), headers=self._nodes.headers(node)
+                        )
+                    if theirs.status_code != 404:
+                        status, answer = theirs.status_code, _parsed(theirs)
+                        break
+        await _json(send, status, answer)
 
     async def _to_node(
         self, hub: Hub, name: str, scope: Scope, receive: Receive, send: Send
@@ -381,6 +471,11 @@ class FederationProxy:
             PlacementRefused: The node is draining or at capacity for a create.
         """
         body = await _body(receive)
+        if (scope["method"], scope["path"]) in _ADDRESSED_WRITES and _sent_by_person(body):
+            # A person as sender must stay on the hub so it never reaches a node
+            # as a verified hub handoff via ``?node=``.
+            await self.app(scope, _replay(body), send)
+            return
         if not _is_create(scope):
             node = await asyncio.to_thread(hub.named, name)
             await self._forward(node, scope, body, send, receive)
@@ -478,6 +573,8 @@ class FederationProxy:
             await _json(send, local[0], local[1])
             return
         nodes = await asyncio.to_thread(self._hub.reachable_nodes) if self._hub else []
+        # A node that asked merges its own answer in, so it is not asked back.
+        nodes = [node for node in nodes if node.node_id != scope.get(_ASKER)]
         query = scope.get("query_string", b"").decode("latin-1")
         remote = await asyncio.gather(
             *(self._nodes.read(node, scope["path"], query) for node in nodes)
@@ -500,14 +597,104 @@ class FederationProxy:
         except HTTPException as exc:
             await _json(send, exc.status_code, {"detail": exc.detail})
             return
+        person = _decode_person(Request(scope).headers.get(PERSON_HEADER))
+        local = await self._as_local(scope)
+        # Scope keys cannot be set over HTTP, so routes and auth know this came
+        # through the verified hub-signed path rather than a direct request.
+        local[FEDERATION_FROM_HUB_SCOPE] = True
+        if person is not None:
+            local[FEDERATION_PERSON_SCOPE] = person
+        await self.app(local, receive, send)
+
+    async def _as_local(self, scope: Scope) -> dict[str, Any]:
+        """A forwarded request as this daemon's own: prefix dropped, a same-host bearer stamped."""
         local = dict(scope)
         local["path"] = scope["path"][len(FORWARD_PREFIX) :]
         local["raw_path"] = local["path"].encode()
         token = await asyncio.to_thread(self._local_bearer)
         local["headers"] = [
-            (k, v) for k, v in scope["headers"] if k.lower() != b"authorization"
+            (k, v)
+            for k, v in scope["headers"]
+            if k.lower() not in {b"authorization", _PERSON_HEADER_BYTES}
         ] + [(b"authorization", f"Bearer {token}".encode())]
-        await self.app(local, receive, send)
+        return local
+
+    async def _admit_node(self, hub: Hub, scope: Scope, receive: Receive, send: Send) -> None:
+        """Hub side: a node's session reads, mails and waits across the federation.
+
+        The mirror of :meth:`_admit`, and far narrower. A node's key admits the
+        mailbox and the watch routes and nothing else, so holding one never
+        reaches a workspace verb on the hub or on another node. From here the
+        request is an ordinary one: the union and the forward-by-owner answer it.
+        """
+        header = Request(scope).headers.get("authorization", "")
+        bearer = header[len("Bearer ") :].strip() if header.lower().startswith("bearer ") else ""
+        try:
+            node = await asyncio.to_thread(hub.authenticate, bearer)
+        except NodeAuthRefused as exc:
+            detail = _envelope("node_key_refused", f"hub: {exc}")
+            await _json(send, HTTP_401_UNAUTHORIZED, {"detail": detail})
+            return
+        asked = scope["path"][len(FORWARD_PREFIX) :]
+        if not _node_asks(scope["method"], asked, _query(scope)):
+            detail = _envelope("not_forwardable", "hub: a node may ask only for mail and watches")
+            await _json(send, HTTP_403_FORBIDDEN, {"detail": detail})
+            return
+        local = await self._as_local(scope)
+        local[_ASKER] = node.node_id
+        await self._route(hub, local, receive, send)
+
+    async def _ask_hub(self, link: PeerLink, scope: Scope, receive: Receive, send: Send) -> None:
+        """Node side: reads span the federation, and a write for another host goes up.
+
+        A node that never joined, a write for a workspace this node holds, and
+        a read or a cancel while the hub is out of sight all answer as a daemon
+        outside a federation does. Only a write for another host needs the hub,
+        and it says so when the hub cannot be reached.
+        """
+        key = await asyncio.to_thread(link.key.load)
+        method: str = scope["method"]
+        path: str = scope["path"]
+        if method != "POST":
+            status, local = await _capture(self.app, scope, receive)
+            # A read wants the hub's half once its own succeeded. A cancel asks
+            # the hub only when this node holds no such watch.
+            if key is not None and status == (200 if method == "GET" else 404):
+                query = _query(scope)
+                with suppress(httpx.HTTPError):
+                    answer = await link.client.ask(key, method, path, query=query)
+                    theirs = _parsed(answer)
+                    if answer.status_code == 200 and theirs is not None:
+                        merge = _UNION_READS.get(path)
+                        status, local = 200, merge(local, [theirs], query) if merge else theirs
+            await _json(send, status, local)
+            return
+        body = await _body(receive)
+        recipient = _recipient(body)
+        if (
+            key is None
+            or not recipient
+            or self._keeps_person(recipient)
+            or await asyncio.to_thread(link.owns, recipient)
+        ):
+            await self.app(scope, _replay(body), send)
+            return
+        try:
+            await self._authenticate(Request(scope))
+        except HTTPException as exc:
+            await _json(send, exc.status_code, {"detail": exc.detail}, exc.headers)
+            return
+        try:
+            answer = await link.client.ask(key, "POST", path, body=body)
+        except httpx.HTTPError as exc:
+            detail = _envelope(
+                "hub_unreachable",
+                f"node: hub is out of sight ({type(exc).__name__}); "
+                "a recipient on another host needs it",
+            )
+            await _json(send, 503, {"detail": detail})
+            return
+        await _json(send, answer.status_code, _parsed(answer))
 
     def _local_bearer(self) -> str:
         """One same-host session for every forwarded verb, re-minted if it lapses."""
@@ -531,7 +718,7 @@ class FederationProxy:
             receive: The caller's channel, read only to learn that it left.
         """
         try:
-            await self._authenticate(Request(scope))
+            caller = await self._authenticate(Request(scope))
         except HTTPException as exc:
             await _json(send, exc.status_code, {"detail": exc.detail}, exc.headers)
             return
@@ -540,6 +727,8 @@ class FederationProxy:
             for k, v in scope["headers"]
             if k.lower() not in _HOP_BY_HOP
         ]
+        if isinstance(caller, Principal) and caller.kind == "human":
+            headers.append((PERSON_HEADER, _encode_person(caller)))
         headers.extend(self._nodes.headers(owner).items())
         # httpx adds its own Accept-Encoding when the caller sent none, and the
         # node's gzip would then reach a caller that never asked for it.
@@ -672,13 +861,27 @@ def _is_create(scope: Scope) -> bool:
 
 
 def _recipient(body: bytes) -> str:
-    """The workspace an addressed write names, or ``""`` when it names none parseable."""
+    """The workspace or person an addressed write names, or ``""`` when none parseable."""
     try:
         recipient = json.loads(body).get("recipient") or {}
     except (ValueError, AttributeError):
         return ""
-    workspace = recipient.get("workspace_id") if isinstance(recipient, dict) else None
-    return workspace if isinstance(workspace, str) else ""
+    if not isinstance(recipient, dict):
+        return ""
+    for key in ("workspace_id", "user_id"):
+        value = recipient.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
+def _sent_by_person(body: bytes) -> bool:
+    """Whether an addressed write claims a person as its sender."""
+    try:
+        sender = json.loads(body).get("sender")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(sender, dict) and "user_id" in sender
 
 
 async def _capture(app: ASGIApp, scope: Scope, receive: Receive) -> tuple[int, Any]:
@@ -702,12 +905,31 @@ async def _capture(app: ASGIApp, scope: Scope, receive: Receive) -> tuple[int, A
 
 
 def _merge_contacts(local: Any, remote: list[Any], _query: str) -> Any:
+    """Merge directory listings across hosts, dropping duplicate people by ``user_id``."""
     merged = dict(local)
-    merged["contacts"] = [c for part in [local, *remote] for c in part.get("contacts", [])]
+    contacts: list[Any] = []
+    seen_users: set[str] = set()
+    for part in [local, *remote]:
+        for contact in part.get("contacts", []):
+            address = contact.get("address") if isinstance(contact, dict) else None
+            user_id = address.get("user_id") if isinstance(address, dict) else None
+            if isinstance(user_id, str):
+                if user_id in seen_users:
+                    continue
+                seen_users.add(user_id)
+            contacts.append(contact)
+    merged["contacts"] = contacts
     merged["body_limit_bytes"] = min(
         part.get("body_limit_bytes", local["body_limit_bytes"]) for part in [local, *remote]
     )
     return merged
+
+
+def _merge_watches(local: Any, remote: list[Any], _query: str) -> Any:
+    """Every daemon's watches as one list, newest registration first as each one answers."""
+    watches = [watch for part in [local, *remote] for watch in part.get("watches", [])]
+    watches.sort(key=lambda watch: str(watch.get("created_at", "")), reverse=True)
+    return {**local, "watches": watches}
 
 
 def _merge_digest(local: Any, remote: list[Any], query: str) -> Any:
@@ -747,7 +969,58 @@ _ADDRESSED_WRITES = frozenset({("POST", "/mailboxes/messages"), ("POST", "/watch
 _UNION_READS: dict[str, Callable[[Any, list[Any], str], Any]] = {
     "/mailboxes/contacts": _merge_contacts,
     "/fleet/digest": _merge_digest,
+    "/watches": _merge_watches,
 }
+# What a node sends UP for its own sessions, and all a node's key admits on the hub.
+_NODE_ASKS = frozenset(
+    {
+        ("GET", "/mailboxes/contacts"),
+        ("POST", "/mailboxes/messages"),
+        ("GET", "/watches"),
+        ("POST", "/watches"),
+    }
+)
+# Scope key naming the node a request came up from, so a union does not ask it back.
+_ASKER = "grove.federation.asker"
+
+
+def _query(scope: Scope) -> str:
+    return str(scope.get("query_string", b"").decode("latin-1"))
+
+
+def _union_read(path: str, query: str) -> bool:
+    """Whether a GET is answered across hosts.
+
+    A watch list is one host's unless it names a workspace. The whole list is
+    every retained row on the host (474 rows and 495 KB on the hub this was
+    measured on, 2026-12-04), which buried a node's own few when it was merged
+    in. One workspace's watches are wanted wherever that workspace lives.
+    """
+    return path in _UNION_READS and (path != "/watches" or bool(parse_qs(query).get("workspace")))
+
+
+def _node_asks(method: str, path: str, query: str) -> bool:
+    """Whether a request is one a node's sessions put to the whole federation."""
+    if method == "DELETE":
+        return bool(_WATCH_PATH.match(path))
+    return (method, path) in _NODE_ASKS and (method != "GET" or _union_read(path, query))
+
+
+def _is_command_watch(path: str, body: bytes) -> bool:
+    if path != "/watches":
+        return False
+    try:
+        predicate = json.loads(body).get("predicate") or {}
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(predicate, dict) and predicate.get("kind") == "command"
+
+
+def _parsed(answer: httpx.Response) -> Any:
+    """Another daemon's JSON answer, or ``None`` when it sent none."""
+    with suppress(ValueError):
+        return answer.json()
+    return None
 
 
 async def _json(
@@ -890,8 +1163,13 @@ class Federation:
         session_store: SessionStore,
         authenticate_caller: Callable[[Request], Awaitable[object]],
         resolve_create: Callable[[CreateWorkspaceRequest], tuple[ProjectIdentity, dict[str, str]]],
+        keeps_person: Callable[[str], bool] = lambda _user_id: False,
     ) -> None:
-        """Add the routes and the proxy; a disabled federation adds nothing at all."""
+        """Add the routes and the proxy; a disabled federation adds nothing at all.
+
+        ``keeps_person`` says whether a person reads their mail on this daemon.
+        A node asks it before sending a person's mail up to the hub.
+        """
         if federation is None:
             return
         app.include_router(federation.routes.router())
@@ -909,6 +1187,7 @@ class Federation:
             name=federation.cfg.node.listed_name,
             runs_workspaces=federation.cfg.node.runs_workspaces,
             max_clock_skew_seconds=federation.cfg.node.max_clock_skew_seconds,
+            keeps_person=keeps_person,
         )
 
     @staticmethod
@@ -916,6 +1195,80 @@ class Federation:
         """A read of the workspaces this daemon lists and its nodes own; empty off a hub."""
         hub = federation.routes.hub if federation is not None else None
         return hub.owned if hub is not None else frozenset
+
+    async def carry(self, request: MailboxSendRequest) -> MailboxReceipt | None:
+        """Hand one message to the host that holds its recipient.
+
+        The in-process form of what the proxy does for ``POST /mailboxes/messages``,
+        for a send that never passes through it: each one inside a batch. A hub
+        dials the owning node; a node asks its hub, which delivers or forwards.
+
+        Returns:
+            That host's receipt, or ``None`` when the recipient is this daemon's
+            own to deliver to (it holds it, or no other host is known to).
+
+        Raises:
+            httpx.HTTPError: The other host is out of sight or refused the send.
+        """
+        if not isinstance(request.recipient, MailboxAddress):
+            return None
+        recipient = request.recipient.workspace_id
+        body = request.model_dump_json().encode()
+        hub, link = self.routes.hub, self.routes.link
+        if hub is not None:
+            owner = await asyncio.to_thread(hub.owner, recipient)
+            if owner is None:
+                return None
+            async with self.nodes.session() as client:
+                answer = await client.post(
+                    self.nodes.url(owner, "/mailboxes/messages"),
+                    content=body,
+                    headers={**self.nodes.headers(owner), "content-type": "application/json"},
+                )
+        else:
+            key = await asyncio.to_thread(link.key.load) if link is not None else None
+            if link is None or key is None or await asyncio.to_thread(link.owns, recipient):
+                return None
+            answer = await link.client.ask(key, "POST", "/mailboxes/messages", body=body)
+        answer.raise_for_status()
+        return MailboxReceipt.model_validate(answer.json())
+
+    async def workspace_artifacts(self, workspace_id: str) -> list[ArtifactView] | None:
+        """List artifacts of a node-owned workspace from its owning node, or ``None`` if local.
+
+        Args:
+            workspace_id: The workspace whose artifacts to fetch.
+
+        Returns:
+            The owning node's :class:`ArtifactView` list, or ``None`` when this
+            daemon is not a hub or no node claims ``workspace_id``.
+
+        Raises:
+            OwnerUnreachable: The owning node is unreachable or failed to return
+                a valid artifact list.
+        """
+        hub = self.routes.hub
+        if hub is None:
+            return None
+        owner = await asyncio.to_thread(hub.owner, workspace_id)
+        if owner is None:
+            return None
+        raw = await self.nodes.read(owner, f"/workspaces/{workspace_id}/artifacts")
+        if not isinstance(raw, list):
+            raise OwnerUnreachable(f"node {owner.name} could not list artifacts for {workspace_id}")
+        try:
+            return [ArtifactView.model_validate(item) for item in raw]
+        except ValidationError as exc:
+            raise OwnerUnreachable(
+                f"node {owner.name} returned unreadable artifacts for {workspace_id}"
+            ) from exc
+
+    @staticmethod
+    def carrier(
+        federation: Federation | None,
+    ) -> Callable[[MailboxSendRequest], Awaitable[MailboxReceipt | None]] | None:
+        """:meth:`carry` for a daemon in a federation; ``None`` outside one."""
+        return federation.carry if federation is not None else None
 
     def start(self) -> None:
         if self.routes.link is not None:

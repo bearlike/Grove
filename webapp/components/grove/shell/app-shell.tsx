@@ -27,7 +27,7 @@ import {
   workspaceContext,
 } from "@/lib/grove/adapters";
 import { useUsageQuotas } from "@/lib/grove/hooks/usage";
-import { useMe, useWhoami } from "@/lib/grove/hooks";
+import { useInboxUnread, useMe, useWhoami } from "@/lib/grove/hooks";
 import { AnnotationHost } from "@/components/grove/annotation";
 import { AddProjectDialog } from "@/components/grove/projects";
 import { LaunchDraftProvider } from "@/components/grove/launch/launch-draft";
@@ -170,6 +170,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const project = useProjectContext(stream.snapshot?.projects ?? []);
   const search = useFleetSearch(stream.snapshot, project);
   const footer = useFooterData(stream, project);
+  const inboxUnread = useInboxUnread();
   const searchOpener = useRef<HTMLElement | null>(null);
   const [searchAfterSheet, setSearchAfterSheet] = useState(false);
   const pathname = usePathname();
@@ -278,6 +279,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             search={search}
             onOpenSearch={openSearch}
             fleetAttention={footer.attention}
+            inboxUnread={inboxUnread}
             usageAttention={footer.usageAttention}
           />
         </div>
@@ -309,6 +311,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               search={search}
               onOpenSearch={openSearch}
               fleetAttention={footer.attention}
+              inboxUnread={inboxUnread}
               usageAttention={footer.usageAttention}
               headerAction={
                 <SheetClose asChild>

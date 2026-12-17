@@ -10,6 +10,7 @@ real app cannot stand in for a stream here.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import itertools
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
@@ -447,6 +448,32 @@ async def test_a_forgotten_nodes_rows_are_unlisted_at_once(world: _World) -> Non
     await world.fleet.forget(world.record.node_id)
     resync = await asyncio.wait_for(client.get(), 1)
     assert resync.kind == "snapshot" and world.rows() == []
+
+
+async def test_a_silent_node_stream_times_out_so_the_follow_reconnects(world: _World) -> None:
+    """A half-open connection sends nothing and never resets; the read bound ends it.
+
+    A real socket, because httpx's mock transport enforces no timeout.
+    """
+
+    async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\r\n")
+        await writer.drain()
+        await asyncio.sleep(1)
+
+    server = await asyncio.start_server(silent, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    record = dataclasses.replace(world.record, advertise_url=f"http://127.0.0.1:{port}")
+    try:
+        # The outer bound fails an unbounded read fast instead of hanging the suite.
+        async with asyncio.timeout(3):
+            with pytest.raises(httpx.ReadTimeout):
+                async with NodeClient(timeout_seconds=0.2).events(record, "/events") as frames:
+                    async for _ in frames:
+                        pass
+    finally:
+        server.close()
 
 
 # ─── pins ───────────────────────────────────────────────────────────────────

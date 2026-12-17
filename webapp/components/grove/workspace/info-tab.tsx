@@ -446,7 +446,9 @@ export function InfoTab({
       {/* LAST, and only for an owner. The machinery a workspace is made of is
           the least volatile thing on this tab and the thing a reader checks
           once, so it closes the read rather than interrupting it. */}
-      {identity && <WorkspaceIdentityCard state={identity} node={node} />}
+      {identity && (
+        <WorkspaceIdentityCard state={identity} node={node} nodeIsHost={repo !== null && repo.node === null} />
+      )}
     </PanelSections>
   );
 }

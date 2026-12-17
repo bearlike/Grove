@@ -24,6 +24,7 @@ describe("offeredPanelTabs", () => {
       "files",
       "info",
       "controls",
+      "notes",
     ]);
   });
 
@@ -36,6 +37,7 @@ describe("offeredPanelTabs", () => {
       "files",
       "info",
       "controls",
+      "notes",
     ]);
   });
 
@@ -44,6 +46,7 @@ describe("offeredPanelTabs", () => {
     // all. Asserted anyway because a tab that renders is a tab that fetches.
     expect(offeredPanelTabs(false, true)).toEqual(SHARED_TABS);
     expect(offeredPanelTabs(false, true)).not.toContain("diagram");
+    expect(offeredPanelTabs(false, false)).not.toContain("notes");
   });
 
   it("offers only names that exist in the one census", () => {

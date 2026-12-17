@@ -25,7 +25,7 @@ export type OnboardingDemand =
   | { readonly kind: "reset" }
   // workspace page
   | { readonly kind: "pane"; readonly view: "split" | "transcript" | "work" }
-  | { readonly kind: "work-tab"; readonly tab: "changes" | "info" | "diagram" };
+  | { readonly kind: "work-tab"; readonly tab: "info" | "diagram" };
 
 interface OnboardingUi {
   readonly open: boolean;

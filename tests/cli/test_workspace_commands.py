@@ -576,10 +576,7 @@ def _capture_create(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     [
         (["--runtime", "host"], {"runtime": Runtime.HOST, "remote_runtime": None}),
         (["--runtime", "container"], {"runtime": Runtime.CONTAINER, "remote_runtime": None}),
-        (
-            ["--runtime", "sandbox", "--node", "edge-1"],
-            {"runtime": Runtime.REMOTE, "remote_runtime": "sandbox", "node": "edge-1"},
-        ),
+        (["--runtime", "sandbox"], {"runtime": Runtime.REMOTE, "remote_runtime": "sandbox"}),
     ],
 )
 def test_create_runtime_names_host_container_or_a_remote_block(

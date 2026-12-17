@@ -180,7 +180,7 @@
         "turns": [
           {
             "prompt": "The header is two rows on every viewport and the second row is empty half the time.\n\nCollapse it into a single sticky row with a repo dropdown. Active state has to come from the router, not from a prop somebody remembers to pass.",
-            "reply": "One sticky row now, with the repo dropdown taking the space the second row used. Active state reads `usePathname()` inside the nav item, so nothing upstream has to pass it.\n\nTwo knock-ons: the header lost 28px of height, which the split-pane layout was implicitly relying on — fixed by dropping its hard-coded offset — and the dropdown's focus outline is clipped by the sticky container's `overflow`. The second one I have not fixed yet.",
+            "reply": "One sticky row now, with the repo dropdown taking the space the second row used. Active state reads `usePathname()` inside the nav item, so nothing upstream has to pass it.\n\nTwo knock-ons: the header lost 28px of height, which the split-pane layout was implicitly relying on \u2014 fixed by dropping its hard-coded offset \u2014 and the dropdown's focus outline is clipped by the sticky container's `overflow`. The second one I have not fixed yet.",
             "tools": [
               {
                 "name": "Read",
@@ -219,7 +219,7 @@
           },
           {
             "prompt": "Where does this stand? Update the todo list.",
-            "reply": "Header collapse is done and typechecks. I am verifying the active-state highlighting against the router now — it works for the three top-level routes and I have not checked the nested ones.\n\nThe focus outline is still clipped. That is next, and it is a real accessibility bug rather than a polish item.",
+            "reply": "Header collapse is done and typechecks. I am verifying the active-state highlighting against the router now \u2014 it works for the three top-level routes and I have not checked the nested ones.\n\nThe focus outline is still clipped. That is next, and it is a real accessibility bug rather than a polish item.",
             "tools": [
               {
                 "name": "TodoWrite",
@@ -284,7 +284,7 @@
         "turns": [
           {
             "prompt": "Add an empty state to the workspace list when a project has zero workspaces. Right now it renders a blank panel and reads as a loading bug.",
-            "reply": "There is no `EmptyState` component anywhere in the tree — the three places that need one each render their own `<p>`. I will add one and use it here; converting the other two is a separate change.",
+            "reply": "There is no `EmptyState` component anywhere in the tree \u2014 the three places that need one each render their own `<p>`. I will add one and use it here; converting the other two is a separate change.",
             "tools": [
               {
                 "name": "exec_command",
@@ -304,7 +304,7 @@
           },
           {
             "prompt": "Ship it and add a snapshot test.",
-            "reply": "Component added with a title, a one-line explanation and an optional action slot, and the workspace list uses it. Snapshot test passes.\n\nI kept it deliberately plain — no illustration, no card — because it has to sit inside a list that already has its own border and a nested card would read as a row.",
+            "reply": "Component added with a title, a one-line explanation and an optional action slot, and the workspace list uses it. Snapshot test passes.\n\nI kept it deliberately plain \u2014 no illustration, no card \u2014 because it has to sit inside a list that already has its own border and a nested card would read as a row.",
             "tools": [
               {
                 "name": "apply_patch",
@@ -404,8 +404,8 @@
         "ai_title": "Fix the mobile card grid",
         "turns": [
           {
-            "prompt": "The card grid keeps two columns down to 320px, so on a phone every card is half-width and the text wraps to nothing.\n\nReflow to one column on phones and respect the safe area at the bottom — the footer currently sits under the home indicator on a notched device.",
-            "reply": "Reflowing below 640px now, and the grid's bottom padding picks up `env(safe-area-inset-bottom)` so the last card clears the home indicator.\n\nBoth layout suites pass. What they do not cover is the sticky footer, which is positioned separately and has its own inset — that is the next thing I want to check rather than assume.",
+            "prompt": "The card grid keeps two columns down to 320px, so on a phone every card is half-width and the text wraps to nothing.\n\nReflow to one column on phones and respect the safe area at the bottom \u2014 the footer currently sits under the home indicator on a notched device.",
+            "reply": "Reflowing below 640px now, and the grid's bottom padding picks up `env(safe-area-inset-bottom)` so the last card clears the home indicator.\n\nBoth layout suites pass. What they do not cover is the sticky footer, which is positioned separately and has its own inset \u2014 that is the next thing I want to check rather than assume.",
             "tools": [
               {
                 "name": "Edit",
@@ -437,7 +437,7 @@
           },
           {
             "prompt": "Where are we? Update the todo list.",
-            "reply": "Grid reflow, safe-area padding and the layout suite are all done.\n\nChecking the sticky footer against the safe area now. After that, landscape on a notched device — the inset is on the sides there, not the bottom, and nothing in this change accounts for that.",
+            "reply": "Grid reflow, safe-area padding and the layout suite are all done.\n\nChecking the sticky footer against the safe area now. After that, landscape on a notched device \u2014 the inset is on the sides there, not the bottom, and nothing in this change accounts for that.",
             "tools": [
               {
                 "name": "TodoWrite",
@@ -525,7 +525,7 @@
         "turns": [
           {
             "prompt": "Benchmark the list and peek paths against the current branch. Five repeats each, and I want the spread, not just the mean.",
-            "reply": "List is 30% faster and peek 32% faster than baseline, and both are stable across five repeats — the standard deviations are under a millisecond, so the difference is not noise.\n\nThe win is one change: `pane_target_for(state)` on the already-reconciled state instead of `pane_target(id)`, which was re-fetching from the store and re-reconciling per row.\n\nCaveat worth stating: this is a 24-workspace fleet on a warm cache. A cold start is dominated by the transcript read and this change does nothing for it.",
+            "reply": "List is 30% faster and peek 32% faster than baseline, and both are stable across five repeats \u2014 the standard deviations are under a millisecond, so the difference is not noise.\n\nThe win is one change: `pane_target_for(state)` on the already-reconciled state instead of `pane_target(id)`, which was re-fetching from the store and re-reconciling per row.\n\nCaveat worth stating: this is a 24-workspace fleet on a warm cache. A cold start is dominated by the transcript read and this change does nothing for it.",
             "tools": [
               {
                 "name": "Bash",
@@ -533,7 +533,7 @@
                   "command": "python -m grove.tools.bench --repeat 5",
                   "description": "Run the list/peek microbenchmark five times"
                 },
-                "result": "baseline (current):\n  list      :  31.4 ms ± 0.6\n  peek      :  18.7 ms ± 0.4\n\ncandidate (this branch):\n  list      :  22.1 ms ± 0.5  (-30%)\n  peek      :  12.8 ms ± 0.3  (-32%)\n"
+                "result": "baseline (current):\n  list      :  31.4 ms \u00b1 0.6\n  peek      :  18.7 ms \u00b1 0.4\n\ncandidate (this branch):\n  list      :  22.1 ms \u00b1 0.5  (-30%)\n  peek      :  12.8 ms \u00b1 0.3  (-32%)\n"
               },
               {
                 "name": "Bash",
@@ -541,13 +541,13 @@
                   "command": "python -m grove.tools.bench --repeat 5 --cold",
                   "description": "Repeat against a cold transcript cache"
                 },
-                "result": "cold cache:\n  list      : 1.31 s ± 0.04   (baseline 1.33 s ± 0.05)\n  peek      : 0.42 s ± 0.02   (baseline 0.43 s ± 0.02)\n"
+                "result": "cold cache:\n  list      : 1.31 s \u00b1 0.04   (baseline 1.33 s \u00b1 0.05)\n  peek      : 0.42 s \u00b1 0.02   (baseline 0.43 s \u00b1 0.02)\n"
               }
             ]
           },
           {
-            "prompt": "Wrap this up — update the todo list and summarize.",
-            "reply": "Written up and shared. The summary is: one duplicated reconcile per row, removed, worth about a third of the render on a warm cache and nothing on a cold one.\n\nI filed the follow-up ticket for the cold path rather than chasing it here — it is a different problem with a different fix.",
+            "prompt": "Wrap this up \u2014 update the todo list and summarize.",
+            "reply": "Written up and shared. The summary is: one duplicated reconcile per row, removed, worth about a third of the render on a warm cache and nothing on a cold one.\n\nI filed the follow-up ticket for the cold path rather than chasing it here \u2014 it is a different problem with a different fix.",
             "tools": [
               {
                 "name": "TodoWrite",
@@ -659,7 +659,7 @@
         "ai_title": "Rewrite the docs landing page",
         "turns": [
           {
-            "prompt": "The landing page opens with four paragraphs before anyone sees what Grove looks like. Rebuild it to lead with one hero shot and cut the preamble.\n\nKeep the feature list — just move it below the fold.",
+            "prompt": "The landing page opens with four paragraphs before anyone sees what Grove looks like. Rebuild it to lead with one hero shot and cut the preamble.\n\nKeep the feature list \u2014 just move it below the fold.",
             "reply": "Rewritten. The page now opens with the hero, one sentence of positioning, and the install command; the feature list follows underneath, unchanged.\n\nThe build is clean: 32 pages, 0 warnings at `--strict`. I did not touch the nav, so the page's position in the sidebar is the same as before.",
             "tools": [
               {
@@ -684,7 +684,7 @@
                   "command": "mkdocs build --strict",
                   "description": "Build the docs site in strict mode"
                 },
-                "result": "INFO    -  Cleaning site directory\nINFO    -  Building documentation to directory: site\nINFO    -  Documentation built in 1.43 seconds\n\nbuild OK · 32 pages · 0 warnings\n"
+                "result": "INFO    -  Cleaning site directory\nINFO    -  Building documentation to directory: site\nINFO    -  Documentation built in 1.43 seconds\n\nbuild OK \u00b7 32 pages \u00b7 0 warnings\n"
               }
             ]
           },
@@ -795,7 +795,7 @@
         "turns": [
           {
             "prompt": "Add a token-bucket rate limiter to the API gateway middleware, 100 req/min per client.\n\nPer client means per API key where there is one and per source address where there isn't. Don't invent a third case.",
-            "reply": "Found the middleware stack. `RequestScopeMiddleware` already resolves the client identity, so the limiter hooks in directly after it and gets the key for free.\n\nThere is a `RateLimiter` class in `rate_limit.py` that is a bare `pass` — somebody stubbed it and never came back. I will fill that in rather than add a second one beside it.",
+            "reply": "Found the middleware stack. `RequestScopeMiddleware` already resolves the client identity, so the limiter hooks in directly after it and gets the key for free.\n\nThere is a `RateLimiter` class in `rate_limit.py` that is a bare `pass` \u2014 somebody stubbed it and never came back. I will fill that in rather than add a second one beside it.",
             "tools": [
               {
                 "name": "exec_command",
@@ -814,7 +814,7 @@
             ]
           },
           {
-            "prompt": "Use a per-client token bucket, not a fixed window — bursts should smooth out.",
+            "prompt": "Use a per-client token bucket, not a fixed window \u2014 bursts should smooth out.",
             "reply": "Swapped the stub for a token bucket keyed by client id: 100 tokens, refilled continuously over 60 seconds, so a client that has been quiet can spend a burst and one that is saturated is smoothed rather than cut off at a window boundary.\n\nThe bucket state is in-process. That is correct for one gateway and wrong for three behind a load balancer, which is a decision for you rather than for me.",
             "tools": [
               {
@@ -1130,9 +1130,9 @@
         "ai_title": "Move auth to request-scope tokens",
         "turns": [
           {
-            "prompt": "We read the session token out of the cookie jar on every request, and it shows up in three different places with three different fallbacks.\n\nMove token reading off the cookie jar and onto the request scope. Resolve it once per request, hang it on the request object, and have everything downstream read that.\n\nStart by showing me what's actually there — I don't want a rewrite of code neither of us has looked at.",
-            "reply": "Token resolution happens in `RequestScopeMiddleware._read_token`, and it is already once per request — the problem is that nothing downstream trusts that, so two other call sites re-read the cookie themselves.\n\nThree things stand out:\n  1. The middleware writes `request.state.token`, so the request-scope slot already exists and is already populated.\n  2. `context.read_token_from_cookie` re-reads the jar and re-parses, which is where the second and third fallbacks live.\n  3. The legacy `X-Auth-Token` header path is checked only in the second reader, so the two disagree about what an authenticated request is.\n\nSo this is less a move than a deletion: the destination already works. What I do not yet know is who depends on the legacy header, and I would rather find that out before changing a signature.",
-            "thinking": "Find where tokens are read before touching anything — a grep first, then the two files it points at.",
+            "prompt": "We read the session token out of the cookie jar on every request, and it shows up in three different places with three different fallbacks.\n\nMove token reading off the cookie jar and onto the request scope. Resolve it once per request, hang it on the request object, and have everything downstream read that.\n\nStart by showing me what's actually there \u2014 I don't want a rewrite of code neither of us has looked at.",
+            "reply": "Token resolution happens in `RequestScopeMiddleware._read_token`, and it is already once per request \u2014 the problem is that nothing downstream trusts that, so two other call sites re-read the cookie themselves.\n\nThree things stand out:\n  1. The middleware writes `request.state.token`, so the request-scope slot already exists and is already populated.\n  2. `context.read_token_from_cookie` re-reads the jar and re-parses, which is where the second and third fallbacks live.\n  3. The legacy `X-Auth-Token` header path is checked only in the second reader, so the two disagree about what an authenticated request is.\n\nSo this is less a move than a deletion: the destination already works. What I do not yet know is who depends on the legacy header, and I would rather find that out before changing a signature.",
+            "thinking": "Find where tokens are read before touching anything \u2014 a grep first, then the two files it points at.",
             "tools": [
               {
                 "name": "Grep",
@@ -1162,7 +1162,7 @@
           },
           {
             "prompt": "Show me every caller of the old accessor before we change its signature. Include the tests.",
-            "reply": "Four call sites, all inside the auth package, and two of them are tests:\n\n  - `middleware.py` — the one that should stay\n  - `context.py` — the definition itself\n  - `tests/core/auth/test_middleware.py` — patches it by name\n  - `tests/core/auth/test_context.py` — patches it by name\n\nNothing outside `core/auth` imports it, so the signature is ours to change. The two tests patch the accessor rather than calling it, which means they will keep passing against a function that no longer exists under that name — worth fixing in the same commit rather than leaving as a trap.",
+            "reply": "Four call sites, all inside the auth package, and two of them are tests:\n\n  - `middleware.py` \u2014 the one that should stay\n  - `context.py` \u2014 the definition itself\n  - `tests/core/auth/test_middleware.py` \u2014 patches it by name\n  - `tests/core/auth/test_context.py` \u2014 patches it by name\n\nNothing outside `core/auth` imports it, so the signature is ours to change. The two tests patch the accessor rather than calling it, which means they will keep passing against a function that no longer exists under that name \u2014 worth fixing in the same commit rather than leaving as a trap.",
             "thinking": "A grep across the whole tree tells me the blast radius before I touch the signature; the package-local grep above only proves it is used, not that it is used nowhere else.",
             "tools": [
               {
@@ -1185,8 +1185,8 @@
             "burst": 11
           },
           {
-            "prompt": "Go ahead — pull token resolution onto the request scope.",
-            "reply": "Done. `RequestScopeMiddleware.__call__` now calls one resolver and writes the result to `request.state.token`; `context.resolve_request_token` is that resolver, renamed from `read_token_from_cookie` because it no longer reads a cookie jar directly.\n\nThe cookie fallback chain moved inside the resolver unchanged — I did not take the opportunity to simplify it, because a fallback nobody documented is a fallback somebody relies on.\n\nTwo tests are now patching a name that does not exist. I will get to those.",
+            "prompt": "Go ahead \u2014 pull token resolution onto the request scope.",
+            "reply": "Done. `RequestScopeMiddleware.__call__` now calls one resolver and writes the result to `request.state.token`; `context.resolve_request_token` is that resolver, renamed from `read_token_from_cookie` because it no longer reads a cookie jar directly.\n\nThe cookie fallback chain moved inside the resolver unchanged \u2014 I did not take the opportunity to simplify it, because a fallback nobody documented is a fallback somebody relies on.\n\nTwo tests are now patching a name that does not exist. I will get to those.",
             "tools": [
               {
                 "name": "Edit",
@@ -1254,7 +1254,7 @@
           },
           {
             "prompt": "Add the feature flag and gate the legacy path behind it.",
-            "reply": "`AuthConfig.legacy_header_token` is in, defaulting to `False`, and the resolver short-circuits the header branch when it is off.\n\nThe default is the decision worth flagging: off means today's behaviour changes for anyone who was relying on the header without knowing it. That is the point of the flag — they get one line in the release notes and a one-word fix — but it is a behaviour change on upgrade, not a no-op.",
+            "reply": "`AuthConfig.legacy_header_token` is in, defaulting to `False`, and the resolver short-circuits the header branch when it is off.\n\nThe default is the decision worth flagging: off means today's behaviour changes for anyone who was relying on the header without knowing it. That is the point of the flag \u2014 they get one line in the release notes and a one-word fix \u2014 but it is a behaviour change on upgrade, not a no-op.",
             "tools": [
               {
                 "name": "Edit",
@@ -1279,7 +1279,7 @@
           },
           {
             "prompt": "Now run the auth tests and fix anything that breaks.",
-            "reply": "Two failures, both the ones predicted above — they patch `read_token_from_cookie` by name, so `monkeypatch.setattr` raises on a module attribute that is gone.\n\nNeither is a behaviour loss. The middleware test asserts the legacy cookie still resolves, and that assertion still holds against the new resolver.",
+            "reply": "Two failures, both the ones predicted above \u2014 they patch `read_token_from_cookie` by name, so `monkeypatch.setattr` raises on a module attribute that is gone.\n\nNeither is a behaviour loss. The middleware test asserts the legacy cookie still resolves, and that assertion still holds against the new resolver.",
             "tools": [
               {
                 "name": "Bash",
@@ -1295,7 +1295,7 @@
           {
             "prompt": "Fix the failing tests.",
             "reply": "Both updated to patch `resolve_request_token`, and the second one renamed to match what it now tests.\n\nI left the assertions alone. A rename that also quietly relaxes an assertion is how a refactor loses coverage without anyone noticing.",
-            "thinking": "The tests patch `read_token_from_cookie` directly — that is a name mismatch now, not a real behaviour loss.",
+            "thinking": "The tests patch `read_token_from_cookie` directly \u2014 that is a name mismatch now, not a real behaviour loss.",
             "tools": [
               {
                 "name": "Read",
@@ -1335,7 +1335,7 @@
           },
           {
             "prompt": "Re-run the suite.",
-            "reply": "All 13 auth tests pass — 12 that existed plus the flag test I added.\n\nCoverage on `core/auth` is 96%; the two uncovered lines are the second cookie fallback, which no test exercises because no test knows why it exists. Worth a follow-up ticket rather than a guess.",
+            "reply": "All 13 auth tests pass \u2014 12 that existed plus the flag test I added.\n\nCoverage on `core/auth` is 96%; the two uncovered lines are the second cookie fallback, which no test exercises because no test knows why it exists. Worth a follow-up ticket rather than a guess.",
             "tools": [
               {
                 "name": "Bash",
@@ -1417,14 +1417,14 @@
                   "command": "mkdocs build --strict",
                   "description": "Build the docs in strict mode"
                 },
-                "result": "build OK · 32 pages · 0 warnings\n"
+                "result": "build OK \u00b7 32 pages \u00b7 0 warnings\n"
               }
             ],
             "burst": 13
           },
           {
             "prompt": "Where does this stand? Update the todo list.",
-            "reply": "Everything through the docs update is done. What is left is a confirmation run and a changelog entry.\n\nOne thing for you rather than for me: the uncovered cookie fallback. I can either write a test that pins today's behaviour, or delete the branch — but not both, and I do not know which one is right.",
+            "reply": "Everything through the docs update is done. What is left is a confirmation run and a changelog entry.\n\nOne thing for you rather than for me: the uncovered cookie fallback. I can either write a test that pins today's behaviour, or delete the branch \u2014 but not both, and I do not know which one is right.",
             "tools": [
               {
                 "name": "TodoWrite",
@@ -1488,6 +1488,236 @@
           }
         ]
       }
+    }
+  ],
+  "inbox": [
+    {
+      "workspace": "auth-refactor",
+      "subject": "Deprecate X-Acme-Token header after 14-day canary?",
+      "labels": [
+        "auth",
+        "release",
+        "breaking"
+      ],
+      "pinned": true,
+      "messages": [
+        {
+          "direction": "in",
+          "minutes_ago": 142,
+          "read": true,
+          "body": "Moved token resolution onto the request scope on `feat/auth-refactor` (PR #478). Three internal callers in `billing-worker` and `webhook-relay` still send `X-Acme-Token`, so I kept the fallback behind `AUTH_ALLOW_LEGACY_HEADER` while profiling staging traffic."
+        },
+        {
+          "direction": "out",
+          "minutes_ago": 108,
+          "read": true,
+          "body": "Run the canary comparison against main first and attach the p99 breakdown. If billing-worker is the only active caller left, send options for the deprecation window."
+        },
+        {
+          "direction": "in",
+          "minutes_ago": 12,
+          "read": false,
+          "body": "Staging canary ran 50,000 authenticated requests with zero token mismatches. Request-scoped resolution cuts auth middleware p99 from **14.2 ms** to **9.8 ms** (`-31%`), and audit logs confirm `billing-worker` is the only service still sending `X-Acme-Token` (`18 req/min`).\n\nChoose how we should sunset the legacy header before I merge PR #478.",
+          "questions": [
+            {
+              "id": "sunset-policy",
+              "kind": "single_select",
+              "header": "Deprecation policy",
+              "prompt": "How should we roll out the X-Acme-Token deprecation?",
+              "options": [
+                {
+                  "label": "Keep flag on for 14 days with structured warn logs (Recommended)",
+                  "description": "Emits caller service_id to Langfuse and metrics, then flips default off in v2.14."
+                },
+                {
+                  "label": "Reject legacy header now for non-billing callers",
+                  "description": "Allowlists billing-worker by mTLS subject and returns 401 elsewhere."
+                },
+                {
+                  "label": "Hold PR #478 until billing-worker migrates",
+                  "description": "Leaves cookie-jar resolution on main until ENG-205 lands."
+                }
+              ]
+            }
+          ],
+          "files": [
+            {
+              "name": "token-scope-rollout.md",
+              "title": "Token scope rollout plan",
+              "content": "# X-Acme-Token deprecation\n\n- Phase 1: structured warning on legacy header (14d)\n- Phase 2: migrate billing-worker cron client\n- Phase 3: default AUTH_ALLOW_LEGACY_HEADER=false in v2.14\n"
+            },
+            {
+              "name": "p99-latency-canary.png",
+              "title": "Middleware p99 canary comparison",
+              "chart": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workspace": "rate-limiter",
+      "subject": "Burst ceiling for unauthenticated webhook endpoints",
+      "labels": [
+        "gateway",
+        "security"
+      ],
+      "pinned": false,
+      "messages": [
+        {
+          "direction": "in",
+          "minutes_ago": 95,
+          "read": true,
+          "body": "Token-bucket middleware is wired at 100 req/min per API key using atomic Redis Lua decrement."
+        },
+        {
+          "direction": "in",
+          "minutes_ago": 26,
+          "read": false,
+          "body": "Partner webhooks share NAT egress IPs during batch retries. Should `/v1/webhooks/ingest` key on the signed tenant header before HMAC verification completes, or keep a separate IP bucket at 300 req/min?",
+          "questions": [
+            {
+              "id": "webhook-bucket",
+              "kind": "single_select",
+              "header": "Bucket key",
+              "prompt": "Which rate-limit key should /v1/webhooks/ingest use?",
+              "options": [
+                {
+                  "label": "Two-tier: 300 req/min IP pre-check + tenant key post-HMAC",
+                  "description": "Caps unverified floods without throttling multi-tenant NAT gateways."
+                },
+                {
+                  "label": "Strict per-IP 100 req/min before HMAC",
+                  "description": "Simpler Lua path, may throttle batched partner retries."
+                }
+              ]
+            }
+          ],
+          "files": [
+            {
+              "name": "rate-limit-tiers.json",
+              "title": "Gateway rate-limit tiers",
+              "content": "{\n  \"authenticated_rpm\": 100,\n  \"burst_tokens\": 25,\n  \"webhook_ip_precheck_rpm\": 300\n}\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workspace": "nav-redesign",
+      "subject": "Keyboard focus ring fixed on sticky repo switcher (#491)",
+      "labels": [
+        "frontend",
+        "a11y"
+      ],
+      "pinned": false,
+      "messages": [
+        {
+          "direction": "in",
+          "minutes_ago": 210,
+          "read": true,
+          "body": "Collapsed the primary nav into one sticky row, but `overflow: hidden` on the header clips the repo switcher's focus outline."
+        },
+        {
+          "direction": "out",
+          "minutes_ago": 185,
+          "read": true,
+          "body": "Make sure keyboard Tab order across nested routes keeps the visible 2px ring in both themes before marking #491 ready."
+        },
+        {
+          "direction": "in",
+          "minutes_ago": 48,
+          "read": false,
+          "body": "Switched the sticky container to `overflow-x: clip` with a 4px focus clearance so `:focus-visible` outlines clear the bottom border at every breakpoint. Playwright axe checks pass across all 14 routes.",
+          "files": [
+            {
+              "name": "focus-ring-audit.md",
+              "title": "Keyboard focus audit",
+              "content": "# Focus ring audit (#491)\n\n14/14 routes pass WCAG 2.2 AA focus contrast (>= 3.4:1 in dark and light).\n"
+            },
+            {
+              "name": "header-layout-shift.csv",
+              "title": "CLS measurements",
+              "content": "route,cls_before,cls_after\n/projects,0.042,0.000\n/settings,0.038,0.000\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workspace": "perf-bench",
+      "subject": "Workspace list query down from 184 ms to 19 ms on 400 worktrees",
+      "labels": [
+        "perf"
+      ],
+      "pinned": false,
+      "messages": [
+        {
+          "direction": "in",
+          "minutes_ago": 320,
+          "read": true,
+          "body": "Profiled `list_workspaces` across 400 worktrees: 89% of wall time was spent spawning individual `git rev-list --left-right` subprocesses."
+        },
+        {
+          "direction": "out",
+          "minutes_ago": 290,
+          "read": true,
+          "body": "Batch rev-list per common repo root and send the flamegraph CSV when the benchmark finishes."
+        },
+        {
+          "direction": "in",
+          "minutes_ago": 135,
+          "read": true,
+          "body": "Batching `git for-each-ref` per repo root removed 390 subprocess spawns per poll cycle and dropped median latency from 184 ms to 19 ms. Ready to cherry-pick once the release branch cuts.",
+          "files": [
+            {
+              "name": "flamegraph-summary.csv",
+              "title": "List benchmark summary",
+              "content": "worktrees,before_ms,after_ms,spawns_saved\n400,184.2,18.9,390\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workspace": "flaky-test-fix",
+      "subject": "Isolated Set-Cookie race in parallel pytest-xdist workers",
+      "labels": [
+        "ci",
+        "tests"
+      ],
+      "pinned": false,
+      "messages": [
+        {
+          "direction": "in",
+          "minutes_ago": 1580,
+          "read": true,
+          "body": "Reproduced the intermittent 401 in `test_cookie_jar_refresh`: two xdist workers shared a module-scoped `httpx.AsyncClient` cookie jar when session expiry crossed a second boundary."
+        },
+        {
+          "direction": "out",
+          "minutes_ago": 1540,
+          "read": true,
+          "body": "Good catch on the shared client fixture. Scope it per test function and run 50 iterations under `-n auto` to confirm."
+        }
+      ]
+    },
+    {
+      "workspace": "mobile-fixes",
+      "subject": "Safe-area inset padding verified on notched phone viewports",
+      "labels": [
+        "mobile",
+        "css"
+      ],
+      "pinned": false,
+      "messages": [
+        {
+          "direction": "in",
+          "minutes_ago": 2980,
+          "read": true,
+          "body": "Card grid reflows to a single column below 640px and the sticky action bar respects `env(safe-area-inset-bottom)` without adding dead padding on desktop Chrome."
+        }
+      ]
     }
   ],
   "history": {
@@ -1757,7 +1987,7 @@
       "Reproduce the bug report and add a regression test.",
       "Tighten the error message on the failed validation path.",
       "Split the oversized module along its two concerns.",
-      "Cache the invoice lookup — the billing page does it four times per render.",
+      "Cache the invoice lookup \u2014 the billing page does it four times per render.",
       "Move the rate limiter behind a config flag and default it off.",
       "The search index rebuild times out on staging. Find out why.",
       "Add pagination to the notifications endpoint.",
@@ -1769,7 +1999,7 @@
       "The CI workflow reinstalls node_modules on every job. Cache it."
     ],
     "replies": [
-      "Done — tests are green.",
+      "Done \u2014 tests are green.",
       "Fixed and verified locally.",
       "Applied the change; the gate passes.",
       "Reproduced it and added a regression test.",
@@ -1778,7 +2008,7 @@
       "Landed behind a flag, default off. The old path still works.",
       "Root cause was the retry loop, not the network. Bounded it and added a test.",
       "Split into two modules; the import graph is acyclic again.",
-      "That took three attempts — the first two broke a downstream consumer."
+      "That took three attempts \u2014 the first two broke a downstream consumer."
     ]
   }
 }

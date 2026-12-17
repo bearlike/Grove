@@ -8,6 +8,9 @@ import pytest
 from pydantic import ValidationError
 
 from grove.core.contracts.mailboxes import (
+    HOST_REALM,
+    HumanMailboxAddress,
+    InboxPayload,
     MailboxAddress,
     MailboxContact,
     MailboxDirectory,
@@ -102,3 +105,51 @@ def test_a_receipt_cannot_claim_more_than_submission() -> None:
     # one actually runs — otherwise this guard passes with the literal absent.
     with pytest.raises(ValidationError):
         MailboxReceipt.model_validate({**receipt.model_dump(mode="json"), "stage": "read"})
+
+
+def test_human_mailbox_address_is_stable_per_issuer_and_uses_host_realm_when_local() -> None:
+    """Same (issuer, subject) gives the same id; different issuers stay apart."""
+    first = HumanMailboxAddress.of("https://id.example.com", "alice")
+    again = HumanMailboxAddress.of("https://id.example.com", "alice")
+    other_issuer = HumanMailboxAddress.of("https://other.example.com", "alice")
+    host_user = HumanMailboxAddress.of("", "local")
+
+    assert first == again
+    assert first != other_issuer
+    assert first.realm != other_issuer.realm
+    assert host_user.realm == HOST_REALM
+
+
+def test_legacy_workspace_payload_still_parses() -> None:
+    """A pre-inbox agent-to-agent payload needs no new fields."""
+    parsed = MailboxSendRequest.model_validate(
+        {
+            "sender": {"workspace_id": WORKSPACE, "agent": ""},
+            "recipient": {"workspace_id": OTHER, "agent": ""},
+            "subject": "Status",
+            "body": "Done.",
+        }
+    )
+
+    assert isinstance(parsed.sender, MailboxAddress)
+    assert isinstance(parsed.recipient, MailboxAddress)
+    assert parsed.person is None
+    assert parsed.inbox is None
+
+
+def test_mail_between_two_people_and_inbox_on_agent_mail_are_refused() -> None:
+    """Mail always has one agent end, and ``inbox`` is only for a person's mail."""
+    alice = HumanMailboxAddress.of("https://id.example.com", "alice")
+    bob = HumanMailboxAddress.of("https://id.example.com", "bob")
+
+    with pytest.raises(ValidationError):
+        _request(sender=alice, recipient=bob)
+
+    with pytest.raises(ValidationError):
+        _request(inbox=InboxPayload(labels=["release"]))
+
+
+def test_artifacts_and_attachments_together_are_refused() -> None:
+    """A letter carries agent artifacts or human attachments, never both."""
+    with pytest.raises(ValidationError):
+        InboxPayload(artifacts=["a1b2c3d4e5f6"], attachments=["0123456789ab"])

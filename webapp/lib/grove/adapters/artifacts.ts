@@ -41,6 +41,36 @@ export function artifactDetail(ref: ArtifactRef, roots: readonly string[]): stri
   return ref.target;
 }
 
+/**
+ * The rows in display order: pinned ones first, and within each group the most
+ * recently attached first.
+ *
+ * The daemon stores refs in attach order and a rename keeps a row's place, so
+ * the reverse of the stored list is newest first with no timestamp to compare.
+ *
+ * @param refs The stored refs, oldest first.
+ * @param pins Ids of the pinned artifacts. An id naming no ref is ignored.
+ */
+export function artifactsInOrder(
+  refs: readonly ArtifactRef[],
+  pins: readonly string[] = [],
+): ArtifactRef[] {
+  const newest = [...refs].reverse();
+  return [
+    ...newest.filter((ref) => pins.includes(ref.id)),
+    ...newest.filter((ref) => !pins.includes(ref.id)),
+  ];
+}
+
+/**
+ * Where an artifact opens in a tab of its own: a link at its URL, a file on
+ * its page in the app.
+ */
+export function artifactHref(workspaceId: string, ref: ArtifactRef): string {
+  if (ref.kind === "link") return ref.target;
+  return `/w/${encodeURIComponent(workspaceId)}/artifacts/${ref.id}`;
+}
+
 function artifactHost(target: string): string | null {
   try {
     return new URL(target).host || null;

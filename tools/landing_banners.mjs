@@ -8,12 +8,14 @@
 // is parked at a fixed moment (the bolt landed on one robot, the verified
 // one leaving) and rendered at full quality, whatever the governor would
 // pick for this machine.
+import { writeFile } from "node:fs/promises";
 import { chromium } from "../webapp/node_modules/@playwright/test/index.mjs";
 
 const SITE = process.env.SITE;
 const OUT = process.env.OUT;
 const CHROME = `
-  .grove-landing__nav, .grove-landing__install, .grove-landing__actions { display: none !important; }
+  .grove-landing { margin-top: 0; padding-top: 0; }
+  .grove-landing__nav, .grove-landing__install, .grove-landing__actions, .grove-overview { display: none !important; }
   /* A separator along the bottom edge: the aura's own solar ramp, sun white
      through amber and ember to burgundy, so the banner ends on the theme
      rather than on black. */
@@ -43,21 +45,21 @@ const banners = {
     css: `${CHROME}
       .grove-landing__copy p { display: none !important; }
       /* Shown at thumbnail size, so the separator is thicker here. */
-      .grove-landing { height: 640px !important; min-height: 0 !important; --safe: 80px; --separator: 18px; }
+      .grove-landing { height: 640px !important; min-height: 0 !important; --separator: 18px; }
       /* The supported-tool marks stay, scaled with the headline. */
-      .grove-landing__support { --support-tile: 3.1rem !important; gap: 0.65rem !important; margin-top: 1.6rem !important; }
-      .grove-landing__header { padding: calc(var(--safe) + 0.6rem) 2.6rem 0 !important; }
+      .grove-landing__support { --mark-size: 2.3rem; gap: 0.65rem; margin-top: 1.6rem; }
+      .grove-landing__header {
+        position: absolute; inset: 0 0 auto; background: none; border: 0; backdrop-filter: none;
+        padding: calc(80px + 0.6rem) 2.6rem 0 !important;
+      }
       .grove-landing__brand img { width: 4.8rem !important; height: 4.8rem !important; border-radius: 1rem !important; }
-      /* The wordmark fills the tile's height and sits on its centre line:
-         the display face has a tall ascender, so at line-height 1 the
-         lowercase body lands mid-tile instead of low. */
       .grove-landing__brand { font-size: 3.9rem !important; line-height: 1 !important; gap: 1.1rem !important; align-items: center !important; }
       .grove-landing__brand img { margin-top: -0.1rem; }
       /* Centre the headline in the strip instead of lifting it toward the
          header the way the page does for its install card. */
-      .grove-landing__hero { padding: 0 !important; }
+      .grove-landing__hero { position: absolute; inset: 0; padding: 0 !important; }
       .grove-landing__copy { width: 42% !important; max-width: none !important; }
-      .grove-landing__copy h1 { font-size: 4.2rem !important; }`,
+      .grove-landing__copy h1 { font-size: 3.6rem !important; }`,
     park: PARK(1),
   },
   // The README header: a 4:1 strip at 2x, replacing the logo, the title and
@@ -67,26 +69,23 @@ const banners = {
     width: 1600, height: 400, scale: 2,
     css: `${CHROME}
       .grove-landing__copy, .grove-landing__header { display: none !important; }
-      /* The page has a 600px minimum height; a 400px strip must not inherit
-         it, or the shot is the top two thirds of a taller page. */
+      /* Keep the strip independent of the page's viewport height. */
       .grove-landing { height: 400px !important; min-height: 0 !important; }
       .grove-landing__visual { inset: -300px -60px -240px 46% !important; clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%) !important; -webkit-mask-image: linear-gradient(100deg, transparent 10%, #000 24%) !important; mask-image: linear-gradient(100deg, transparent 10%, #000 24%) !important; }
       .grove-banner { position: absolute; top: 0; bottom: 0; left: 0; width: 44%; z-index: 5; display: flex; flex-direction: column; justify-content: center; padding: 0 0 0 3.6rem; color: #f3ece4; }
       .grove-banner__brand { display: flex; align-items: center; gap: 1.2rem; }
-      .grove-banner__brand img { width: 5.6rem; height: 5.6rem; border-radius: 1.2rem; margin-top: -0.1rem; }
-      .grove-banner__brand span { font-family: var(--font-display); font-size: 5.3rem; line-height: 1; letter-spacing: -0.01em; text-shadow: 0 1px 2px rgba(40, 10, 0, 0.45), 0 2px 14px rgba(60, 16, 0, 0.35); }
-      .grove-banner__tag { font-family: var(--font-display); font-size: 2.05rem; line-height: 1.15; margin: 1.1rem 0 0; opacity: 0.94; text-shadow: 0 1px 2px rgba(40, 10, 0, 0.45); }
-      .grove-banner__support { display: flex; gap: 0.6rem; margin: 1.3rem 0 0; list-style: none; padding: 0; }
-      .grove-banner__support li { width: 3rem; height: 3rem; border-radius: 0.7rem; display: grid; place-items: center; overflow: hidden; border: 2px solid var(--factory-control-edge); background: var(--support-surface); }
-      .grove-banner__support img { width: 112%; max-width: none; height: auto; object-fit: cover; }`,
+      .grove-banner__brand img { width: 5.6rem; height: 5.6rem; filter: brightness(0) invert(1); }
+      .grove-banner__brand span { font-size: 5rem; font-weight: 600; line-height: 1; letter-spacing: -0.05em; }
+      .grove-banner__tag { font-size: 1.95rem; font-weight: 500; letter-spacing: -0.035em; line-height: 1.25; margin: 1.1rem 0 0; color: var(--factory-muted); }
+      .grove-banner .grove-landing__support { --mark-size: 2rem; gap: 0.6rem; margin-top: 1.3rem; }`,
     compose: () => {
       const support = document.querySelector(".grove-landing__support");
       const banner = document.createElement("div");
       banner.className = "grove-banner";
       banner.innerHTML = `
-        <div class="grove-banner__brand"><img src="logos/grove-logo.png" alt=""><span>Grove</span></div>
-        <p class="grove-banner__tag">Your team's agents. One software <span class="grove-landing__mark">factory</span>.</p>
-        <ul class="grove-banner__support">${[...support.querySelectorAll("li")].map((li) => `<li style="${li.querySelector("a").getAttribute("style")}">${li.querySelector("img").outerHTML}</li>`).join("")}</ul>`;
+        <div class="grove-banner__brand"><img src="img/grove-logo.svg" alt=""><span>Grove</span></div>
+        <p class="grove-banner__tag">${document.querySelector("#grove-landing-title").innerHTML.replace("<br>", " ")}</p>
+        ${support.outerHTML}`;
       document.querySelector("[data-grove-landing]").append(banner);
     },
     park: `${PARK(2)}
@@ -113,6 +112,8 @@ for (const [file, banner] of Object.entries(banners)) {
   const page = await browser.newPage({ viewport: { width: banner.width, height: banner.height }, deviceScaleFactor: banner.scale });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(SITE, { waitUntil: "load", timeout: 180_000 });
+  // The live page keeps its poster in reduced motion. Captures need the parked renderer.
+  await page.evaluate(() => import(new URL('javascripts/grove-factory.min.js', document.baseURI)));
   await page.addStyleTag({ content: banner.css });
   if (banner.compose) await page.evaluate(banner.compose);
   await page.waitForFunction(() => document.querySelector("[data-grove-factory-canvas]")?.dataset.ready === "true", null, { timeout: 240_000 });
@@ -120,6 +121,22 @@ for (const [file, banner] of Object.entries(banners)) {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${OUT}/${file}` });
   console.log(`wrote ${file} (${banner.width * banner.scale}x${banner.height * banner.scale})`);
+  await page.close();
+}
+// Capture just the unmasked canvas. The page applies the same edge mask to both layers.
+for (const [file, width, height, scale] of [["factory.webp", 1440, 900, 1.5], ["factory-mobile.webp", 390, 844, 2]]) {
+  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+  await page.goto(SITE);
+  await page.evaluate(() => import(new URL('javascripts/grove-factory.min.js', document.baseURI)));
+  await page.waitForSelector('canvas[data-ready="true"]', { timeout: 120_000 });
+  const data = await page.locator("[data-grove-factory-canvas]").evaluate((canvas, pixelRatio) => {
+    // Match the widest stacked layout so short phones and tablets keep the whole belt.
+    if (innerWidth <= 900) canvas.parentElement.style.width = "900px";
+    canvas.__scene.applyQuality({ pixelRatio, samples: 4, shadow: 2048 });
+    return canvas.toDataURL("image/webp", 0.86);
+  }, scale);
+  if (!data.startsWith("data:image/webp;")) throw new Error(`Could not encode ${file}`);
+  await writeFile(`${OUT}/${file}`, Buffer.from(data.split(",")[1], "base64"));
   await page.close();
 }
 await browser.close();

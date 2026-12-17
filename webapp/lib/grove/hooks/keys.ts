@@ -1,3 +1,5 @@
+import type { InboxQuery } from "@/lib/grove/api";
+
 /**
  * Every react-query key in one table.
  *
@@ -16,6 +18,12 @@ export const groveKeys = {
   me: ["grove", "me"] as const,
   mailboxContacts: ["grove", "mailboxes", "contacts"] as const,
 
+  // NOT under `workspaces`: workspace activity must never refetch mail.
+  inbox: ["grove", "inbox"] as const,
+  inboxList: (query: InboxQuery) => ["grove", "inbox", "list", query] as const,
+  inboxThread: (threadId: string) => ["grove", "inbox", "thread", threadId] as const,
+  inboxUnread: ["grove", "inbox", "unread"] as const,
+
   workspaces: ["grove", "workspaces"] as const,
   workspace: (id: string) => ["grove", "workspaces", id] as const,
   peek: (id: string) => ["grove", "workspaces", id, "peek"] as const,
@@ -24,6 +32,7 @@ export const groveKeys = {
   fleet: (id: string, sessionId: string) =>
     ["grove", "workspaces", id, "fleet", sessionId] as const,
   todo: (id: string) => ["grove", "workspaces", id, "todo"] as const,
+  artifacts: (id: string) => ["grove", "workspaces", id, "artifacts"] as const,
   watches: (id: string) => ["grove", "workspaces", id, "watches"] as const,
   history: (id: string) => ["grove", "workspaces", id, "history"] as const,
   panels: (id: string) => ["grove", "workspaces", id, "panels"] as const,
@@ -54,6 +63,10 @@ export const groveKeys = {
   // refetch an open document and reset the reader's place in it.
   artifactContent: (id: string, artifactId: string) =>
     ["grove", "artifact-content", id, artifactId] as const,
+  // NOT under `workspaces`: agent activity invalidates that subtree and notes do not change with it.
+  notes: (id: string) => ["grove", "notes", id] as const,
+  noteFile: (id: string, noteId: string, fileId: string) =>
+    ["grove", "notes", id, "files", noteId, fileId] as const,
   gallery: () => ["grove", "gallery"] as const,
   galleryDocument: (id: string) => ["grove", "gallery", id, "document"] as const,
   galleryPreview: (id: string, digest: string) =>

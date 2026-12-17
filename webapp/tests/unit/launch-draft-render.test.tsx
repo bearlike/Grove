@@ -61,6 +61,9 @@ describe("the composer inside the shared draft", () => {
   });
 
   it("names the model it will use as Agent default, never a catalog guess", () => {
+    expect(html).toContain('aria-label="Agent and model"');
     expect(html).toContain("Agent default");
+    expect(html).not.toContain('data-pill="agent"');
+    expect(html).not.toContain('data-pill="node"');
   });
 });

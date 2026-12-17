@@ -50,6 +50,8 @@ _USAGE_DB_FILE = "usage.sqlite3"
 _QUOTA_STATE_FILE = "quota-state.json"
 _SHARE_POLICIES_FILE = "share-policies.json"
 _SIDEBAR_PINS_FILE = "sidebar-pins.json"
+_NOTES_FILE = "notes.sqlite3"
+_MAILBOX_FILE = "mailbox.sqlite3"
 _TELEMETRY_LEDGER_FILE = "telemetry-exports.sqlite3"
 _SESSION_TURNS_FILE = "session-turns.json"
 _WORKSPACE_HISTORY_FILE = "workspace-history.sqlite3"
@@ -285,6 +287,33 @@ def sidebar_pins_path() -> Path:
     preference shared by every browser, so it cannot live in a client.
     """
     return Path(user_state_dir(_APP_NAME)) / _SIDEBAR_PINS_FILE
+
+
+def notes_path() -> Path:
+    """SQLite database for the operator's own notes on a workspace.
+
+    Lives in the state directory so it sits outside every worktree and every
+    container mount, which keeps it away from the workspace's agent. Durable
+    and never derived, so nothing prunes it and its filename carries no schema
+    version.
+
+    Returns:
+        Path to the host-wide notes SQLite file.
+    """
+    return Path(user_state_dir(_APP_NAME)) / _NOTES_FILE
+
+
+def mailbox_path() -> Path:
+    """SQLite database for a person's inbox conversations and letters.
+
+    Lives in the state directory so it sits outside every worktree and every
+    container mount. Durable and never derived, so nothing prunes it and its
+    filename carries no schema version.
+
+    Returns:
+        Path to the host-wide mailbox SQLite file.
+    """
+    return Path(user_state_dir(_APP_NAME)) / _MAILBOX_FILE
 
 
 def session_turns_path() -> Path:

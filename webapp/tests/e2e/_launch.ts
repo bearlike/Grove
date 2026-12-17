@@ -24,11 +24,8 @@ function row(page: Page, label: string) {
  * is skipped. One helper so every spec drives the flow identically.
  */
 export async function chooseProfile(page: Page, tool: string, profile: string): Promise<void> {
-  // One Agent pill whose menu holds an Agent row and, for a multi-entry tool,
-  // a Profile row; each row opens its list beside the menu.
-  const shelf = page.getByTestId("launch-controls");
-  const pill = shelf.getByRole("button", { name: "Agent", exact: true });
-  const menu = page.locator('[data-pill-menu="agent"]');
+  const pill = page.getByRole("button", { name: "Agent and model", exact: true });
+  const menu = page.locator('[data-pill-menu="model"]');
   await expect(pill).toBeEnabled({ timeout: 60_000 });
   await pill.click();
   await menu.getByRole("combobox", { name: "Agent", exact: true }).click();
@@ -43,5 +40,7 @@ export async function chooseProfile(page: Page, tool: string, profile: string): 
   }
   await profileRow.click();
   await row(page, profile).click();
-  await expect(pill).toContainText(profile);
+  await pill.click();
+  await expect(profileRow).toContainText(profile);
+  await page.keyboard.press("Escape");
 }

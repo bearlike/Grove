@@ -3,7 +3,14 @@ import type { LucideIcon } from "lucide-react";
 // — which is exactly why seven glyphs ended up imported both ways. Usage is
 // `ChartColumnIcon` and a session is `HistoryIcon` per the entity table; the
 // bare `BarChart3`/`Activity` here were the second name for each.
-import { ChartColumnIcon, HistoryIcon, ImagesIcon, SproutIcon, TreesIcon } from "lucide-react";
+import {
+  ChartColumnIcon,
+  HistoryIcon,
+  ImagesIcon,
+  InboxIcon,
+  SproutIcon,
+  TreesIcon,
+} from "lucide-react";
 
 /** A top-level destination in the shell. */
 export interface NavItem {
@@ -39,6 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // required field still gets a considered value.
   { href: "/", label: "Launch", icon: SproutIcon, placement: "rail" },
   { href: "/fleet", label: "Fleet", icon: TreesIcon, placement: "rail" },
+  { href: "/inbox", label: "Inbox", icon: InboxIcon, placement: "rail" },
   { href: "/usage", label: "Usage", icon: ChartColumnIcon, placement: "rail" },
   // "All Sessions", not "Sessions". It sits one click from a workspace's own
   // transcript, and the qualifier is what says this is the host-wide catalog

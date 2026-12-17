@@ -1,4 +1,4 @@
-"""Render the GitHub banners from the landing page.
+"""Render the GitHub banners and both responsive factory posters from the landing page.
 
 Two images in ``docs/img/banners/``, both the real landing page with its chrome
 hidden, so a redesign of the page is a re-run here rather than a hand edit:
@@ -26,14 +26,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from typing import Final, Iterator
+from typing import Final
 
 from PIL import Image
-
 from tools.landing_bundle import LandingBundle
 
 ROOT: Final = Path(__file__).resolve().parent.parent

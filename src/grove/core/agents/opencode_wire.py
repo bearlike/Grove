@@ -13,6 +13,7 @@ app, so a client that still calls them parses HTML rather than failing loudly.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -221,7 +222,7 @@ class Event:
     asks that hold up the whole run until somebody answers them."""
 
     @staticmethod
-    def session_id(frame: dict[str, Any]) -> str | None:
+    def session_id(frame: Mapping[str, Any]) -> str | None:
         """The session one event belongs to, wherever the server put it.
 
         Most events carry ``data.sessionID``. ``form.created`` nests the whole

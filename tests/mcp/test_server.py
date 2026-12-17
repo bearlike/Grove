@@ -548,3 +548,13 @@ def test_the_feature_hint_is_lean_and_reaches_every_standing_context() -> None:
     assert FEATURE_HINT in start["text"]
     skill = resources.files("grove").joinpath("skills", "working-in-grove", "SKILL.md")
     assert FEATURE_HINT in skill.read_text("utf-8")
+
+
+async def test_send_mailbox_message_schema_exposes_inbox_and_human_address(
+    server: GroveMcpServer,
+) -> None:
+    tools = await server.fastmcp.list_tools()
+    tool = next(t for t in tools if t.name == "grove_send_mailbox_message")
+    schema_text = json.dumps(tool.inputSchema)
+    assert '"inbox"' in schema_text
+    assert '"user_id"' in schema_text

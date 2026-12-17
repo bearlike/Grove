@@ -1,13 +1,13 @@
 import * as THREE from "../vendor/three.module.js";
 import { EffectComposer } from "../vendor/postprocessing/EffectComposer.js";
 import { RenderPass } from "../vendor/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "../vendor/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "../vendor/postprocessing/OutputPass.js";
-import { bake, shareRobotGeometry } from "./bake.js";
+import { bake } from "./bake.js";
 import { buildBelt, buildFloor, moveSlats } from "./belt.js";
-import { FrameGovernor, POLICY } from "./frame-governor.js";
+import { footprint } from "./finishes.js";
+import { FrameGovernor } from "./frame-governor.js";
 import { GpuTimer } from "./gpu-timer.js";
-import { AGENT_BADGES, BELT_TOP, COIL_DELAY, PALETTE, ROBOT_COUNT, TRAVEL } from "./palette.js";
+import { AGENT_BADGES, BELT_TOP, COIL_DELAY, DISPLAY_PADDING, PALETTE, ROBOT_COUNT, TRAVEL } from "./palette.js";
 import { roundedBox } from "./parts.js";
 import { applyFade, buildRobot, riderOpacity } from "./robot.js";
 import { buildStation } from "./station.js";
@@ -23,10 +23,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 // bolt is at full strength: that is when it reads as having landed.
 const LINK_IN = [-1.2, -0.35];
 const LINK_OUT = [0.35, 1.2];
-// The activation station's box in station space: where the action is, and
-// Face texture size: a face is about 200 CSS px wide on a large monitor and
-// is seen at a slant, so 1024 texels keep the glyph edges clean under MSAA.
-const DISPLAY_TEXELS = 1024;
+// The glyph occupies half a face. Even a 200 CSS px face at 3x density
+// only needs 300 texels across the mark, plus margin for the oblique view.
+const DISPLAY_TEXELS = 512;
 
 // The landing page's factory line: agent robots ride a conveyor between two
 // activation coils, are linked to both, and leave with a verified check on
@@ -45,11 +44,12 @@ export class FactoryScene {
     this.canvas = container.querySelector("[data-grove-factory-canvas]");
     this.logos = logos;
     this.paused = REDUCED_MOTION.matches;
-    this.elapsed = 0;
+    // Match the poster so the handoff starts at the same point on the belt.
+    this.elapsed = 1.3;
     this.lastTime = 0;
     this.robotRunners = [];
     this.frame = null;
-    this.visible = true;
+    this.visible = false;
     this.started = false;
     this.pendingQuality = null;
     // Read-only diagnostics for a console probe: the governor's rung, the
@@ -57,6 +57,7 @@ export class FactoryScene {
     this.stats = { frames: 0, changes: 0, gpuMs: null, quality: null };
     Object.defineProperty(this.canvas ?? {}, "groveStats", { value: this.stats });
     this.textureLoads = [];
+    this.glyphs = new Map();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.initialize();
   }
@@ -82,7 +83,7 @@ export class FactoryScene {
       this.intersectionObserver.observe(this.container);
       if (!REDUCED_MOTION.matches) {
         // Reveal the already-rendered, fully textured scene before moving it.
-        await this.canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out", fill: "forwards" }).finished;
+        await this.canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" }).finished;
       }
       this.canvas.style.opacity = "1";
       this.started = true;
@@ -96,8 +97,7 @@ export class FactoryScene {
   }
 
   build() {
-    // Antialias the composer's scene target, not the final canvas copy, and
-    // bound both DPR and samples: every bloom buffer scales with them.
+    // Antialias the composer's scene target, not the final canvas copy.
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, alpha: false, powerPreference: "high-performance" });
     const { width, height } = this.container.getBoundingClientRect();
     this.governor = new FrameGovernor({
@@ -129,24 +129,19 @@ export class FactoryScene {
     this.addRobots();
     this.addAtmosphere();
 
-    // Bloom is what makes the eyes, the pane and the neon edges read as light
-    // sources instead of flat coloured paint.
     const target = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
+      resolveDepthBuffer: false,
       samples: this.governor.quality.samples,
     });
     this.composer = new EffectComposer(this.renderer, target);
-    // Only the scene is drawn with geometry edges to antialias. The composer
-    // clones its target for the ping-pong buffer, which then multisampled the
-    // bloom copies too, for nothing. RenderPass draws into the read buffer
-    // and the chain swaps once a frame (output), so the read buffer is the
-    // scene target on every frame.
     this.sceneTarget = this.composer.readBuffer;
     this.composer.writeBuffer.samples = 0;
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.26, 0.4, 0.97);
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    const output = new OutputPass();
+    // Output goes straight to screen. Swapping would drop MSAA every other frame.
+    output.needsSwap = false;
+    this.composer.addPass(output);
   }
 
   // Neutral studio: soft white overhead, grey on the scanner side, ember on
@@ -154,20 +149,29 @@ export class FactoryScene {
   // reflect. Rendered once into a prefiltered map, then thrown away.
   makeEnvironment() {
     const studio = new THREE.Scene();
-    studio.background = new THREE.Color(0x121010);
-    for (const [color, width, height, position] of [
-      [PALETTE.softWhite, 18, 6, [0, 14, 0]],
-      [0xcfc6c0, 6, 20, [-12, 4, -8]],
-      [PALETTE.ember, 6, 20, [12, 2, 10]],
-      [0x8a7a72, 24, 4, [0, 3, -16]],
+    studio.background = new THREE.Color(0x191919);
+    // Long softboxes with dark gaps put a distinct highlight on each bevel.
+    // Values above display white survive in the HDR reflection map, not as
+    // additional lights evaluated by every fragment on every frame.
+    for (const [tint, power, width, height, position] of [
+      [PALETTE.softWhite, 3.5, 17, 4, [-5, 12, -6]],
+      [0xffffff, 2, 16, 1, [-5, 12, -10]],
+      [0xffffff, 2.4, 3, 16, [-12, 3, 6]],
+      [0xffffff, 1.5, 2, 14, [13, 4, 5]],
+      [PALETTE.ember, 1.2, 2, 18, [11, 1, 11]],
+      [PALETTE.warmWhite, 3, 22, 1.6, [2, 5, -15]],
+      [0xffffff, 0.85, 18, 3, [-2, -5, 13]],
+      [0xffffff, 1.2, 3, 13, [-11, -6, 13]],
     ]) {
+      const color = new THREE.Color(tint).multiplyScalar(power);
       const card = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
       card.position.fromArray(position);
       card.lookAt(0, 0, 0);
+      if (position[1] < 0) card.rotateZ(-0.55);
       studio.add(card);
     }
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const target = pmrem.fromScene(studio, 0.05);
+    const target = pmrem.fromScene(studio, 0, 0.1, 100, { size: 128 });
     pmrem.dispose();
     studio.traverse((object) => {
       if (object.isMesh) { object.geometry.dispose(); object.material.dispose(); }
@@ -176,26 +180,27 @@ export class FactoryScene {
   }
 
   addLights() {
-    this.scene.add(new THREE.HemisphereLight(0xf2e8e0, 0x140e0c, 0.5));
-    const key = new THREE.DirectionalLight(PALETTE.warmWhite, 1.8);
-    key.position.set(-6, 14, 6);
+    this.scene.add(new THREE.HemisphereLight(0xfff9f3, 0x140e0c, 0.22));
+    const key = new THREE.DirectionalLight(PALETTE.softWhite, 2.15);
+    key.position.set(-9, 14, 3);
     key.castShadow = true;
     key.shadow.mapSize.set(this.governor.quality.shadow, this.governor.quality.shadow);
     this.keyLight = key;
     Object.assign(key.shadow.camera, { left: -14, right: 14, top: 16, bottom: -16 });
-    key.shadow.bias = -0.0008;
+    key.shadow.bias = -0.00025;
+    key.shadow.normalBias = 0.018;
+    key.shadow.radius = 3;
     this.scene.add(key);
     // Fill from the camera's side of the belt. Every other source sits above
     // or behind the robots, so the faces the viewer actually sees had nothing
     // to reflect and read as black. Directional and wide rather than a point
     // light, so it lifts the whole queue evenly and adds no hotspot.
-    const fill = new THREE.DirectionalLight(PALETTE.softWhite, 0.7);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.61);
     fill.position.set(12, 6, 18);
     this.scene.add(fill);
     for (const [color, intensity, position, distance] of [
-      [PALETTE.warmWhite, 7, [-4, 5, -7], 22],
-      [PALETTE.ember, 7, [4, 2.2, 8], 20],
-      [PALETTE.warmWhite, 3, [7, 0.5, -3], 18],
+      [PALETTE.softWhite, 9, [-4, 6, -7], 20],
+      [PALETTE.ember, 4, [5, 2.2, 8], 16],
     ]) {
       const light = new THREE.PointLight(color, intensity, distance, 1.6);
       light.position.fromArray(position);
@@ -249,12 +254,25 @@ export class FactoryScene {
     context.lineTo(110, 170);
     context.lineTo(188, 88);
     context.stroke();
-    return this.displayTexture(new THREE.CanvasTexture(canvas));
+    return this.displayTexture(canvas);
   }
 
-  // Mipmapped and anisotropically filtered: the faces are seen at a slant
-  // and shrink with distance, where a plain bilinear lookup shimmers.
-  displayTexture(texture) {
+  // Bake the halo once in glass coordinates. Screen-space bloom made it
+  // jump between coarse mip cells and lit up unrelated metal highlights.
+  displayTexture(glyph) {
+    const pad = DISPLAY_TEXELS * DISPLAY_PADDING;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = DISPLAY_TEXELS + 2 * pad;
+    const context = canvas.getContext("2d");
+    if ("filter" in context) {
+      context.save();
+      context.filter = `blur(${pad / 4}px)`;
+      context.globalAlpha = 0.15;
+      context.drawImage(glyph, pad, pad, DISPLAY_TEXELS, DISPLAY_TEXELS);
+      context.restore();
+    }
+    context.drawImage(glyph, pad, pad, DISPLAY_TEXELS, DISPLAY_TEXELS);
+    const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = this.renderer?.capabilities.getMaxAnisotropy() ?? 1;
     return texture;
@@ -267,15 +285,13 @@ export class FactoryScene {
     image.decoding = "async";
     image.src = url;
     await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = DISPLAY_TEXELS;
-    canvas.getContext("2d").drawImage(image, 0, 0, DISPLAY_TEXELS, DISPLAY_TEXELS);
-    return this.displayTexture(new THREE.CanvasTexture(canvas));
+    return this.displayTexture(image);
   }
 
   applyRobotBadge(runner) {
     const glyph = new URL(runner.badge, this.logos).href;
-    this.textureLoads.push(this.loadGlyph(glyph).then((texture) => {
+    if (!this.glyphs.has(glyph)) this.glyphs.set(glyph, this.loadGlyph(glyph));
+    this.textureLoads.push(this.glyphs.get(glyph).then((texture) => {
       runner.logoTexture = texture;
     }));
   }
@@ -286,6 +302,7 @@ export class FactoryScene {
       phase: index / ROBOT_COUNT,
       badge: AGENT_BADGES[index % AGENT_BADGES.length],
     }));
+    const patch = new THREE.PlaneGeometry(4.5, 3.6).rotateX(-Math.PI / 2);
     for (const runner of this.robotRunners) {
       runner.group = this.makeRobot(runner);
       // Seat the lowest tread on the deck even when the model's proportions change.
@@ -293,6 +310,13 @@ export class FactoryScene {
       runner.height = BELT_TOP - bounds.min.y;
       runner.rear = -bounds.min.z;
       runner.front = bounds.max.z;
+      // Keep the contact patch out of the rider bounds and shadow map.
+      runner.contact = new THREE.Mesh(patch, new THREE.MeshBasicMaterial({
+        color: 0x000000, alphaMap: footprint, transparent: true, depthWrite: false,
+      }));
+      runner.contact.name = "contact";
+      runner.contact.position.y = BELT_TOP + 0.003;
+      this.belt.add(runner.contact);
       this.applyRobotBadge(runner);
       this.belt.add(runner.group);
     }
@@ -306,13 +330,13 @@ export class FactoryScene {
   // (they come and go), the slats and the riders. Visibility at bake time is
   // not a signal: it is whatever the first frame happened to show.
   bake() {
-    const live = new Set(["display", "coil-emitter", "message-capsule"]);
+    const live = new Set(["display", "coil-emitter", "message-capsule", "contact"]);
     const bands = new Set(this.coilIndicators.map(({ material }) => material));
     const riders = new Set(this.robotRunners.map((runner) => runner.group));
     const keep = (part) => live.has(part.name) || bands.has(part.material)
       || part === this.arcGroup || part === this.beltSlats || part.name.startsWith("baked:");
-    for (const rider of riders) bake(rider, keep);
-    shareRobotGeometry([...riders]);
+    const geometryByRole = new Map();
+    for (const rider of riders) bake(rider, keep, geometryByRole);
     bake(this.station, keep);
     bake(this.belt, (part) => keep(part) || riders.has(part) || part === this.station);
     this.scene.updateMatrixWorld(true);
@@ -391,7 +415,7 @@ export class FactoryScene {
     halo.instanceMatrix.needsUpdate = true;
   }
 
-  updateFaceDisplay(runner) {
+  updateFaceDisplay(runner, inside) {
     // The check is the robot's reaction to the second strike: it appears the
     // instant that bolt reaches full strength, not when it lets go (that was
     // most of a second of a landed bolt with no reaction). It belongs to the
@@ -404,22 +428,21 @@ export class FactoryScene {
     runner.display.visible = Boolean(texture);
     if (texture && runner.displayMaterial.map !== texture) {
       runner.displayMaterial.map = texture;
-      runner.displayMaterial.emissiveMap = texture;
       runner.displayMaterial.needsUpdate = true;
     }
-    // A brand glyph lights itself (white emissive x its own texture colour);
-    // the check is a white drawing that takes the verified green instead.
-    runner.displayMaterial.emissive.copy(verified ? PALETTE.verified : PALETTE.glyph);
-    runner.displayMaterial.emissiveIntensity = verified ? 3.2 : 3.4;
+    // The unlit display keeps its own colour, independent of studio reflections.
+    runner.displayMaterial.color.copy(verified ? PALETTE.verified : PALETTE.glyph)
+      .multiplyScalar((verified ? 2.5 : 2.8) + inside * 0.35);
   }
 
   updateFade(runner, travel) {
     applyFade(runner, riderOpacity(travel));
+    runner.contact.material.opacity = runner.fade;
   }
 
   // The console and its pipes are set dressing at the edge of the shot: the
   // packets still travel, so the sequence reads, but the console's signal
-  // lamp and the overhead lamp hold steady. Nothing outside the robots and
+  // lamp holds steady. Nothing outside the robots and
   // the coil tops moves on its own.
   updateOrchestrator() {
     const { smoothstep } = THREE.MathUtils;
@@ -449,6 +472,7 @@ export class FactoryScene {
 
   updateRobots() {
     const coilCharge = [0, 0];
+    let arcLight = 0;
     const offset = this.conveyorOffset();
     const delayedOffset = this.conveyorOffset(this.elapsed - COIL_DELAY);
     for (const runner of this.robotRunners) {
@@ -456,24 +480,28 @@ export class FactoryScene {
       runner.delayedTravel = ((delayedOffset + runner.phase + 0.5) % 1) * TRAVEL * 2 - TRAVEL;
       runner.group.position.set(0, runner.height, travel);
       this.updateFade(runner, travel);
+      runner.contact.position.z = travel;
 
       // Keep the agent logo during scanning; the green check replaces it on exit.
       const scanCenter = (runner.rear - runner.front) / 2;
       const scanRadius = (runner.rear + runner.front) / 2;
       const inside = 1 - Math.min(1, Math.abs(travel - scanCenter) / scanRadius);
-      this.updateFaceDisplay(runner);
-      // Scanning brightens the face without washing the brand colour out.
-      runner.displayMaterial.emissiveIntensity += inside * 0.8;
+      this.updateFaceDisplay(runner, inside);
       runner.group.updateWorldMatrix(true, true);
       runner.arcs.forEach((arc, side) => {
         const { charge, link } = this.activationEnvelope(side === 0 ? travel : runner.delayedTravel);
         coilCharge[side] = Math.max(coilCharge[side], charge);
         arc.visible = link > 0;
-        if (arc.visible) this.updateArc(arc, link, this.elapsed);
+        if (arc.visible) {
+          this.updateArc(arc, link, this.elapsed);
+          arcLight = Math.max(arcLight, link);
+        }
       });
     }
+    // Spill the arc onto the passing metal using the existing overhead lamp.
+    this.scannerLight.intensity = 1.6 + 2.4 * arcLight;
     for (const { material, level, side } of this.coilIndicators) {
-      material.emissiveIntensity = 0.12 + 1.1 * THREE.MathUtils.smoothstep(coilCharge[side], level, level + 0.2);
+      material.emissiveIntensity = 0.025 + 2.1 * THREE.MathUtils.smoothstep(coilCharge[side], level, level + 0.2);
     }
     this.updateBelt();
     this.updateOrchestrator();
@@ -541,6 +569,18 @@ export class FactoryScene {
     this.stats.frames += 1;
     if (gpu.length) this.stats.gpuMs = +gpu.at(-1).toFixed(2);
     const quality = this.governor.record(time);
+    if (this.governor.usePoster) {
+      // Stop rendering entirely rather than showing a jittery loop at minimum quality.
+      this.started = false;
+      cancelAnimationFrame(this.frame);
+      this.frame = null;
+      this.resizeObserver.disconnect();
+      this.intersectionObserver.disconnect();
+      this.canvas.style.opacity = "0";
+      this.composer.dispose();
+      this.renderer.dispose();
+      return;
+    }
     // A quality change reallocates buffers, which costs one long frame.
     // Never spend it while an arc is firing: that is the moment people are
     // watching, and a hitch there is what "stutter" means on this page.

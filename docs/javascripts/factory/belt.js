@@ -1,4 +1,5 @@
 import * as THREE from "../vendor/three.module.js";
+import { grain } from "./finishes.js";
 import { BELT_LENGTH, BELT_WIDTH, PALETTE } from "./palette.js";
 import { box, cylinder, fasteners, material, roundedBox, roundedBoxGeometry } from "./parts.js";
 
@@ -14,17 +15,18 @@ export function buildBelt() {
   belt.position.set(0.3, -1.1, 0);
   belt.rotation.y = 0.2;
 
-  const steel = material(0x353432, 0.55, 0.48);
-  const frame = material(0x242322, 0.65, 0.42);
-  const rail = material(0xb6b4b1, 0.8, 0.3);
+  const steel = material(0x39393a, 0.42, 0.76);
+  const frame = material(0x202021, 0.65, 0.42);
+  const rail = material(0x999b9c, 0.85, 0.36);
+  steel.map = steel.roughnessMap = rail.roughnessMap = grain;
   const surface = roundedBox(BELT_WIDTH, 0.68, BELT_LENGTH, 0.12, frame);
   surface.position.y = -0.11;
-  surface.receiveShadow = true;
+  surface.castShadow = surface.receiveShadow = true;
   belt.add(surface);
 
   const slats = new THREE.InstancedMesh(roundedBoxGeometry(BELT_WIDTH - 0.14, 0.18, SLAT_PITCH - 0.04, 0.055, 2), steel, SLAT_COUNT);
   slats.name = "belt-slats";
-  slats.castShadow = true;
+  // The continuous frame casts the deck's silhouette, not 42 tiny bevels.
   slats.receiveShadow = true;
   slats.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   // All slats stay inside this envelope, including the overhang at a wrap.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 
 import { AgentMark } from "@/components/grove/agent-mark";
 import {
@@ -10,9 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ModelMenuCurrent, ModelMenuRule } from "@/components/grove/model-menu";
-import { LaunchPill, LaunchPillMenu, type LaunchPillOption } from "../control-pill";
-import { ProfilePill, profileLabels } from "./profile-pill";
+import { LaunchPill, type LaunchPillOption } from "../control-pill";
+import { ProfilePill } from "./profile-pill";
 import { currentPreview } from "@/lib/grove/adapters/launch";
 import { agentTools } from "@/lib/grove/adapters/launch-flow";
 import { LAUNCH_TESTIDS, useLaunchControls, useLaunchRepo, useLaunchProblem } from "../launch-state";
@@ -43,7 +42,7 @@ export function agentDescription(agent: AgentSummaryView): string | undefined {
  * rides the request as `native`, and switching agents forgets the choice
  * because the default belongs to the entry (`launch-state` RULE 1b).
  */
-export function AgentPill(): ReactNode {
+export function useAgentPill() {
   const state = useLaunchControls();
   const repo = useLaunchRepo();
   const { values, set } = state;
@@ -74,9 +73,13 @@ export function AgentPill(): ReactNode {
   // NO `?? agents.data?.[0]`: the first roster entry is the engine's answer
   // only once it says so (#1093 resolves it); until then the seeded saved
   // agent is the one honest value, and nothing is shown before it arrives.
-  const selectedAgent = values.agentName ?? defaults.data?.agent ?? null;
-  const selectedSpec = agents.data?.find((agent) => agent.name === selectedAgent) ?? null;
-  const selectedTool = tools.find((tool) => tool.kind === (values.agentKind ?? selectedSpec?.kind)) ?? null;
+  const resolved = preview?.agent_name ?? values.agentName ?? (values.agentKind ? null : defaults.data?.agent ?? null);
+  const selectedTool = tools.find((tool) => values.agentKind
+    ? tool.kind === values.agentKind
+    : tool.profiles.some((profile) => profile.name === resolved));
+  const profiles = selectedTool?.profiles ?? [];
+  const selectedSpec = profiles.length === 1 ? profiles[0]! : profiles.find((profile) => profile.name === resolved) ?? null;
+  const selectedAgent = selectedSpec?.name ?? resolved;
   // The ENTRY's own launch modes (#1093), never a client list of kinds: the
   // panel exists only where the engine offers both.
   const hasMode = selectedSpec !== null && selectedSpec.launch_modes.length > 1;
@@ -95,39 +98,9 @@ export function AgentPill(): ReactNode {
         ? "No agents configured for this project"
         : undefined;
 
-  // The closed pill names tool AND profile, the way the project pill names
-  // project and placement; a tool with one entry has no profile to name.
-  const profiles = selectedTool?.profiles ?? [];
-  const profileName = preview?.agent_name ?? selectedAgent;
-  const profileLabel =
-    profiles.length < 2
-      ? null
-      : profileLabels(profiles.map((profile) => profile.name))[
-          profiles.findIndex((profile) => profile.name === profileName)
-        ] ?? null;
-  const toolLabel = selectedTool?.label ?? selectedAgent ?? null;
-  const label = toolLabel === null ? "Agent" : [toolLabel, profileLabel].filter(Boolean).join(" · ");
-
-  return (
-    <LaunchPillMenu
-      kind="agent"
-      ariaLabel="Agent"
-      label={label}
-      leading={selectedAgent ? <AgentMark agentName={selectedAgent} /> : undefined}
-      disabledReason={disabledReason}
-      error={problem}
-      current={
-        <ModelMenuCurrent
-          mark={selectedAgent ? <AgentMark agentName={selectedAgent} /> : undefined}
-          name={toolLabel ?? "No agent"}
-          description={
-            profileLabel ??
-            (nativeResolved === null ? "Choose an agent to start" : sessionModeLabel(nativeResolved))
-          }
-        />
-      }
-    >
-    <ModelMenuRule />
+  const label = selectedTool?.label ?? selectedAgent ?? "Agent";
+  const mark = selectedAgent ? <AgentMark agentName={selectedAgent} /> : undefined;
+  const row = (
     <LaunchPill
       row="Agent"
       kind="agent"
@@ -137,10 +110,10 @@ export function AgentPill(): ReactNode {
       // A host configures a handful of agents, so there is nothing to narrow —
       // and an unsearchable list still gets a keyboard anchor named after THIS
       // control rather than the vendored default's hard-coded "Model".
-      fallbackLabel={selectedTool?.label ?? selectedAgent ?? "Agent"}
+      fallbackLabel={label}
       disabledReason={disabledReason}
       error={problem}
-      leading={selectedAgent ? <AgentMark agentName={selectedAgent} /> : undefined}
+      leading={mark}
       onSelect={(kind) => {
         if (kind !== values.agentKind) set({ agentKind: kind as NonNullable<typeof values.agentKind> });
       }}
@@ -178,7 +151,14 @@ export function AgentPill(): ReactNode {
         </div>
       ) : null}
     </LaunchPill>
-    <ProfilePill row />
-    </LaunchPillMenu>
   );
+  return {
+    name: selectedAgent,
+    efforts: selectedSpec?.efforts ?? [],
+    label,
+    mark,
+    disabledReason,
+    problem,
+    rows: <>{row}<ProfilePill row /></>,
+  };
 }

@@ -145,6 +145,10 @@ Two rules. **Use `default_factory` for an optional collection on any wire model*
 
 `node` on `WorkspaceActivityView`, `ProjectGroupView` and `DashboardSnapshotView` is filled only by a federation hub, on the rows it relays (`on_node`, `spanning`, `with_row` are the three operations, on the views because they are view state). It is deliberately NOT on `WorkspaceStateView`: a node keeps no view of how it is listed, and a forwarded `GET /workspaces/{id}` would arrive without it and overwrite a stamped one in any client that grafts states onto rows. `None` means the daemon that answered, so a plain daemon's wire is unchanged.
 
+## Mailbox parties: union by shape, not a `kind` discriminator
+
+`MailboxParty = MailboxAddress | HumanMailboxAddress` (`mailboxes.py`) discriminates by field shape (`workspace_id` vs `user_id`) with `extra="forbid"` on both models, deliberately without a `kind` tag. Existing workspace mailbox payloads (`{"workspace_id": "...", "agent": ""}`) must keep parsing unchanged without a wire migration; `extra="forbid"` guarantees the two shapes never overlap. `HumanMailboxAddress.of(issuer, subject)` yields `usr_<realm 8 hex><person 24 hex>` (`HOST_REALM = "00000000"` for host-local), matching `Principal.identity_key` and exposed on `WorkspaceStateView.owner_id`. `WorkspaceFileId` shares its 12-hex format across artifacts and uploads; the carrying field (`inbox.artifacts` vs `inbox.attachments`), never the id text, selects the store.
+
 ## Two traps
 
 - **A `from_*` classmethod that constructs a View from a live engine dataclass needs a module-scope import of that dataclass, not a `TYPE_CHECKING` one.** `activity.py` gets away with `TYPE_CHECKING` because it needs the engine dataclass only as a *type*. New contract fields default so old clients decode without a schema bump — a field a wire consumer might not send yet must never be required.

@@ -30,6 +30,12 @@ Every command is registered flat on the top-level app (``grove create``,
 not ``grove workspace create``) by :func:`register` in ``cli.py``,
 matching the historical flatness of ``grove ls`` / ``grove version``.
 
+A workspace on a federation node is in no store on this host. A verb that
+names one falls through to :class:`~grove.tui.cli_hub.NodeWorkspaces`, the
+engine's verbs sent to this hub's daemon, which forwards each to the owner. A
+verb that hands over a terminal or reads the owner's processes cannot be
+forwarded, and it refuses by naming the node.
+
 The real logic here is two small atomic classes: :class:`BranchFlags`
 maps the mutually-exclusive branch flags to the wire :class:`BranchPlan`
 discriminated union; :class:`WorkspaceInspection` composes the read seams
@@ -81,7 +87,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -113,10 +119,17 @@ from grove.core import (
     paths,
 )
 from grove.core.agents import SessionTurn, TodoList
-from grove.core.contracts.activity import DashboardSnapshotView
+from grove.core.contracts.activity import DashboardSnapshotView, SessionActivityView
 from grove.core.contracts.artifacts import ArtifactRef
+from grove.core.contracts.phase import PhaseView, TicketPhaseView
+from grove.core.contracts.sessions import SessionTurnView, TodoListView
 from grove.core.contracts.tickets import TicketRef
-from grove.core.contracts.views import WorkspaceDefaultsView, WorkspaceStateView
+from grove.core.contracts.views import (
+    WorkspaceDefaultsView,
+    WorkspacePeekView,
+    WorkspaceStateView,
+)
+from grove.core.errors import WorkspaceNotFound
 from grove.core.issueops import HandoverKey, PickupEngine
 from grove.core.phase import (
     PHASE_ORDER,
@@ -129,6 +142,13 @@ from grove.core.store import JsonWorkspaceStore
 from grove.core.tmux import AttachInstruction
 from grove.core.workspace import WorkspaceTitle
 from grove.tui.cli_complete import Complete
+from grove.tui.cli_hub import NodeWorkspaces, Workspace
+
+type _Phase = PhaseReport | PhaseView
+"""A workspace's phase claim: this host's report, or a node's wire view."""
+
+type _Claim = TicketClaim | TicketPhaseView
+"""One ticket's phase claim, from either side."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,7 +341,7 @@ def _hyperlink(text: str, url: str | None) -> str:
     return f"\033]8;;{url}\033\\{text}\033]8;;\033\\"
 
 
-def _emit_runtime_marks(state: WorkspaceState) -> None:
+def _emit_runtime_marks(state: Workspace) -> None:
     """The runtime marks, different tones, shared by create + show.
 
     Fallback (arm 4 — runtime unavailable) is a persistent WARNING naming the
@@ -369,7 +389,7 @@ def _emit_runtime_marks(state: WorkspaceState) -> None:
     _emit_compose_mark(state)
 
 
-def _emit_compose_mark(state: WorkspaceState) -> None:
+def _emit_compose_mark(state: Workspace) -> None:
     """Name the compose stack this workspace runs in, and what `kill` will reach."""
     container = state.container
     if container is None or not container.is_compose:
@@ -403,7 +423,9 @@ class _ResolvedRefs:
     failure: str | None = None
 
 
-def _resolve_refs(manager: WorkspaceManager, refs: Sequence[TicketRef]) -> _ResolvedRefs:
+def _resolve_refs(
+    manager: WorkspaceManager | NodeWorkspaces, refs: Sequence[TicketRef]
+) -> _ResolvedRefs:
     """Fetch each stored ref's live title/status. Best-effort, one GET per ref.
 
     A ref is persisted BARE (provider + id + kind) on purpose — display fields
@@ -422,6 +444,9 @@ def _resolve_refs(manager: WorkspaceManager, refs: Sequence[TicketRef]) -> _Reso
     One-shot by design: a CLI process lives for seconds, so there is no memo
     here. A ticking surface must not reuse this as-is.
     """
+    if isinstance(manager, NodeWorkspaces):
+        # The node's tracker credentials are its own, so its refs stay bare here.
+        return _ResolvedRefs(tuple(refs))
     resolved: list[TicketRef] = []
     failure: str | None = None
     for ref in refs:
@@ -449,17 +474,17 @@ class WorkspaceInspection:
     composition: no engine logic, no lifecycle side effects.
     """
 
-    peek: WorkspacePeek
-    primary: SessionListing | None
-    turns: tuple[SessionTurn, ...]
-    todo: TodoList | None = None
+    peek: WorkspacePeek | WorkspacePeekView
+    primary: SessionListing | SessionActivityView | None
+    turns: tuple[SessionTurn, ...] | tuple[SessionTurnView, ...]
+    todo: TodoList | TodoListView | None = None
     tickets: _ResolvedRefs = _ResolvedRefs(())
     """The attached issues/PRs with their display fields resolved, so the
     inspector can name a ticket rather than only number it. Defaulted empty for
     the same reason ``todo`` and ``phase`` are: the value still constructs from
     the fields that predate it."""
 
-    phase: PhaseReport | None = None
+    phase: _Phase | None = None
     """The task axis. Defaulted like ``todo`` so the value still constructs from
     the fields that predate it, and rendered as its own section because `show`
     is the CLI's whole-workspace inspector: it already prints the lifecycle
@@ -519,6 +544,42 @@ class WorkspaceInspection:
             tickets=_resolve_refs(manager, peek.state.ticket_refs),
             todo=todo,
             phase=phase,
+        )
+
+    @classmethod
+    def from_node(
+        cls, node: NodeWorkspaces, workspace_id: str, *, last_turns: int = 10
+    ) -> WorkspaceInspection:
+        """The same inspection, read from the node that runs the workspace.
+
+        Args:
+            node: The verbs bound to the owning node.
+            workspace_id: The workspace to inspect.
+            last_turns: How many transcript turns to keep from the tail.
+
+        Returns:
+            The inspection, with wire views where ``gather`` holds engine values.
+
+        Raises:
+            GroveError: The node did not answer the first read. The session
+                tail and the todo list degrade to empty, as they do in ``gather``.
+        """
+        peek = node.peek(workspace_id)
+        primary: SessionActivityView | None = None
+        turns: tuple[SessionTurnView, ...] = ()
+        todo: TodoListView | None = None
+        try:
+            primary, turns = node.session_tail(workspace_id, last=last_turns)
+            todo = node.latest_todo(workspace_id)
+        except GroveError as exc:
+            logger.debug("node session reads degraded for {}: {}", workspace_id, exc)
+        return cls(
+            peek=peek,
+            primary=primary,
+            turns=turns,
+            tickets=_ResolvedRefs(tuple(peek.state.ticket_refs)),
+            todo=todo,
+            phase=node.phase(workspace_id),
         )
 
     def emit(self) -> None:
@@ -588,7 +649,12 @@ class WorkspaceInspection:
         if self.primary is None:
             typer.echo("  (no agent session)")
             return
-        a = self.primary.summary.activity
+        # A local listing carries its parsed state one level down; a node's row is flat.
+        a = (
+            self.primary.summary.activity
+            if isinstance(self.primary, SessionListing)
+            else self.primary.activity
+        )
         if a is None:
             # Enrichment is best-effort (a vanished or unreadable transcript), so
             # the section says so rather than printing fabricated zeros.
@@ -691,9 +757,70 @@ def resolve_workspace(ref: str) -> tuple[WorkspaceManager, WorkspaceState]:
     through here and inherits that.
 
     Resolution and its errors live on ``RepoRegistry.resolve_workspace``; this
-    is the CLI's one-line adapter onto it.
+    is the CLI's adapter onto it.
+
+    For the verbs that only work where the workspace runs: handing over a
+    terminal, entering its container, reading its processes. Every other verb
+    resolves through :func:`reach_workspace`.
+
+    Raises:
+        GroveError: Nothing matches, several match, or the workspace runs on a
+            federation node, in which case the message names the node.
     """
-    return host_registry().resolve_workspace(ref)
+    try:
+        return host_registry().resolve_workspace(ref)
+    except WorkspaceNotFound:
+        # Raises the same miss again off a hub, or when no node lists the ref.
+        node, state = NodeWorkspaces.find(ref)
+    raise GroveError(
+        f"workspace {state.id} ({state.title}) runs on node {node.node}; "
+        "run this command on that machine"
+    )
+
+
+def reach_workspace(
+    ref: str | None,
+) -> tuple[WorkspaceManager | NodeWorkspaces, Workspace]:
+    """The workspace ``ref`` names, on this host or on one of its hub's nodes.
+
+    Args:
+        ref: An id or id prefix, or ``None`` for the caller's own workspace
+            (:func:`resolve_or_infer_workspace`), which is always on this host.
+
+    Returns:
+        The verbs to run and the workspace they act on. A node's workspace
+        comes with :class:`NodeWorkspaces` and its wire view. This host wins
+        when both hold a match, and a node is asked only after a miss here.
+
+    Raises:
+        GroveError: Nothing matches on this host or any reachable node, or the
+            ref is ambiguous on the side that matched.
+    """
+    if ref is None:
+        return resolve_or_infer_workspace(None)
+    try:
+        return host_registry().resolve_workspace(ref)
+    except WorkspaceNotFound:
+        return NodeWorkspaces.find(ref)
+
+
+def workspace_view(state: Workspace) -> WorkspaceStateView:
+    """``state`` as the wire view ``--json`` prints, whichever side it came from."""
+    return state if isinstance(state, WorkspaceStateView) else WorkspaceStateView.from_state(state)
+
+
+def pinned_session(state: Workspace, asked: str) -> str:
+    """The session a pin landed on.
+
+    Args:
+        state: The workspace after the pin.
+        asked: The session reference as the caller typed it.
+
+    Returns:
+        The full session id on this host. A node's view carries no session id,
+        so its answer is ``asked``.
+    """
+    return asked if isinstance(state, WorkspaceStateView) else str(state.agent_session_id)
 
 
 def own_workspace_ref() -> str | None:
@@ -1025,7 +1152,31 @@ def create_workspace(
             native=native,
             project_cwd=Path(cwd) if cwd is not None else None,
         )
-        state = manager.create(request)
+        if NodeWorkspaces.places(node):
+            # Only the hub daemon places a create; the engine here ignores `node`.
+            view = NodeWorkspaces.create(
+                request.model_copy(update={"repo_root": manager.repo_root})
+            )
+            try:
+                # A hub with no node yet keeps the create, and it is then local.
+                state = manager.get(view.id)
+            except WorkspaceNotFound:
+                where = f"on node {node}" if node is not None else "where the hub placed it"
+                typer.secho(f"created {view.id} {where}", fg=typer.colors.GREEN)
+                typer.echo(f"  title:    {view.title}")
+                typer.echo(f"  agent:    {view.agent_name}")
+                typer.echo(f"  branch:   {view.branch}")
+                typer.echo(f"  worktree: {view.worktree_path}")
+                typer.echo(f"  runtime:  {view.runtime.value}")
+                if attach or (attach is None and sys.stdout.isatty()):
+                    typer.secho(
+                        "not attached: a placed workspace's terminal is on its node",
+                        fg=typer.colors.YELLOW,
+                        err=True,
+                    )
+                return
+        else:
+            state = manager.create(request)
         typer.secho(f"created {state.id}", fg=typer.colors.GREEN)
         typer.echo(f"  title:    {state.title}")
         typer.echo(f"  agent:    {state.agent_name}")
@@ -1094,7 +1245,7 @@ def message_workspace(
       grove message a1b2 "now add a test for the empty case"
     """
     with clean_exit():
-        manager, state = resolve_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         manager.send_message(state.id, text)
         typer.secho(f"sent to {state.id} ({state.title})", fg=typer.colors.GREEN)
 
@@ -1129,7 +1280,7 @@ def pause_workspace(
       grove pause a1b2
     """
     with clean_exit():
-        manager, state = resolve_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         manager.pause(state.id, force=force)
         typer.secho(f"paused {state.id} ({state.title})", fg=typer.colors.GREEN)
 
@@ -1141,7 +1292,7 @@ def resume_workspace(workspace: str = _WORKSPACE_ARG) -> None:
       grove resume a1b2
     """
     with clean_exit():
-        manager, state = resolve_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         manager.resume(state.id)
         typer.secho(f"resumed {state.id} ({state.title})", fg=typer.colors.GREEN)
 
@@ -1157,7 +1308,7 @@ def respawn_workspace(workspace: str = _WORKSPACE_ARG) -> None:
       grove respawn a1b2
     """
     with clean_exit():
-        manager, state = resolve_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         manager.respawn(state.id)
         typer.secho(f"respawned {state.id} ({state.title})", fg=typer.colors.GREEN)
 
@@ -1185,7 +1336,7 @@ def fork_workspace(
       grove fork a1b2 --agent opencode
     """
     with clean_exit():
-        manager, state = resolve_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         fork = manager.fork(state.id, agent_name=agent)
         typer.secho(f"forked {state.id} into {fork.id} ({fork.title})", fg=typer.colors.GREEN)
         typer.echo(f"  branch:   {fork.branch}")
@@ -1214,7 +1365,7 @@ def kill_workspace(
       grove kill a1b2 --keep-branch -y
     """
     with clean_exit():
-        manager, state = resolve_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         if not yes and not typer.confirm(f"kill {state.id} ({state.title})?"):
             raise typer.Abort()
         manager.kill(state.id, delete_branch=delete_branch)
@@ -1279,9 +1430,12 @@ def show_workspace(
       grove show --json | jq .description
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         if as_json:
-            typer.echo(WorkspaceStateView.from_state(state).model_dump_json(indent=2))
+            typer.echo(workspace_view(state).model_dump_json(indent=2))
+            return
+        if isinstance(manager, NodeWorkspaces):
+            WorkspaceInspection.from_node(manager, state.id, last_turns=last).emit()
             return
         explorer = SessionExplorer.from_cwd(Path.cwd())
         WorkspaceInspection.gather(manager, explorer, state.id, last_turns=last).emit()
@@ -1363,7 +1517,7 @@ def edit_workspace(
             raise GroveError(
                 "nothing to change: pass --title, --description, --worktree, --base or --session"
             )
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         # Forward only what was named. `update` separates "leave alone" from
         # "clear" with its own sentinel, and an empty --description is a real
         # instruction (clear it) rather than an omission, so the two must not be
@@ -1374,7 +1528,7 @@ def edit_workspace(
         fields: dict[str, Any] = {name: value for name, value in named.items() if value is not None}
         updated = manager.update(state.id, **fields)
         if as_json:
-            typer.echo(WorkspaceStateView.from_state(updated).model_dump_json(indent=2))
+            typer.echo(workspace_view(updated).model_dump_json(indent=2))
             return
         typer.secho(f"{updated.id}  {updated.title}", fg=typer.colors.GREEN, bold=True)
         if updated.description:
@@ -1384,13 +1538,13 @@ def edit_workspace(
         if base is not None:
             typer.echo(f"  compared against {updated.base_branch}")
         if session is not None:
-            typer.echo(f"  session {updated.agent_session_id}")
+            typer.echo(f"  session {pinned_session(updated, session)}")
 
 
 # ─── phase verb (the task-phase axis, grove.core.phase) ───────────────────────
 
 
-def _phase_summary(report: PhaseReport | TicketClaim | None) -> str:
+def _phase_summary(report: _Phase | _Claim | None) -> str:
     """One phase claim as a single line — the shared formatting for the
     workspace's own claim AND every per-ticket claim underneath it, so
     `grove phase`, `grove show`'s identity block, and the per-ticket
@@ -1411,7 +1565,7 @@ def _phase_summary(report: PhaseReport | TicketClaim | None) -> str:
     return summary
 
 
-def _emit_phase(state: WorkspaceState, report: PhaseReport | None) -> None:
+def _emit_phase(state: Workspace, report: _Phase | None) -> None:
     """Print one workspace's phase claim — the `grove show` header idiom
     (bold id + title) applied to this single-purpose command, then indented
     facts. ``report is None`` is a real, common answer (nothing reported yet),
@@ -1501,7 +1655,7 @@ def phase_workspace(
             normalized_phase = normalize_phase(target_phase)
             if normalized_phase not in PHASE_ORDER:
                 raise GroveError(f"unknown task phase: {target_phase}")
-            manager, state = resolve_or_infer_workspace(target_ref)
+            manager, state = reach_workspace(target_ref)
             written = manager.set_phase(
                 state.id,
                 normalized_phase,
@@ -1525,7 +1679,7 @@ def phase_workspace(
             raise GroveError(
                 "--blocked only applies when setting a phase, e.g. `grove phase plan --blocked`"
             )
-        manager, state = resolve_or_infer_workspace(target_ref)
+        manager, state = reach_workspace(target_ref)
         current = manager.phase(state.id)
         _emit_phase(state, current)
 
@@ -1567,6 +1721,11 @@ def fleet_status() -> None:
         finally:
             service.close()
     view = DashboardSnapshotView.from_snapshot(snapshot)
+    try:
+        view = NodeWorkspaces.joined(view)
+    except GroveError as exc:
+        # This host's own fleet is still a true answer, so it prints and says what is missing.
+        typer.secho(f"warning: node workspaces are missing: {exc}", fg="yellow", err=True)
     typer.echo(view.model_dump_json(indent=2))
 
 
@@ -1612,7 +1771,7 @@ tickets_app = typer.Typer(
 )
 
 
-def _ticket_line(ref: TicketRef, claim: TicketClaim | None = None) -> str:
+def _ticket_line(ref: TicketRef, claim: _Claim | None = None) -> str:
     """One attached ticket as a terminal line — the SINGLE composer, so
     ``grove tickets attach/list/detach`` and ``grove show`` cannot disagree
     about what a ticket looks like.
@@ -1643,9 +1802,7 @@ def _ticket_line(ref: TicketRef, claim: TicketClaim | None = None) -> str:
     return line
 
 
-def _emit_ticket_refs(
-    resolved: _ResolvedRefs, claims: dict[str, TicketClaim] | None = None
-) -> None:
+def _emit_ticket_refs(resolved: _ResolvedRefs, claims: Mapping[str, _Claim] | None = None) -> None:
     if not resolved.refs:
         typer.echo("  (no tickets attached)")
         return
@@ -1679,7 +1836,7 @@ def tickets_attach(
       grove tickets attach acme/api#42               # qualify when ambiguous
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         updated = manager.attach_link(state.id, ref)
         typer.secho(f"attached to {state.id} ({state.title})", fg=typer.colors.GREEN)
         _emit_ticket_refs(_resolve_refs(manager, updated.ticket_refs))
@@ -1696,7 +1853,7 @@ def tickets_list(
       grove tickets list --workspace a1b2
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         typer.secho(f"{state.id}  {state.title}", fg=typer.colors.GREEN, bold=True)
         # The phase read is what turns a list of refs into a progress report,
         # and it is one file read the listing can afford. Best-effort by the
@@ -1725,12 +1882,16 @@ def tickets_detach(
       grove tickets detach 42 --workspace a1b2
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
-        selector = manager.ticket_providers.resolve_link(ref)
-        updated = manager.detach_ticket(state.id, selector.provider, selector.id)
-        typer.secho(
-            f"detached {selector.provider}#{selector.id} from {state.id}", fg=typer.colors.GREEN
-        )
+        manager, state = reach_workspace(workspace)
+        updated: Workspace
+        if isinstance(manager, NodeWorkspaces):
+            # The node's own trackers resolve the reference, so it is echoed as typed.
+            updated, label = manager.detach_link(state.id, ref), ref
+        else:
+            selector = manager.ticket_providers.resolve_link(ref)
+            updated = manager.detach_ticket(state.id, selector.provider, selector.id)
+            label = f"{selector.provider}#{selector.id}"
+        typer.secho(f"detached {label} from {state.id}", fg=typer.colors.GREEN)
         _emit_ticket_refs(_resolve_refs(manager, updated.ticket_refs))
 
 
@@ -1773,10 +1934,11 @@ def artifacts_attach(
       grove artifacts attach https://example.com/design-doc
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         # A path is relative to where the CALLER stands, which the engine
         # cannot see: it would resolve against the workspace checkout instead.
-        if "://" not in target:
+        # A node's file is named by its path on the node, so that one passes as typed.
+        if "://" not in target and not isinstance(manager, NodeWorkspaces):
             target = str(Path(target).expanduser().absolute())
         updated = manager.attach_artifact(state.id, target, title)
         typer.secho(f"attached to {state.id} ({state.title})", fg=typer.colors.GREEN)
@@ -1786,7 +1948,7 @@ def artifacts_attach(
 def artifacts_list(*, workspace: str | None = _TICKET_WORKSPACE_OPTION) -> None:
     """List the artifacts attached to a workspace."""
     with clean_exit():
-        _manager, state = resolve_or_infer_workspace(workspace)
+        _manager, state = reach_workspace(workspace)
         typer.secho(f"{state.id}  {state.title}", fg=typer.colors.GREEN, bold=True)
         _emit_artifact_refs(state.artifact_refs)
 
@@ -1805,10 +1967,11 @@ def artifacts_detach(
       grove artifacts detach 3f9a1c0b7d2e
     """
     with clean_exit():
-        manager, state = resolve_or_infer_workspace(workspace)
+        manager, state = reach_workspace(workspace)
         # Same caller-relative rule as attach. An id or a URL is not a path on
         # disk, so only a ref that names an existing file is absolutized.
-        if "://" not in ref and Path(ref).expanduser().exists():
+        local = not isinstance(manager, NodeWorkspaces)
+        if local and "://" not in ref and Path(ref).expanduser().exists():
             ref = str(Path(ref).expanduser().absolute())
         updated = manager.detach_artifact(state.id, ref)
         typer.secho(f"detached from {state.id}", fg=typer.colors.GREEN)

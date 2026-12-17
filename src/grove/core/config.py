@@ -1305,9 +1305,38 @@ class OidcConfig(BaseModel):
     issuer: str = ""
     """The issuer URL; its ``/.well-known/openid-configuration`` names everything else."""
     client_id: str = ""
-    """This Grove's client id at the issuer, used by the CLI device flow."""
+    """This Grove's client id at the issuer."""
     audience: str = ""
     """The ID token audience the daemon accepts. Empty means ``client_id``."""
+    allowed_domains: list[str] = Field(default_factory=list)
+    """Email domains allowed to sign in (case-insensitive, e.g. ``example.com``).
+    Empty with ``allowed_emails`` empty permits any account the issuer signs in."""
+    allowed_emails: list[str] = Field(default_factory=list)
+    """Exact email addresses allowed to sign in (case-insensitive).
+    Evaluated alongside ``allowed_domains``; matching either admits the person."""
+
+    @field_validator("allowed_domains")
+    @classmethod
+    def _clean_domains(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for entry in value:
+            domain = entry.strip().lstrip("@").lower()
+            if not domain or "@" in domain or " " in domain:
+                raise ValueError(f"invalid allowed_domains entry: {entry!r}")
+            cleaned.append(domain)
+        return cleaned
+
+    @field_validator("allowed_emails")
+    @classmethod
+    def _clean_emails(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for entry in value:
+            email = entry.strip().lower()
+            local, sep, domain = email.partition("@")
+            if not sep or not local or not domain or "@" in domain or " " in email:
+                raise ValueError(f"invalid allowed_emails entry: {entry!r}")
+            cleaned.append(email)
+        return cleaned
 
 
 class AuthConfig(BaseModel):
@@ -2090,7 +2119,13 @@ class WebhookChannelConfig(BaseModel):
 
 
 TriggerWhen = Literal[
-    "session_start", "compaction", "phase_stale", "unnamed", "worktree_moved", "manual"
+    "session_start",
+    "compaction",
+    "phase_stale",
+    "ticket_phase_missing",
+    "unnamed",
+    "worktree_moved",
+    "manual",
 ]
 """The condition a trigger rule fires on. A closed set: each member is a check the
 daemon knows how to evaluate, so a new condition is code, while a new rule over an
@@ -2119,6 +2154,8 @@ class TriggerRule(BaseModel):
     """What fires the rule. ``session_start``: the agent's first working moment.
     ``compaction``: the agent's context was just compacted. ``phase_stale``: the agent
     reported a phase and has not changed it for ``after_minutes`` while it kept working.
+    ``ticket_phase_missing``: the workspace has attached ticket(s) but none have an
+    active per-ticket phase claim yet.
     ``unnamed``: the workspace still carries a generated title or has no description.
     ``worktree_moved``: the agent's latest file edit is in another worktree of the same
     repository than the one the workspace shows.
@@ -2126,12 +2163,13 @@ class TriggerRule(BaseModel):
     enabled: bool = True
     """Deliver the rule at all."""
     text: str = Field(min_length=1, max_length=4000)
-    """The instruction itself. ``{title}``, ``{phase}``, ``{age}``, ``{missing}``,
-    ``{worktree}`` and ``{shown}`` are filled in where the condition knows them; any
-    other brace is left as written."""
+    """The instruction itself. ``{title}``, ``{phase}``, ``{age}``, ``{tickets}``,
+    ``{missing}``, ``{worktree}`` and ``{shown}`` are filled in where the condition
+    knows them; any other brace is left as written."""
     after_minutes: float = Field(default=10.0, ge=1.0, le=1440.0)
-    """For ``phase_stale``: how long a reported phase may stand unchanged while the agent
-    keeps working. Ignored by every other condition."""
+    """For ``phase_stale`` and ``ticket_phase_missing``: how long a reported phase may
+    stand unchanged (or an attached ticket may remain unreported) while the agent keeps
+    working. Ignored by every other condition."""
     max_sends: int | None = Field(default=None, ge=1, le=100)
     """The most times this rule reaches one session. Unset means no cap. A cap is what
     keeps a rule an agent ignores from filling its context window."""

@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
-import { cookies, headers } from "next/headers";
 
-import { sessionCookieName, sharedCookieStore } from "@/lib/auth/cookie-store";
 import { Workspace } from "@/components/grove/workspace";
-
-const daemonUrl = process.env.GROVE_DAEMON_URL ?? "http://127.0.0.1:7421";
+import { workspaceRecord, workspaceTitleOf } from "@/lib/grove/workspace-record.server";
 
 /**
  * The one route that can honestly name what it is showing.
@@ -20,11 +17,7 @@ const daemonUrl = process.env.GROVE_DAEMON_URL ?? "http://127.0.0.1:7421";
  * both unreadable and an identifier leaking into the least private surface the
  * app has. Every failure below — no cookie, revoked session, dead daemon,
  * unknown workspace, a title that is not a usable string — lands on that noun.
- *
- * WHY IT TALKS TO THE DAEMON DIRECTLY rather than through `/api/grove/…`: this
- * runs on the server, and that proxy exists to attach a token to a request
- * arriving from a browser. Calling our own HTTP layer from inside the server
- * would need an absolute self-URL and a second hop to reach the same daemon.
+ * The read itself is `workspaceRecord`, shared with the artifact page.
  */
 export async function generateMetadata({
   params,
@@ -32,31 +25,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  return { title: (await workspaceTitle(id)) ?? "Workspace" };
-}
-
-/** The workspace's human title, or `null` for every reason it might be absent. */
-async function workspaceTitle(id: string): Promise<string | null> {
-  try {
-    const cookieId = (await cookies()).get(sessionCookieName(await headers()))?.value;
-    if (!cookieId) return null;
-    const entry = await sharedCookieStore().lookup(cookieId);
-    if (!entry) return null;
-
-    const response = await fetch(`${daemonUrl}/workspaces/${encodeURIComponent(id)}`, {
-      headers: { accept: "application/json", authorization: `Bearer ${entry.daemonToken}` },
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-
-    const state = (await response.json()) as { title?: unknown };
-    // Narrowed at the boundary: an empty or non-string title must reach the
-    // noun rather than printing `undefined` into the tab.
-    return typeof state.title === "string" && state.title.trim() !== "" ? state.title : null;
-  } catch {
-    // Titling a tab is never worth failing a page render for.
-    return null;
-  }
+  return { title: workspaceTitleOf(await workspaceRecord(id)) ?? "Workspace" };
 }
 
 /**

@@ -372,36 +372,32 @@ export function TicketRow({
             tracker's status is no longer a badge at all — it is the coloured
             word on the line above, which is where the reader was already
             looking. */}
-        <span
-          className="flex shrink-0 flex-wrap items-center gap-1.5 @md/tickets:flex-col @md/tickets:items-end @md/tickets:gap-0.5"
-          data-testid="ticket-claim"
-        >
-          <span className="flex items-center gap-1.5">
-            {ticket.ambiguous && (
-              <Badge
-                variant="outline"
-                title="Grove inferred this link from the branch and more than one ticket matched — it may be the wrong one."
-                data-testid="ticket-ambiguous"
-              >
-                <TriangleAlertIcon aria-hidden />
-                uncertain
-              </Badge>
-            )}
-            {/* The ticket goes in so the hover can state the TRACKER'S claim
-                beside Grove's own, attributed to each. The two axes are the
-                thing readers conflate, and a mark that explains only its own
-                half invites it. */}
-            <PhaseBadge phase={phase} ticket={ticket} />
-          </span>
+        <span className="flex shrink-0 items-center gap-1.5" data-testid="ticket-claim">
+          {ticket.ambiguous && (
+            <Badge
+              variant="outline"
+              title="Grove inferred this link from the branch and more than one ticket matched — it may be the wrong one."
+              data-testid="ticket-ambiguous"
+            >
+              <TriangleAlertIcon aria-hidden />
+              uncertain
+            </Badge>
+          )}
+          {/* The ticket goes in so the hover can state the TRACKER'S claim
+              beside Grove's own, attributed to each. The two axes are the
+              thing readers conflate, and a mark that explains only its own
+              half invites it.
+
+              The badge is the whole claim: it reads "Handoff 6/6", so a
+              "Step 6 of 6" line under it said the same thing twice. */}
+          <PhaseBadge phase={phase} ticket={ticket} />
           {/* NOT REPORTED IS A STATE, and it is stated. A ticket the agent has
               said nothing about must never inherit `scope` — the absence is
               the fact, and printing it is what stops a blank column reading as
               a rendering fault. */}
-          <span className="text-xs tabular-nums text-content-tertiary">
-            {phase
-              ? `Step ${phase.index + 1} of ${phase.total}`
-              : "No phase reported"}
-          </span>
+          {phase ? null : (
+            <span className="text-xs text-content-tertiary">No phase reported</span>
+          )}
         </span>
       </div>
 
@@ -409,14 +405,20 @@ export function TicketRow({
           used to live in a second `Ticket reports` list on the Task card, which
           restated rows already on this page and split one ticket across two
           cards. They are prose, so they wrap; a tooltip-only note would be a
-          report nobody on a touch device can read. */}
+          report nobody on a touch device can read.
+
+          The wrapper indents by the glyph and its gap, so the note starts
+          under the id and the tracker line. The indent is on the wrapper
+          because the note's own smaller type would shrink an `em` of its own. */}
       {note && (
-        <p
-          className="min-w-0 break-words text-xs text-content-secondary"
-          data-testid="ticket-note"
-        >
-          {note}
-        </p>
+        <div className="min-w-0 ps-[calc(1em_+_0.5rem)]">
+          <p
+            className="min-w-0 break-words text-xs text-content-secondary"
+            data-testid="ticket-note"
+          >
+            {note}
+          </p>
+        </div>
       )}
     </>
   );

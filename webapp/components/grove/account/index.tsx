@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   BookOpenIcon,
+  CompassIcon,
+  KeyRoundIcon,
   LogOutIcon,
   MoonIcon,
   SettingsIcon,
@@ -11,6 +14,9 @@ import {
 
 import { GitHubIcon } from "@/components/icons/github";
 import { useTheme } from "next-themes";
+
+import { ApiTokensDialog } from "@/components/grove/account/tokens-dialog";
+import { useOnboardingUi } from "@/components/grove/onboarding/onboarding-store";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -31,7 +37,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_ITEMS } from "@/components/grove/shell/nav";
-import { useWhoami } from "@/lib/grove/hooks";
+import { useMe, useWhoami } from "@/lib/grove/hooks";
 
 /**
  * Where the app points OUTWARD. Both are public by construction — the private
@@ -68,15 +74,26 @@ export function AccountMenu({
 }): React.ReactNode {
   const { resolvedTheme, setTheme } = useTheme();
   const whoami = useWhoami();
+  const me = useMe();
+  const openTour = useOnboardingUi((state) => state.setOpen);
+  const [tokensOpen, setTokensOpen] = useState(false);
 
   if (whoami.isPending) {
     return <Skeleton className={cn("h-8", collapsed ? "w-8" : "w-full")} />;
   }
 
   const identity = whoami.data ?? null;
-  const user = identity?.user ?? "Signed in";
+  const session = me.data ?? null;
+  const person = session && session.subject !== "local" ? (session.email || session.subject) : null;
+  const user = person ?? identity?.user ?? "Signed in";
   const dark = resolvedTheme === "dark";
-  const label = identity ? `${identity.user} on ${identity.host}` : user;
+  const label = person
+    ? identity
+      ? `${person} on ${identity.host}`
+      : person
+    : identity
+      ? `${identity.user} on ${identity.host}`
+      : user;
 
   return (
     <TooltipProvider delayDuration={0}>
@@ -100,7 +117,11 @@ export function AccountMenu({
                 {collapsed ? null : (
                   <>
                     <span className="min-w-0 truncate text-sm">
-                      {identity ? (
+                      {person ? (
+                        <span className="min-w-0 truncate font-medium text-content-primary" data-testid="signed-in-person">
+                          {person}
+                        </span>
+                      ) : identity ? (
                         <UserAtHost user={identity.user} host={identity.host} />
                       ) : (
                         user
@@ -123,7 +144,11 @@ export function AccountMenu({
         <DropdownMenuContent side="top" align="start" className="w-60">
           <DropdownMenuLabel className="flex min-w-0 flex-col gap-0.5">
             <span className="min-w-0 truncate">
-              {identity ? (
+              {person ? (
+                <span className="min-w-0 truncate font-medium text-content-primary">
+                  {person}
+                </span>
+              ) : identity ? (
                 <UserAtHost user={identity.user} host={identity.host} />
               ) : (
                 user
@@ -134,7 +159,7 @@ export function AccountMenu({
                 className="min-w-0 truncate text-xs font-normal text-content-tertiary"
                 title={`${identity.platform} · Python ${identity.python_version}`}
               >
-                {identity.platform}
+                {person ? `${identity.host} · ${identity.platform}` : identity.platform}
               </span>
             ) : (
               <span className="text-xs font-normal text-content-tertiary">
@@ -156,9 +181,23 @@ export function AccountMenu({
 
           <DropdownMenuSeparator />
 
+          {person ? (
+            <>
+              <DropdownMenuItem onSelect={() => setTokensOpen(true)}>
+                <KeyRoundIcon />
+                API tokens
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
+
           <DropdownMenuItem onSelect={() => setTheme(dark ? "light" : "dark")}>
             {dark ? <SunIcon /> : <MoonIcon />}
             {dark ? "Use light theme" : "Use dark theme"}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openTour(true)} data-testid="account-take-tour">
+            <CompassIcon />
+            Take the tour
           </DropdownMenuItem>
 
           <DropdownMenuSeparator />
@@ -183,6 +222,7 @@ export function AccountMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {person ? <ApiTokensDialog open={tokensOpen} onOpenChange={setTokensOpen} /> : null}
     </TooltipProvider>
   );
 }

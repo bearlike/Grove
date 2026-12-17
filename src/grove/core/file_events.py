@@ -3,18 +3,173 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import re
 import sys
 from collections.abc import AsyncIterator, Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import cast
+from typing import Final, cast
 
 from loguru import logger
 
 from grove.core.admission import Admission, AdmissionLimits, BoundedInbox, InboxClosed
 
 _BATCH_EVENT_OVERHEAD_BYTES = 16
+
+#: Directory names skipped by the daemon's default filesystem watch filter and
+#: worktree watch-root builder, drawn from common ``.gitignore`` templates.
+#: Deliberately omits names that are routinely tracked source directories (such
+#: as ``bin``, ``lib``, ``src``, ``vendor``, ``out``, ``site``, ``docs``) and
+#: Grove/agent control directories (``.grove``, ``.claude``, ``.codex``).
+DEFAULT_IGNORE_DIRS: Final[frozenset[str]] = frozenset(
+    {
+        # VCS
+        ".git",
+        ".hg",
+        ".svn",
+        # JavaScript / TypeScript / Web bundlers & package managers
+        "node_modules",
+        ".npm",
+        ".pnpm-store",
+        ".yarn",
+        "bower_components",
+        ".next",
+        ".nuxt",
+        ".svelte-kit",
+        ".astro",
+        ".angular",
+        ".expo",
+        ".turbo",
+        ".parcel-cache",
+        ".vite",
+        ".webpack",
+        ".docusaurus",
+        ".vercel",
+        ".netlify",
+        ".nyc_output",
+        "coverage",
+        "storybook-static",
+        ".storybook-static",
+        # Python
+        "__pycache__",
+        ".venv",
+        "venv",
+        ".virtualenv",
+        ".tox",
+        ".nox",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".hypothesis",
+        ".pytype",
+        ".eggs",
+        "htmlcov",
+        ".ipynb_checkpoints",
+        "site-packages",
+        # Build outputs & compiled artifacts (Rust, JVM, C/C++, .NET, Mobile, Dart, Elixir)
+        "dist",
+        "build",
+        "target",
+        ".gradle",
+        ".mvn",
+        "obj",
+        "Pods",
+        "DerivedData",
+        ".build",
+        ".swiftpm",
+        ".dart_tool",
+        ".pub-cache",
+        "cmake-build-debug",
+        "cmake-build-release",
+        "CMakeFiles",
+        "_build",
+        "deps",
+        ".elixir_ls",
+        # Infra / Dev tooling / Caches / IDEs / Test outputs
+        ".terraform",
+        ".terragrunt-cache",
+        ".direnv",
+        ".cache",
+        ".idea",
+        ".vs",
+        ".vscode-test",
+        ".playwright",
+        "test-results",
+        "playwright-report",
+    }
+)
+
+#: Basename patterns skipped by :class:`GroveWatchFilter` (bytecode, editor swaps, OS junk).
+DEFAULT_IGNORE_ENTITY_PATTERNS: Final[tuple[str, ...]] = (
+    r"\.py[cod]$",
+    r"\.egg-info$",
+    r"\.___jb_...___$",
+    r"\.sw[a-p]$",
+    r"~$",
+    r"^\.\#",
+    r"^\.DS_Store$",
+    r"^Thumbs\.db$",
+    r"^flycheck_",
+    r"\.tsbuildinfo$",
+)
+
+_IGNORE_ENTITY_REGEXES: Final[tuple[re.Pattern[str], ...]] = tuple(
+    re.compile(pattern) for pattern in DEFAULT_IGNORE_ENTITY_PATTERNS
+)
+
+
+def is_ignored_dirname(name: str) -> bool:
+    """Whether directory *name* is a generated/cache/dependency directory ignored by default."""
+    return name in DEFAULT_IGNORE_DIRS or name.endswith(".egg-info")
+
+
+def has_ignored_dir_part(relpath: str | Path) -> bool:
+    """Whether any parent directory component of worktree-relative *relpath* is ignored."""
+    return any(is_ignored_dirname(part) for part in Path(relpath).parent.parts)
+
+
+class GroveWatchFilter:
+    """Root-relative ``watchfiles`` filter over :data:`DEFAULT_IGNORE_DIRS`.
+
+    Checks ignored directory names only *below* the armed root(s), never in
+    leading ancestor segments — so a checkout or temp directory living under
+    ``/tmp`` or a parent named ``build`` or ``.cache`` is never silenced.
+    """
+
+    __slots__ = ("_fallback_dirs", "_prefixes")
+
+    def __init__(self, roots: Iterable[Path] = ()) -> None:
+        resolved = tuple(sorted({str(root) for root in roots}, key=len, reverse=True))
+        self._prefixes = tuple(
+            (root, root if root.endswith(os.sep) else root + os.sep) for root in resolved
+        )
+        root_parts = {part for root in resolved for part in root.split(os.sep) if part}
+        self._fallback_dirs = DEFAULT_IGNORE_DIRS - root_parts
+
+    def __call__(self, _change: object, path: str) -> bool:
+        """Return ``True`` if *path* should be reported, ``False`` if ignored."""
+        rel: str | None = None
+        for root, prefix in self._prefixes:
+            if path == root:
+                return True
+            if path.startswith(prefix):
+                rel = path[len(prefix) :]
+                break
+        if rel is not None:
+            parts = [part for part in rel.split(os.sep) if part]
+            if any(is_ignored_dirname(part) for part in parts):
+                return False
+            entity = parts[-1] if parts else ""
+        else:
+            parts = [part for part in path.lstrip(os.sep).split(os.sep) if part]
+            if any(part in self._fallback_dirs or part.endswith(".egg-info") for part in parts):
+                return False
+            entity = parts[-1] if parts else ""
+        return not any(regex.search(entity) for regex in _IGNORE_ENTITY_REGEXES)
+
 
 type FileChange = tuple[int, str]
 type FileWatcher = Callable[..., AsyncIterator[set[FileChange]]]
@@ -211,21 +366,16 @@ class FileEventSource:
         while not self._closed:
             try:
                 self._arming = self._plan_arming()
-                paths, recursive = self._arming
-                async for changes in self._watcher(
-                    *sorted(str(path) for path in paths),
-                    force_polling=False,
-                    recursive=recursive,
-                    step=self._debounce_ms,
-                    debounce=self._max_age_ms,
-                    yield_on_timeout=True,
-                    rust_timeout=1000,
-                    **({"watch_filter": None} if self._include_ignored else {}),
-                ):
-                    self._ready.set()
-                    self._admit_changes(changes, reconnects_remaining)
+                paths, recursive, pending_ancestors = self._arming
+                promoted = await self._run_watchers(
+                    paths, recursive, pending_ancestors, reconnects_remaining
+                )
                 if self._closed:
                     return
+                if promoted:
+                    # A not-yet-existing root (or intermediate dir) appeared on
+                    # disk; re-plan immediately without spending a reconnect.
+                    continue
                 raise RuntimeError("watchfiles ended unexpectedly")
             except asyncio.CancelledError:
                 raise
@@ -238,6 +388,115 @@ class FileEventSource:
                 return
             reconnects_remaining -= 1
             await asyncio.sleep(self._reconnect_delay_seconds)
+
+    def _watch_kwargs(self, paths: frozenset[Path], *, recursive: bool) -> dict[str, object]:
+        watch_filter: object = None if self._include_ignored else GroveWatchFilter(paths)
+        return {
+            "force_polling": False,
+            "recursive": recursive,
+            "step": self._debounce_ms,
+            "debounce": self._max_age_ms,
+            "yield_on_timeout": True,
+            "rust_timeout": 1000,
+            "watch_filter": watch_filter,
+        }
+
+    async def _run_watchers(
+        self,
+        paths: frozenset[Path],
+        recursive: bool,
+        pending_ancestors: frozenset[Path],
+        reconnects_remaining: int,
+    ) -> bool:
+        """Run the active watcher(s). Returns ``True`` when a pending root appeared."""
+        if not pending_ancestors:
+            async for changes in self._watcher(
+                *sorted(str(path) for path in paths),
+                **self._watch_kwargs(paths, recursive=recursive),
+            ):
+                self._ready.set()
+                self._admit_changes(changes, reconnects_remaining)
+            return False
+
+        next_hops = self._pending_next_hops()
+        absent_roots = frozenset(root for root in self._directory_roots if root not in paths)
+        if not paths:
+            # All recursive roots are absent: watch only their nearest existing
+            # ancestors NON-recursively so a missing dir under `$HOME` never
+            # arms recursive inotify watches across the entire home tree.
+            async for changes in self._watcher(
+                *sorted(str(path) for path in pending_ancestors),
+                **self._watch_kwargs(pending_ancestors, recursive=False),
+            ):
+                self._ready.set()
+                self._admit_changes(changes, reconnects_remaining)
+                if any(hop.exists() for hop in next_hops):
+                    self._admit_newly_created_roots(absent_roots, reconnects_remaining)
+                    return True
+            return False
+
+        # Both existing recursive roots and absent-root ancestors are present:
+        # run the recursive watcher on existing roots and a non-recursive
+        # watcher on the pending ancestors side-by-side.
+        rearm = asyncio.Event()
+
+        async def _watch_main() -> None:
+            async for changes in self._watcher(
+                *sorted(str(path) for path in paths),
+                **self._watch_kwargs(paths, recursive=recursive),
+            ):
+                self._ready.set()
+                self._admit_changes(changes, reconnects_remaining)
+
+        async def _watch_pending() -> None:
+            async for changes in self._watcher(
+                *sorted(str(path) for path in pending_ancestors),
+                **self._watch_kwargs(pending_ancestors, recursive=False),
+            ):
+                self._admit_changes(changes, reconnects_remaining)
+                if any(hop.exists() for hop in next_hops):
+                    rearm.set()
+                    return
+
+        main_task = asyncio.create_task(_watch_main(), name="grove-file-events-main")
+        pending_task = asyncio.create_task(_watch_pending(), name="grove-file-events-pending")
+        try:
+            done, still_running = await asyncio.wait(
+                {main_task, pending_task}, return_when=asyncio.FIRST_COMPLETED
+            )
+            for task in still_running:
+                task.cancel()
+            await asyncio.gather(*still_running, return_exceptions=True)
+            for task in done:
+                exc = task.exception()
+                if exc is not None:
+                    raise exc
+            if rearm.is_set():
+                self._admit_newly_created_roots(absent_roots, reconnects_remaining)
+                return True
+            return False
+        except BaseException:
+            for task in (main_task, pending_task):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(main_task, pending_task, return_exceptions=True)
+            raise
+
+    def _admit_newly_created_roots(
+        self, previously_absent: frozenset[Path], reconnects_remaining: int
+    ) -> None:
+        """Emit creation edges for files already written inside newly promoted roots."""
+        watch_filter = None if self._include_ignored else GroveWatchFilter(previously_absent)
+        changes: set[FileChange] = set()
+        for root in previously_absent:
+            if not root.is_dir():
+                continue
+            with suppress(OSError):
+                for entry in root.rglob("*"):
+                    if entry.is_file() and (watch_filter is None or watch_filter(1, str(entry))):
+                        changes.add((1, str(entry)))
+        if changes:
+            self._admit_changes(changes, reconnects_remaining)
 
     def _admit_changes(self, changes: set[FileChange], reconnects_remaining: int) -> None:
         batch: list[FileEvent] = []
@@ -291,6 +550,26 @@ class FileEventSource:
             finally:
                 self._inbox.complete(delivery)
 
+    @staticmethod
+    def _nearest_existing_dir(path: Path) -> Path:
+        candidate = path
+        while not candidate.is_dir() and candidate != candidate.parent:
+            candidate = candidate.parent
+        return candidate
+
+    def _pending_next_hops(self) -> frozenset[Path]:
+        """For each absent directory root, the immediate child of its nearest existing ancestor."""
+        hops: set[Path] = set()
+        for root in self._directory_roots:
+            if root.is_dir():
+                continue
+            hop = root
+            while not hop.parent.is_dir() and hop.parent != hop:
+                hop = hop.parent
+            if hop.parent.is_dir():
+                hops.add(hop)
+        return frozenset(hops)
+
     @property
     def _watch_paths(self) -> tuple[Path, ...]:
         # What can be ARMED is never what is ADMITTED. A watcher can only attach
@@ -301,13 +580,12 @@ class FileEventSource:
         paths: set[Path] = set()
         for root in (*self._directory_roots, *self._file_roots):
             candidate = root if root in self._directory_roots else root.parent
-            while not candidate.is_dir() and candidate != candidate.parent:
-                candidate = candidate.parent
-            paths.add(candidate)
+            paths.add(self._nearest_existing_dir(candidate))
         return tuple(paths)
 
-    def _plan_arming(self) -> tuple[frozenset[Path], bool]:
-        """The paths to hand the native watcher, and whether it recurses.
+    def _plan_arming(self) -> tuple[frozenset[Path], bool, frozenset[Path]]:
+        """The paths to hand the native watcher, whether it recurses, and non-recursive
+        ancestors for absent recursive roots.
 
         ARMING BLOCKS THE EVENT LOOP AND HOLDS THE GIL, AND ON MACOS IT IS
         QUADRATIC IN PATHS: the FSEvents backend rebuilds its whole stream for
@@ -322,16 +600,43 @@ class FileEventSource:
         set is armed as its topmost paths, recursively, and ``_contains`` does
         the same filtering here. What is ADMITTED is unchanged. Not on Linux,
         where a recursive inotify watch would attach to every ignored tree.
+
+        A NOT-YET-EXISTING RECURSIVE ROOT IS NEVER ARMED RECURSIVELY ON ITS
+        ANCESTOR. On Linux, falling back from ``~/.codex/sessions`` (absent) to
+        ``~`` with ``recursive=True`` attached inotify watches to every
+        directory in the entire home tree (measured 589k-963k watches on
+        a Linux VM). Absent roots instead arm their nearest existing
+        ancestor *non-recursively* until the target appears.
         """
+        if self._recursive:
+            existing: set[Path] = set()
+            pending_ancestors: set[Path] = set()
+            for root in self._file_roots:
+                anc = self._nearest_existing_dir(root.parent)
+                if root.parent.is_dir():
+                    existing.add(anc)
+                else:
+                    pending_ancestors.add(anc)
+            for root in self._directory_roots:
+                if root.is_dir():
+                    existing.add(root)
+                else:
+                    pending_ancestors.add(self._nearest_existing_dir(root.parent))
+            # Drop any pending ancestor already covered by an existing recursive root.
+            covered = frozenset(existing)
+            uncovered_pending = frozenset(
+                anc
+                for anc in pending_ancestors
+                if anc not in covered and covered.isdisjoint(anc.parents)
+            )
+            return covered, True, uncovered_pending
+
         paths = frozenset(self._watch_paths)
-        if sys.platform == "darwin" and not self._recursive:
+        if sys.platform == "darwin":
             covering = frozenset(path for path in paths if paths.isdisjoint(path.parents))
             if len(covering) < len(paths):
-                # shortcut: an untracked build tree's events now reach `_admit_changes`
-                # and cost a resolve() each before being dropped (~26 us); filter by
-                # raw prefix if a build burst ever shows up as loop lag.
-                return covering, True
-        return paths, self._recursive
+                return covering, True, frozenset()
+        return paths, False, frozenset()
 
     def _contains(self, path: Path) -> bool:
         if path in self._file_roots or path in self._directory_roots:

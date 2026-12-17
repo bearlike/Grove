@@ -94,8 +94,10 @@ class LivePulse:
             self._user(frame, now)
         elif kind == "result":
             self._reset()
-        elif isinstance(kind, str) and kind.startswith(Event.PREFIX):
-            self._opencode(kind, frame.get("data"), now)
+        elif isinstance(kind, str) and (
+            kind.startswith(Event.PREFIX) or kind in (Event.FORM_CREATED, Event.PERMISSION_ASKED)
+        ):
+            self._opencode(kind, frame, now)
 
     def view(self) -> LivePulseView:
         return LivePulseView(
@@ -209,17 +211,18 @@ class LivePulse:
             self._enter("subagent" if self._subagents else "thinking", now)
             self._thinking = None
 
-    def _opencode(self, kind: str, data: object, now: datetime) -> None:
+    def _opencode(self, kind: str, frame: Mapping[str, Any], now: datetime) -> None:
         """Fold one OpenCode server event about the owned session.
 
         Args:
             kind: The event's ``type``.
-            data: Its ``data`` object; anything else changes nothing.
+            frame: The full event frame; anything without a dict ``data`` changes nothing.
             now: When the event was received.
         """
+        data = frame.get("data")
         if not isinstance(data, dict):
             return
-        session = _text(data.get("sessionID"))
+        session = _text(Event.session_id(frame))
         if self._session is None:
             self._session = session
         # A sub-agent's events ride the same stream and describe another run.
@@ -227,6 +230,8 @@ class LivePulse:
             return
         if kind in Event.RUN_ENDED:
             self._reset()
+        elif kind in (Event.FORM_CREATED, Event.PERMISSION_ASKED):
+            self._opencode_ask(kind, data, now)
         elif kind in (Event.STEP_STARTED, Event.REASONING_STARTED):
             # A step is one model request, and it deliberates before it writes.
             if not self._tools:
@@ -243,6 +248,22 @@ class LivePulse:
                 self.version += 1
         elif isinstance(call_id := data.get("id"), str):
             self._opencode_tool(kind, call_id, data, now)
+
+    def _opencode_ask(self, kind: str, data: dict[str, Any], now: datetime) -> None:
+        """Clear a running tool step once OpenCode is blocked waiting on a human."""
+        if kind == Event.FORM_CREATED:
+            form = data.get("form")
+            meta = form.get("metadata") if isinstance(form, dict) else None
+            tool = meta.get("tool") if isinstance(meta, dict) else None
+            call_id = tool.get("id") if isinstance(tool, dict) else None
+            if isinstance(call_id, str):
+                self._tools.pop(call_id, None)
+            if self._tools:
+                self._show_latest_tool()
+                self.version += 1
+                return
+        self._tool = self._tool_detail = None
+        self._enter(None, now)
 
     def _opencode_tool(self, kind: str, call_id: str, data: dict[str, Any], now: datetime) -> None:
         """Fold one event of an OpenCode tool call: named, given its arguments, or back.

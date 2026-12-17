@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
+import { MarkdownBadgeIcon } from "@/components/grove/workspace/file-type-icon";
 import {
   Tooltip,
   TooltipContent,
@@ -42,7 +43,7 @@ export type AttachmentFileState = "done" | "uploading" | "error";
  * table and derived from the same input — so the word and the glyph cannot
  * answer "what kind of thing is this" differently.
  */
-function kindLabel(mimeType: string): string {
+export function kindLabel(mimeType: string): string {
   const type = mimeType.toLowerCase();
   if (type.startsWith("image/")) return "Image";
   if (type === "application/pdf") return "PDF";
@@ -53,21 +54,24 @@ function kindLabel(mimeType: string): string {
   return "File";
 }
 
-/** Extensions the MIME kind alone cannot tell apart, each to its outline glyph. */
-const GLYPH_BY_EXTENSION: Readonly<Record<string, LucideIcon>> = Object.fromEntries(
+type FileGlyphComponent = LucideIcon | typeof MarkdownBadgeIcon;
+
+/** Extensions the MIME kind alone cannot tell apart, each to its glyph (filled badge for Markdown). */
+const GLYPH_BY_EXTENSION: Readonly<Record<string, FileGlyphComponent>> = Object.fromEntries(
   (
     [
+      [MarkdownBadgeIcon, "md markdown mdx mdown mkd"],
       [FileSpreadsheetIcon, "csv tsv xls xlsx ods numbers"],
       [FileArchiveIcon, "zip tar gz tgz bz2 xz 7z rar"],
       [FileBracesIcon, "json jsonl yaml yml toml xml"],
       [FileCodeIcon, "py ts tsx js jsx mjs go rs java kt c h cpp cs rb php swift sh sql html css diff patch"],
-      [FileTextIcon, "md txt log pdf doc docx rtf"],
+      [FileTextIcon, "txt log pdf doc docx rtf"],
     ] as const
   ).flatMap(([icon, extensions]) => extensions.split(" ").map((extension) => [extension, icon])),
 );
 
-/** One outline glyph per file, in the app's own icon set: the extension first, then the kind. */
-function fileGlyph(name: string, mimeType: string): LucideIcon {
+/** One glyph per file, in the app's own icon set: the extension first, then the kind. */
+function fileGlyph(name: string, mimeType: string): FileGlyphComponent {
   const byExtension = GLYPH_BY_EXTENSION[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
   if (byExtension) return byExtension;
   if (mimeType.startsWith("image/")) return FileImageIcon;

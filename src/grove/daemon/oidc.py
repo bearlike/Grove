@@ -13,6 +13,7 @@ long-running daemon without a restart or a timer.
 from __future__ import annotations
 
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -98,13 +99,51 @@ class OidcVerifier:
         except httpx.HTTPError as exc:
             raise AuthInvalidToken(f"OIDC issuer unreachable: {exc}") from exc
         claims = decoded.claims
+        self._check_allowlist(claims)
+        raw_email = claims.get("email")
+        email = (
+            raw_email.strip().lower()
+            if isinstance(raw_email, str)
+            and raw_email.strip()
+            and claims.get("email_verified") is True
+            else ""
+        )
         return Principal(
             subject=str(claims["sub"]),
             issuer=str(claims["iss"]),
             kind="human",
             token_id=str(claims.get("jti", "")),
             expires_at=datetime.fromtimestamp(int(claims["exp"]), tz=UTC),
+            email=email,
         )
+
+    def _check_allowlist(self, claims: Mapping[str, Any]) -> None:
+        """Enforce ``allowed_domains`` and ``allowed_emails`` when configured.
+
+        Both lists empty keeps sign-in open to anyone the issuer authenticates.
+        When either list is non-empty, the token must carry a verified email
+        matching at least one entry.
+
+        Args:
+            claims: Verified ID-token claims from the issuer.
+
+        Raises:
+            AuthInvalidToken: The email claim is missing, unverified, or not on
+                the allowlist.
+        """
+        if not self.cfg.allowed_domains and not self.cfg.allowed_emails:
+            return
+        raw_email = claims.get("email")
+        if not isinstance(raw_email, str) or "@" not in raw_email.strip():
+            raise AuthInvalidToken("ID token carries no email claim")
+        if claims.get("email_verified") is not True:
+            raise AuthInvalidToken("ID token email is not verified")
+        email = raw_email.strip().lower()
+        _, _, domain = email.rpartition("@")
+        allowed_emails = {entry.strip().lower() for entry in self.cfg.allowed_emails}
+        allowed_domains = {entry.strip().lstrip("@").lower() for entry in self.cfg.allowed_domains}
+        if email not in allowed_emails and domain not in allowed_domains:
+            raise AuthInvalidToken("account is not on the sign-in allowlist")
 
 
 __all__ = ["OidcVerifier"]

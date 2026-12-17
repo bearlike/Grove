@@ -412,10 +412,10 @@ Instructions the daemon puts into a WORKING session on its own. `enabled`
 `60`) is how often each running workspace is checked. `rules` is a list merged
 by `name` across layers like `agents`, so naming a built-in changes only the
 fields you give. Each rule: `name`, `when` (`session_start` / `compaction` /
-`phase_stale` / `unnamed` / `worktree_moved` / `manual`), `text` (with
-`{title}`, `{phase}`, `{age}`, `{missing}`, `{worktree}`, `{shown}` filled in),
-`enabled`, `after_minutes` (for `phase_stale`, default `10`), `max_sends` (per
-session) and `include_instructions`. Built-ins: `start`, `compaction`, `phase`,
+`phase_stale` / `ticket_phase_missing` / `unnamed` / `worktree_moved` / `manual`), `text` (with
+`{title}`, `{phase}`, `{age}`, `{tickets}`, `{missing}`, `{worktree}`, `{shown}` filled in),
+`enabled`, `after_minutes` (for `phase_stale` and `ticket_phase_missing`, default `10`), `max_sends` (per
+session) and `include_instructions`. Built-ins: `start`, `compaction`, `phase`, `ticket-phase` (at most twice),
 `unnamed` (at most twice), `moved` (once, when the agent's edits land in another
 worktree of the repo than the workspace shows). A `manual` rule fires only through `grove trigger fire`, which
 targets `-w <id>`, `--all`, or filters (`--repo`, `--agent`, `--phase`,
@@ -546,8 +546,17 @@ Project config (`<repo>/.grove/config.json`): a shared standard, committed.
 
 Every `grove-mcp` process registers `grove_list_mailbox_contacts` and
 `grove_send_mailbox_message`; there is no separate mode or token. `--read-only`
-withholds the send, as it withholds every other mutating tool — withholding is
-the only honest denial, since a tool an agent can see is one it will try.
+withholds the send and `grove_attach_artifact`, as it withholds every other
+mutating tool; withholding is the only honest denial, since a tool an agent can
+see is one it will try.
+
+Grove Inbox needs no extra provider credentials or new configuration: it is
+available on the daemon and at `/inbox` in the web app by default. File
+artifacts mailed through `inbox.artifacts` follow the same allowed roots
+(`artifacts.roots`, workspace checkout, project root, `/tmp`) as every other
+artifact. Older daemons without Inbox reject `usr_…` addresses or `inbox`
+payloads; check the installed schema and restart after upgrading. See
+`working-in-grove` for the agent workflow.
 
 Read `grove-mcp --help` for installed options and MCP tool schemas for inputs.
 `grove skills list --details` and `grove_get_skill(details=True)` list richer

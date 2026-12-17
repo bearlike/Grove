@@ -24,7 +24,9 @@ is never part of your diff. Attach it once, on your first turn and before your
 first edit. Grove stores the pointer and not a copy: every later edit is what
 the dashboard shows. Over MCP, call `grove_attach_artifact` with the same path.
 Inside a container with no route to Grove, ask the orchestrator to attach the
-host path.
+host path. If you mail this todo to a person's Inbox, reuse its existing
+artifact id from `grove artifacts list` in `inbox.artifacts` (see
+`working-in-grove`); do not create a duplicate copy or mail every update.
 
 ## What the file says
 

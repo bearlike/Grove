@@ -219,3 +219,31 @@ def test_an_opencode_step_reads_thinking_then_names_its_tool_until_it_returns() 
 
     pulse.observe(_opencode("session.execution.succeeded"), _at(10))
     assert pulse.view().step is None
+
+
+def test_opencode_form_created_and_permission_asked_clear_running_tool_step() -> None:
+    """Waiting on a human form or permission must not show 'Running question' forever."""
+    pulse = LivePulse()
+    pulse.observe(_opencode("session.tool.input.started", id="call_q", name="question"), _at(0))
+    assert (pulse.view().step, pulse.view().tool) == ("tool", "question")
+
+    pulse.observe(
+        {
+            "id": "evt_form",
+            "type": "form.created",
+            "data": {
+                "form": {
+                    "id": "frm_1",
+                    "sessionID": "ses_root",
+                    "metadata": {"tool": {"id": "call_q"}},
+                }
+            },
+        },
+        _at(2),
+    )
+    assert (pulse.view().step, pulse.view().tool) == (None, None)
+
+    pulse.observe(_opencode("session.tool.input.started", id="call_sh", name="shell"), _at(5))
+    assert (pulse.view().step, pulse.view().tool) == ("tool", "shell")
+    pulse.observe(_opencode("permission.asked", id="per_1", action="shell"), _at(6))
+    assert (pulse.view().step, pulse.view().tool) == (None, None)

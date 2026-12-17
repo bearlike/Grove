@@ -255,24 +255,22 @@ test.describe("the shared native composer", () => {
     await expect(shelf).toHaveCount(1);
     await tucked(bar, shelf);
 
-    // Both halves: Model leaving and Project staying are different failures.
-    for (const name of ["Project", "Agent", "Runtime"]) {
-      await expect(shelf.getByRole("combobox", { name, exact: true })).toHaveCount(1);
-      await expect(toolbar.getByRole("combobox", { name, exact: true })).toHaveCount(0);
-    }
-    await expect(toolbar.getByRole("combobox", { name: "Model", exact: true })).toHaveCount(1);
+    await expect(shelf.locator('[data-pill="project"]')).toHaveCount(1);
+    await expect(shelf.locator('[data-pill="runtime"]')).toHaveCount(1);
+    await expect(shelf.locator('[data-pill="agent"], [data-pill="node"]')).toHaveCount(0);
+    const picker = toolbar.getByRole("button", { name: "Agent and model" });
+    await expect(picker).toHaveCount(1);
 
-    // The reference's sides: attach · model LEFT, send RIGHT, and expand in the
-    // shelf below rather than on the toolbar at all. Sides are the contract.
+    // Attach and agent/model on the left, send on the right, expand above.
     const toolbarBox = (await toolbar.boundingBox())!;
     const middle = toolbarBox.x + toolbarBox.width / 2;
     const attach = await centre(bar.locator('[data-slot="composer-attach"]'));
-    const model = await centre(toolbar.getByRole("combobox", { name: "Model", exact: true }));
+    const model = await centre(picker);
     expect(attach).toBeLessThan(model);
     expect(model).toBeLessThan(middle);
     expect(await centre(bar.locator('[data-slot="composer-send"]'))).toBeGreaterThan(middle);
     await expect(toolbar.getByTestId("launch-expand")).toHaveCount(0);
-    await expect(shelf.getByTestId("launch-expand")).toHaveCount(1);
+    await expect(bar.getByTestId("launch-expand")).toHaveCount(1);
 
     await attachShot(page, testInfo, "landing-light.png");
     await page.emulateMedia({ colorScheme: "dark" });
@@ -361,15 +359,17 @@ test.describe("the shared native composer", () => {
     // agent and an agent the model; any other order re-empties an asserted
     // field. Agent is the TOOL; the fixture has two Claude Code entries, so
     // Profile appears after it and names the entry.
-    const pickers: readonly [string, RegExp, string, Locator, boolean][] = [
-      ["Project", /project/i, "Agents", shelf, false],
-      ["Agent", /agent/i, "Claude", shelf, false],
-      ["Profile", /profile/i, AGENT_WITH_MODELS, shelf, false],
-      ["Model", /model/i, "Opus", bar, false],
-      ["Runtime", /runtime/i, "Dev Container", shelf, false],
+    const agent = bar.getByRole("button", { name: "Agent and model" });
+    const pickers: readonly [string, RegExp, string, Locator | null][] = [
+      ["Project", /project/i, "Agents", shelf.getByRole("button", { name: "Project" })],
+      ["Agent", /agent/i, "Claude", agent],
+      ["Profile", /profile/i, AGENT_WITH_MODELS, agent],
+      ["Model", /model/i, "Opus", agent],
+      ["Runtime", /runtime/i, "Dev Container", null],
     ];
-    for (const [name, noun, choice, scope, opensPanel] of pickers) {
-      const trigger = scope.getByRole("combobox", { name, exact: true });
+    for (const [name, noun, choice, menu] of pickers) {
+      if (menu) await menu.press("Enter");
+      const trigger = page.getByRole("combobox", { name, exact: true });
       await expect(trigger).toBeEnabled({ timeout: 60_000 });
       const content = await openFromKeyboard(page, trigger);
       // The vendored anchor is named "Model": right upstream, wrong noun here.
@@ -378,8 +378,14 @@ test.describe("the shared native composer", () => {
       const announced = await search.evaluate((element: HTMLInputElement) =>
         `${element.getAttribute("aria-label") ?? ""} ${element.placeholder ?? ""}`);
       expect(announced, `${name}'s search input announces itself`).toMatch(noun);
-      await commitByKeyboard(page, content, choice, opensPanel);
-      await expect(trigger, `${name} lost its keyboard choice`).toContainText(choice);
+      await commitByKeyboard(page, content, choice, false);
+      if (name === "Profile") {
+        await agent.press("Enter");
+        await expect(trigger).toContainText(choice);
+        await page.keyboard.press("Escape");
+      } else {
+        await expect(menu ?? trigger, `${name} lost its keyboard choice`).toContainText(choice);
+      }
     }
   });
 
@@ -389,7 +395,8 @@ test.describe("the shared native composer", () => {
     await expect(input).toBeVisible({ timeout: 60_000 });
     // ONE open, not two: `new` discloses its field inside this popover, so a
     // second trigger click would dismiss the panel.
-    const branch = shelf.getByRole("combobox", { name: "Placement", exact: true });
+    await shelf.getByRole("button", { name: "Project" }).click();
+    const branch = page.getByRole("combobox", { name: "Placement", exact: true });
     await branch.click();
     const content = page.locator(CONTENT);
     await content.getByText("New branch…", { exact: true }).click();
@@ -414,18 +421,23 @@ test.describe("the shared native composer", () => {
   });
 
   test("a custom model id is typed inside the model popover", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 760 });
     await page.goto("/");
     const { bar, input } = landing(page);
     await expect(input).toBeVisible({ timeout: 60_000 });
     await chooseAgent(page);
     await input.fill("Use a model the catalog does not list");
 
-    await bar.getByRole("combobox", { name: "Model", exact: true }).click();
+    await bar.getByRole("button", { name: "Agent and model" }).click();
+    await page.getByRole("combobox", { name: "Model", exact: true }).click();
     const content = page.locator(CONTENT);
     await content.getByText("Custom…", { exact: true }).click();
     // `Custom…` is half an answer, so it keeps its menu open.
     await expect(content).toBeVisible();
     await expect(content.getByTestId("launch-custom-model")).toBeVisible();
+    await expect.poll(() => content.evaluate((menu) =>
+      window.innerHeight - menu.getBoundingClientRect().bottom,
+    )).toBeGreaterThanOrEqual(23);
 
     const send = page.getByRole("button", { name: "Send message", exact: true });
     await expect(page.getByTestId("launch-custom-model-error")).toHaveText("Enter a custom model id.");

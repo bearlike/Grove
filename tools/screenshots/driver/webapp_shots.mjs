@@ -14,15 +14,14 @@
 // Shot set: webapp-pair-device, webapp-pair-code, webapp-home (the fleet, at
 // `/fleet`), webapp-composer (the launch surface, at `/`), webapp-sessions,
 // webapp-workspace, webapp-annotate, webapp-diagram-split, webapp-diagram,
-// webapp-diagram-palette, webapp-usage,
-// webapp-usage-detail (the last is the usage page scrolled to `By model` /
+// webapp-diagram-palette, webapp-inbox (at `/inbox`, with an open agent thread),
+// webapp-usage, webapp-usage-detail (the last is the usage page scrolled to `By model` /
 // `Recent sessions`, never shown in the first shot). The two diagram shots
 // need the hosted draw.io embed to load, so they are the only ones that
 // depend on the network; an offline run skips them and says so.
 //
-// `webapp-home` is the ONLY shot that keeps the rail expanded; it exists partly
-// to show it. Everything after it runs collapsed, and the order below is
-// therefore load-bearing rather than incidental.
+// The fleet route collapses the rail without persisting it. Store that state
+// before the other routes so the raw landing crops keep the same coordinates.
 //
 // The desktop captures are 16:9 so `tools/screenshots/frame.py` composites
 // them onto its own 16:9 canvas without letterboxing.
@@ -33,7 +32,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 const BASE = process.env.BASE;
-const OUT = process.env.OUT; // docs/img/screenshots
+const OUT = process.env.OUT; // Fresh raw captures, never the published frames.
 const WORKTREE = process.env.WORKTREE;
 const STORAGE = process.env.STORAGE_STATE;
 
@@ -104,8 +103,10 @@ const DIAGRAM_WAIT_MS = 45_000;
 const ANNOTATE_ASSET = path.join(WORKTREE, "webapp", "public", "onboarding", "tour-sample-annotated-photo.webp");
 const ANNOTATE_NAME = "crosswalk.webp";
 
-const shot = (target, label, opts = {}) =>
-  target.screenshot({ path: path.join(OUT, `${label}.png`), ...opts });
+async function shot(page, label) {
+  await page.evaluate(async () => { await document.fonts.ready; });
+  await page.screenshot({ path: path.join(OUT, `${label}.png`), scale: "device", animations: "disabled" });
+}
 
 async function settle(page, ms = 900) {
   await page.waitForTimeout(ms);
@@ -161,9 +162,7 @@ async function describePage(page) {
  * Collapse the left rail and wait for BOTH the click to register and the
  * width transition to finish, never just one.
  *
- * `webapp-home` is the one shot that keeps the rail expanded (it exists partly
- * to show it) — every other desktop capture is about its own content, and the
- * rail eats roughly a fifth of the frame. The collapse preference persists to
+ * The rail eats roughly a fifth of the frame. The collapse preference persists to
  * `localStorage` (`sidebar-state.ts`'s `grove.sidebar.collapsed`) and survives
  * navigation within one browser context, so calling this once before the
  * first post-home navigation is enough to keep it collapsed through every
@@ -294,7 +293,8 @@ async function main() {
   const ctx = await browser.newContext({
     storageState: STORAGE,
     viewport: { width: 1600, height: 900 },
-    deviceScaleFactor: 2,
+    // The landing page takes tight crops from these pixels before framing.
+    deviceScaleFactor: 3,
     colorScheme: "dark",
     // embed.diagrams.net answers 403 to a "HeadlessChrome" user agent.
     userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36`,
@@ -303,8 +303,7 @@ async function main() {
   const d = await ctx.newPage();
   reportPageFaults(d, "desktop");
 
-  // The fleet dashboard: rail + search/filter/create row + the flat,
-  // attention-sorted workspace card grid.
+  // The fleet dashboard: search/filter/create row and workspace board.
   //
   // IT IS `/fleet`, NOT `/`. The root route is the launch composer now, and
   // this shot used to navigate to `/` and wait for `fleet-dashboard` — which
@@ -314,7 +313,7 @@ async function main() {
   await d.goto(`${BASE}/fleet`, { waitUntil: "domcontentloaded" });
   await d.getByTestId("app-sidebar").waitFor({ timeout: 20_000 });
   await d.getByTestId("fleet-dashboard").waitFor({ timeout: 20_000 });
-  await d.getByTestId("workspace-card").first().waitFor({ timeout: 20_000 });
+  await d.locator('[data-testid="fleet-board-card"], [data-testid="workspace-card"]').first().waitFor({ timeout: 20_000 });
   await settle(d);
   await shot(d, "webapp-home");
 
@@ -522,12 +521,14 @@ async function main() {
         .getByTestId("diagram-save-state")
         .filter({ hasText: "Saved" })
         .waitFor({ timeout: DIAGRAM_WAIT_MS });
-      // The tab fits the drawing to the frame 250ms after the last resize; the
-      // split just opened, so give the fit and the editor's own render a beat.
-      await settle(d, 2500);
+      // Saved acknowledges the document before the iframe paints it. Wait for
+      // actual diagram text, not the empty canvas or the host's status badge.
+      const editor = d.frameLocator('[data-testid="diagram-frame"]');
+      await editor.locator(".geDiagramContainer svg").filter({ hasText: /grove/i }).first()
+        .waitFor({ timeout: DIAGRAM_WAIT_MS });
+      await settle(d, 800);
       await shot(d, "webapp-diagram-split");
 
-      await settle(d, 2500);
       // The tab's own fit lands the drawing with its lower third clipped in
       // the full-width pane: the fit is computed for the split's frame, and
       // the format panel draw.io opens past its own width threshold then
@@ -538,7 +539,6 @@ async function main() {
       // sat under it, and Fit Window fits the SELECTION when there is one —
       // measured as one text cell at 765%. Select None (Ctrl+Shift+A) first;
       // Escape does not clear a selection in draw.io, it only cancels an edit.
-      const editor = d.frameLocator('[data-testid="diagram-frame"]');
       await editor.locator("body").click({ position: { x: 600, y: 700 } });
       await d.keyboard.press("Control+Shift+A");
       await settle(d, 300);
@@ -585,7 +585,8 @@ async function main() {
       const editor = d.frameLocator('[data-testid="diagram-frame"]');
       // The badge says the DOCUMENT is acknowledged; the canvas class says the
       // editor has painted. Wait on the second, then let the fit settle.
-      await editor.locator(".geDiagramContainer").first().waitFor({ timeout: DIAGRAM_WAIT_MS });
+      await editor.locator(".geDiagramContainer svg").filter({ hasText: /grove/i }).first()
+        .waitFor({ timeout: DIAGRAM_WAIT_MS });
       await settle(d, 2500);
       await editor.locator("body").click({ position: { x: 600, y: 700 } });
       await d.keyboard.press("Control+Shift+A");
@@ -603,6 +604,30 @@ async function main() {
   } else {
     console.error("no palette-diagram workspace found for the palette capture");
   }
+
+  // Inbox: agent mail and async human-in-the-loop decisions. Open the pinned
+  // auth-refactor thread so the shot shows the dark conversation list on the
+  // left, the multi-message thread on the white reading sheet in the centre
+  // (with an inline decision picked and two real artifact previews decoded),
+  // and the docked Details column on the right.
+  await d.goto(`${BASE}/inbox`, { waitUntil: "domcontentloaded" });
+  await d.getByTestId("mail-row").nth(4).waitFor({ timeout: DATA_WAIT_MS });
+  await d.getByTestId("mail-row-link").first().click();
+  await d.getByTestId("mail-reader").waitFor({ timeout: 20_000 });
+  await d.getByTestId("mail-question-option").first().waitFor({ timeout: 20_000 });
+  await d.getByTestId("mail-question-option").first().click();
+  await d.getByTestId("mail-attachment-footer").first().waitFor({ timeout: 20_000 });
+  await d.locator(".mail-thumbnail-text").first().waitFor({ timeout: 20_000 });
+  await d.waitForFunction(
+    () => {
+      const img = document.querySelector(".mail-thumbnail img");
+      return Boolean(img && img.complete && img.naturalWidth > 0);
+    },
+    null,
+    { timeout: 20_000 },
+  );
+  await settle(d, 900);
+  await shot(d, "webapp-inbox");
 
   // The usage audit: what the fleet spent, derived from the same synthetic
   // transcripts the rest of the fleet renders.

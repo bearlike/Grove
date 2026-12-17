@@ -66,22 +66,17 @@ app-icons:  ## Regenerate every app icon from docs/img/grove-logo.svg (needs chr
 # both before it plants anything.
 docs-capture: webapp-build  ## Regenerate every TUI + web screenshot from ONE seeded demo world
 	$(UV) run --group dev python -m tools.screenshots.capture --shots tui,webapp
-	$(MAKE) docs-frame-webapp-screenshots
 	$(MAKE) docs-tour-gif
 
 docs-screenshots:  ## Regenerate the framed TUI PNG screenshots only
 	$(UV) run --group dev python -m tools.screenshots.capture --shots tui
 
-# The desktop shots, and only those. Framing is not idempotent — a second
-# pass frames the frame — so the set is named rather than globbed, and it is
-# chained onto the capture that produces it so the two cannot drift apart.
-# `webapp-home-mobile.png` is deliberately absent: it feeds the phone mockup,
-# which supplies its own device shell.
-FRAMED_SHOTS := $(addprefix docs/img/screenshots/,webapp-home.png webapp-composer.png webapp-sessions.png webapp-workspace.png webapp-annotate.png webapp-diagram-split.png webapp-diagram.png webapp-diagram-palette.png webapp-usage.png webapp-usage-detail.png webapp-pair-device.png webapp-pair-code.png)
+# Manual re-framing only. The normal capture builds both the landing WebPs
+# and the guide PNGs from a clean scratch directory before the tour runs.
+FRAMED_SHOTS := $(addprefix docs/img/screenshots/,webapp-home.png webapp-composer.png webapp-sessions.png webapp-workspace.png webapp-annotate.png webapp-diagram-split.png webapp-diagram.png webapp-diagram-palette.png webapp-inbox.png webapp-usage.png webapp-usage-detail.png webapp-pair-device.png webapp-pair-code.png)
 
-docs-webapp-screenshots: webapp-build  ## Regenerate the web dashboard PNG screenshots only (needs webapp/.next)
+docs-webapp-screenshots: webapp-build  ## Regenerate landing WebPs, framed dashboard PNGs and tours
 	$(UV) run --group dev python -m tools.screenshots.capture --shots webapp
-	$(MAKE) docs-frame-webapp-screenshots
 	$(MAKE) docs-tour-gif
 
 docs-frame-webapp-screenshots:  ## Composite the webapp screenshots onto a consistent 16:9 framed window
@@ -95,7 +90,8 @@ docs-tour-gif:  ## Build the looping web dashboard tour GIF from the framed shot
 docs-mockups:  ## Composite the landing-page device mockups from the latest screenshots
 	$(UV) run python -m tools.screenshots.mockups
 
-docs-images: docs-capture docs-mockups  ## Regenerate every doc image (TUI + web + mockups)
+docs-images: docs-capture  ## Regenerate the screenshots, landing crops, tours and GitHub banners
+	$(UV) run --group docs python -m tools.landing_banners
 
 docs: docs-schema  ## Serve the docs site locally (live reload)
 	$(UV) run --group docs mkdocs serve

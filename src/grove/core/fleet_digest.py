@@ -29,7 +29,7 @@ import json
 import threading
 import uuid
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -45,7 +45,7 @@ from grove.core.contracts.fleet import (
     MailboxBatchReceipt,
     MailboxBatchRequest,
 )
-from grove.core.contracts.mailboxes import MailboxReceipt, MailboxSendRequest
+from grove.core.contracts.mailboxes import MailboxAddress, MailboxReceipt, MailboxSendRequest
 from grove.core.delegations import Delegation, DelegationJournal
 from grove.core.errors import GroveError
 from grove.core.mailboxes import MailboxDelivery
@@ -434,6 +434,9 @@ class FleetDigest:
 
 #: Holds one recipient's lifecycle lock for the duration of its send.
 RecipientLock = Callable[[str], AbstractAsyncContextManager[None]]
+#: Hands one send to the host that holds its recipient and returns that host's
+#: receipt, or ``None`` when the recipient is this daemon's own to deliver to.
+Carry = Callable[[MailboxSendRequest], Awaitable[MailboxReceipt | None]]
 
 
 class MailboxBatch:
@@ -465,10 +468,15 @@ class MailboxBatch:
         hold: RecipientLock,
         journal: DelegationJournal,
         clock: Callable[[], datetime] | None = None,
+        elsewhere: Carry | None = None,
     ) -> None:
         self._delivery = delivery
         self._hold = hold
         self._journal = journal
+        # In a federation a recipient may live on another host. Without this a
+        # batch delivered only to this daemon's own workspaces and answered
+        # `not_live` for every other recipient, which a single send never did.
+        self._elsewhere = elsewhere
         self._clock = clock or (lambda: datetime.now(UTC))
         # request_id → (payload digest, the answer once it exists). Recorded
         # BEFORE the first await, so a concurrent duplicate waits on the first
@@ -548,7 +556,7 @@ class MailboxBatch:
         recorded = {
             (r.recipient.workspace_id, r.recipient.agent): r
             for r in prior.receipts
-            if r.recipient is not None
+            if isinstance(r.recipient, MailboxAddress)
         }
         receipts = [
             recorded.get((recipient.workspace_id, recipient.agent))
@@ -582,7 +590,12 @@ class MailboxBatch:
             )
             async with gate, self._hold(recipient.workspace_id):
                 try:
-                    receipt: MailboxReceipt = await asyncio.to_thread(self._delivery.send, single)
+                    carried = await self._elsewhere(single) if self._elsewhere else None
+                    receipt: MailboxReceipt = (
+                        carried
+                        if carried is not None
+                        else await asyncio.to_thread(self._delivery.send, single)
+                    )
                 except Exception as exc:
                     # The delivery's own refusals are receipts already; anything
                     # else means the outcome cannot be established. Never retried.

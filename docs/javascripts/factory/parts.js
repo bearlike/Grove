@@ -45,8 +45,9 @@ export function roundedBoxGeometry(width, height, depth, radius, segments = 5) {
       bevelEnabled: true,
       bevelThickness: bevel,
       bevelSize: bevel,
-      bevelSegments: segments,
-      curveSegments: 12,
+      // Small fillets on slats and service covers don't need the shell's tessellation.
+      bevelSegments: Math.min(segments, 4),
+      curveSegments: radius > 0.2 ? 9 : 4,
     });
     geometry.center();
     return toCreasedNormals(geometry);

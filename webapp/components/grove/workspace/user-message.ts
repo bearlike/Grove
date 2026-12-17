@@ -33,10 +33,15 @@ const FADE = "linear-gradient(to bottom, black 60%, transparent 100%)";
 
 /** The inline style for the clamped bubble, or `undefined` when it is expanded.
  * The fade applies only when text is genuinely hidden — a two-line prompt must
- * not wear a gradient over its last line. */
-export function clampStyle(collapsed: boolean, overflowing: boolean): CSSProperties | undefined {
+ * not wear a gradient over its last line. `height` is for a second surface
+ * that clamps the same way at its own height (a note card). */
+export function clampStyle(
+  collapsed: boolean,
+  overflowing: boolean,
+  height: string = USER_MESSAGE_CLAMP_HEIGHT,
+): CSSProperties | undefined {
   if (!collapsed) return undefined;
-  const clipped: CSSProperties = { maxHeight: USER_MESSAGE_CLAMP_HEIGHT, overflow: "hidden" };
+  const clipped: CSSProperties = { maxHeight: height, overflow: "hidden" };
   return overflowing ? { ...clipped, maskImage: FADE, WebkitMaskImage: FADE } : clipped;
 }
 

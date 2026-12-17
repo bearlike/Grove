@@ -1,15 +1,12 @@
 "use client";
 
 import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  GlobeIcon,
-  PanelRightIcon,
-} from "lucide-react";
+import { GlobeIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useDefaultLayout, usePanelRef, type LayoutStorage } from "react-resizable-panels";
 
 import { ErrorState } from "@/components/elements/error-state";
-import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
+import { PaneToggleSlot, ShellPaneToggle } from "@/components/grove/shell/pane-toggle";
 import { useCloseAnnotationOnUnmount } from "@/components/grove/annotation";
 import { ShellHeader } from "@/components/grove/shell/shell-header";
 import { shellTransition } from "@/components/grove/shell/shell-motion";
@@ -18,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SplitHandle } from "@/components/grove/split-handle";
 import { ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { cn } from "@/lib/utils";
 import {
   findWorkspaceActivity,
   primarySessionId,
@@ -570,13 +566,10 @@ function HeaderActions({
           Public
         </Badge>
       )}
-      {toggleDocked ? <span aria-hidden className={PANE_TOGGLE_BOX} /> : null}
+      {toggleDocked ? <PaneToggleSlot /> : null}
     </div>
   );
 }
-
-/** One target and offset for the fixed toggle and the header's slot. */
-const PANE_TOGGLE_BOX = "header-toggle pane-toggle-box shrink-0";
 
 /**
  * WHICH PANE IS SHOWING. Nothing else.
@@ -600,37 +593,15 @@ function PaneToggle({
   const on = view !== "transcript";
 
   return (
-    <div
-      className="workspace-header shell-pane-toggle pointer-events-none absolute z-10 flex items-center border-b border-transparent pr-4"
-      // Split, the band it sits over is inside a panel's edge.
-      data-split={splitOffered}
-    >
-      <TooltipIconButton
-        variant="ghost"
-        size="icon"
-        tooltip={on ? "Hide panel" : "Show panel"}
-        side="bottom"
-        aria-pressed={on}
-        aria-label={`${on ? "Hide" : "Show"} ${PANE_CHROME[other].label.toLowerCase()} view`}
-        onClick={() =>
-          // Opening the panel hides the rail in the same commit, so both slide together.
-          shellTransition(() => {
-            if (!on) useSidebarUi.getState().setCollapsed(true);
-            onChange(on ? "transcript" : other);
-          })
-        }
-        // The left toggle's twin: same target, icon, tone and mirrored inset.
-        className={cn(PANE_TOGGLE_BOX, "pointer-events-auto")}
-        data-testid="pane-toggle"
-      >
-        <PanelRightIcon className="header-panel-icon size-4" />
-      </TooltipIconButton>
-    </div>
+    <ShellPaneToggle
+      inset={splitOffered}
+      pressed={on}
+      tooltip={on ? "Hide panel" : "Show panel"}
+      label={`${on ? "Hide" : "Show"} ${other} view`}
+      onClick={() => shellTransition(() => {
+        if (!on) useSidebarUi.getState().setCollapsed(true);
+        onChange(on ? "transcript" : other);
+      })}
+    />
   );
 }
-
-const PANE_CHROME: Record<PaneView, { label: string }> = {
-  transcript: { label: "Transcript" },
-  work: { label: "Work" },
-  split: { label: "Split" },
-};

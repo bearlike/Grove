@@ -27,9 +27,9 @@ import { createContext, useContext, type PropsWithChildren, type ReactNode } fro
  * step that exists (pulling a nested call's trigger off the vendored
  * `text-sm` it would otherwise inherit, which used to render LARGER than the
  * group around it — the exact inversion this file exists to fix) and every
- * level past that rides the same floor. Indentation and the connector line
- * are what keep separating levels once type has nowhere left to go, which is
- * why `NestLevel` draws both on every call, unconditionally.
+ * level past that rides the same floor. Indentation is what keeps separating
+ * levels once type has nowhere left to go, which is why `NestLevel` draws it
+ * on every call, unconditionally.
  */
 const NestDepthContext = createContext(0);
 
@@ -47,11 +47,9 @@ export function useNestDepth(): number {
  * `pl-3` reuses `CardShell`'s own body padding value rather than inventing a
  * new one — an indent is a position, the same way `card.tsx`'s spacing scale
  * is a fixed set of positions, and a second value doing the same job would be
- * the thing §8 warns against. `border-border` is the same decorative-edge
- * token `CardShell`'s own `border-t` already uses; 1.4.11's 3:1 floor does
- * not reach a decorative container edge (design-system §4.6), and none is
- * claimed here — the line is a supporting cue, never the only one, which is
- * why it always renders alongside the indent rather than instead of it.
+ * the thing §8 warns against. The indent alone carries the nesting: a
+ * hairline down that edge read as clutter beside a column of step icons, the
+ * same call the rail's groups made.
  *
  * `text-xs` is the ambient default for anything mounted here that does not
  * set its own size — the ramp's floor, applied once at the boundary instead
@@ -68,7 +66,7 @@ export function NestLevel({ children }: PropsWithChildren): ReactNode {
       <div
         data-testid="nest-level"
         data-nest-depth={depth + 1}
-        className="flex min-w-0 flex-col gap-1.5 border-l border-border pl-3 text-xs"
+        className="flex min-w-0 flex-col gap-1.5 pl-3 text-xs"
       >
         {children}
       </div>

@@ -247,11 +247,11 @@ export function PanelSection({
 
 /**
  * A labelled group inside a `PanelSection` body: a label over its content,
- * separated from its siblings by the body's gap alone. No perimeter of its
- * own: the section's card is the enclosure.
+ * separated from sibling groups by a quiet innermost-tier hairline (`--border-subtle`).
+ * No box perimeter of its own: the section's card is the enclosure.
  */
 export function PanelGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex min-w-0 flex-col gap-2", className)} {...props} />;
+  return <div className={cn("panel-group flex min-w-0 flex-col gap-2", className)} {...props} />;
 }
 
 /**

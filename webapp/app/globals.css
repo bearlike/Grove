@@ -2,7 +2,9 @@
 @import "tw-animate-css";
 @import "tw-shimmer";
 
-@custom-variant dark (&:is(.dark *));
+/* `.light-sheet` keeps the light theme inside a dark page, so `dark:` skips what
+   is on one. `:where` leaves every existing utility's specificity as it was. */
+@custom-variant dark (&:is(.dark *):where(:not(.light-sheet *)));
 
 @theme inline {
   /*
@@ -236,6 +238,9 @@
   }
 }
 
+/* `.light-sheet` keeps the light theme inside a dark page: the tokens are
+   declared again on it, so everything under it derives from them. */
+.light-sheet,
 :root {
   --radius: 0.2875rem;
   /*
@@ -298,15 +303,18 @@
   --accent: oklch(0.9341 0 0);
   --accent-foreground: oklch(0.21 0.006 285.885);
   --destructive: oklch(0.48 0.245 27.325);
-  /* Decorative edges composite over the surface that actually owns each
-     perimeter, which is the only generic reduction seam: the same 30% alpha
-     applies to raised cards, base headers, and sunken dividers — measured
-     1.07-1.16:1 light and 1.08-1.13:1 dark, a hairline that states hierarchy
-     without competing with the content it encloses. Do not use parent
-     opacity; it would also fade text and state marks. `--border-source` keeps the
-     pre-change opaque value for non-border derivations. */
-  --border-source: oklch(0.9067 0 0);
+  /* Four ordered structural border tiers, strictly loudest-outermost to
+     quietest-innermost:
+       1. `--border-outer`   shell panel frame, primary header/tab bands, dialogs/menus
+       2. `--border-source`  top-level cards (`SectionCard`, `PanelSection`), composer, sub-bars
+       3. `--border-nested`  card header rules, `CardRegion`/`CardCell` subgroups, inner wells
+       4. `--border-subtle`  intra-card list/table rows, `PanelGroup` seams, inner connectors */
+  --border-outer: oklch(0.8203 0 0);
+  --border-source: oklch(0.873 0 0);
   --border: var(--border-source);
+  --border-nested: oklch(0.9128 0 0);
+  --border-subtle: oklch(0.9401 0 0);
+  --shell-line: var(--border-outer);
   /* PROMINENT TIER, unchanged. These identify a component or its state, which
      is the only thing WCAG 1.4.11 actually reaches, and they were already
      solved from the extreme: 3.00 / 3.66 / 4.05 across sunken / base / raised. */
@@ -368,7 +376,7 @@
      30%-opacity reduction as `--border`. The opaque source remains available to
      fill derivations below; those fills are not borders and must not change. */
   --surface-edge-source: oklch(0.9067 0 0);
-  --surface-edge: var(--surface-edge-source);
+  --surface-edge: var(--border);
   /* The card's ramp, LIGHT: white down toward the edge token, because there is
      nothing above `raised` to climb to. Derived, never a new colour. */
   --attachment-card-start: var(--surface-raised);
@@ -381,7 +389,8 @@
      a legibility decision, not a compliance one — and it sits a step above the
      divider tier because a control's edge is the only thing drawing it, where a
      divider merely separates two things that are already visible. */
-  --edge-control: oklch(0.8699 0 0);
+  --edge-control: oklch(0.839 0 0);
+  --edge-control-nested: oklch(0.8945 0 0);
   /* Grove's one addition to the shadcn palette: a semantic green for measured
      progress and healthy quota. shadcn ships `destructive` but no positive
      counterpart, so without this every "good" signal reaches for a raw palette
@@ -418,6 +427,15 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
+  /* A node's identity colour (`nodeTone` picks one by name). Text ink, so each
+     clears 4.5:1 on the rail and on a card, and no hue is a state's: none of
+     these is the red, orange, amber or green a status wears. */
+  --node-1: oklch(0.48 0.13 265);
+  --node-2: oklch(0.48 0.13 110);
+  --node-3: oklch(0.48 0.13 300);
+  --node-4: oklch(0.48 0.13 330);
+  --node-5: oklch(0.48 0.13 200);
+  --node-6: oklch(0.48 0.13 235);
   /* Reasoning effort is a SEQUENTIAL scale (§4.1): the hue climbs with the
      level — blue, green, yellow, orange, orange (xhigh and max share the top).
      Solved for 4.5:1 on the light page. */
@@ -485,10 +503,14 @@
   --accent: oklch(0.2931 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.714 0.191 22.216);
-  /* The surface below supplies the other 70% of every decorative seam; keeping
-     this reduction in the color token avoids dimming the content it encloses. */
-  --border-source: oklch(0.3092 0 0);
+  /* Four ordered structural border tiers, strictly loudest-outermost to
+     quietest-innermost (#4c4c4c → #3f3f3f → #353535 → #2e2e2e). */
+  --border-outer: oklch(0.4165 0 0);
+  --border-source: oklch(0.3677 0 0);
   --border: var(--border-source);
+  --border-nested: oklch(0.329 0 0);
+  --border-subtle: oklch(0.3012 0 0);
+  --shell-line: var(--border-outer);
   /* The biggest single accessibility gain in this commit, and it was invisible
      to the audit because it is not a solid colour: dark `--input` was a 15%
      white ALPHA edge, which composites to 1.49–1.62:1 over these rungs. A
@@ -532,14 +554,15 @@
   /* This remains the source for attachment fills; only its edge output below
      becomes translucent. */
   --surface-edge-source: oklch(0.3092 0 0);
-  --surface-edge: var(--surface-edge-source);
+  --surface-edge: var(--border);
   /* ComposerBar's dark:bg-popover resolves to overlay, not raised. Both
      attachment stops must sit above it to retain the approved separation. */
   --attachment-card-start: color-mix(in oklab, var(--surface-edge-source) 94%, var(--foreground));
   --attachment-card-end: var(--surface-edge-source);
   /* SUBTLE TIER. A quiet resting edge, distinct from the stronger input/ring
      values that carry the 3:1 identity claim. 1.34:1 on base, 1.20:1 raised. */
-  --edge-control: oklch(0.36 0 0);
+  --edge-control: oklch(0.3979 0 0);
+  --edge-control-nested: oklch(0.3485 0 0);
   --success: oklch(0.7 0.17 162.48);
   --success-foreground: oklch(0.21 0.006 285.885);
   --info: oklch(0.7 0.14 250);
@@ -559,6 +582,12 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
+  --node-1: oklch(0.74 0.12 265);
+  --node-2: oklch(0.74 0.12 110);
+  --node-3: oklch(0.74 0.12 300);
+  --node-4: oklch(0.74 0.12 330);
+  --node-5: oklch(0.74 0.12 200);
+  --node-6: oklch(0.74 0.12 235);
   /* The effort ladder, lifted for the dark page; same hues, same order. */
   --effort-low: oklch(0.72 0.16 255);
   --effort-medium: oklch(0.76 0.17 155);
@@ -760,7 +789,6 @@
   --shell-band: 52px;
   --shell-radius: 8px;
   --shell-hairline: 0.5px;
-  --shell-line: color-mix(in oklab, var(--border-source) 70%, var(--surface-base));
   /* A panel's perimeter: the hairline, or nothing where a panel has no frame. */
   --shell-edge: var(--shell-hairline);
   /* Where content starts on the canvas: one gap and one edge in, as in a panel. */
@@ -769,8 +797,8 @@
   --shell-slide: 200ms;
   --shell-ease: cubic-bezier(0.2, 0, 0, 1);
 }
-/* The rail's own rules and every band's closing rule take the shell's line. */
-.shell-canvas aside,
+/* Primary header bands take the shell's outer line; rail internal rules keep
+   the quieter Tier-2 `--border` so 1px rail dividers do not outrank panels. */
 .workspace-header {
   --border: var(--shell-line);
 }
@@ -1010,6 +1038,61 @@
 [data-slot="table-cell"],
 [data-slot="table-head"] {
   border-radius: 0;
+}
+
+/*
+ * HIERARCHICAL BORDER CASCADE — outer boundaries are always louder than inner ones.
+ *
+ *   Tier 1  `--border-outer`   `.shell-panel`, `.workspace-header`, `.workspace-work-tabs`,
+ *                              and floating dialogs, sheets, menus and popovers
+ *   Tier 2  `--border-source`  top-level cards (`SectionCard`, `PanelSection`, `CardShell`),
+ *                              composer bar, top-level alerts, sub-toolbars, table headers
+ *   Tier 3  `--border-nested`  card header-to-body rules, subgroup enclosures (`CardRegion`,
+ *                              `CardCell`, `DiffViewer`, `TerminalBlock`), standalone table rows
+ *   Tier 4  `--border-subtle`  intra-card list/table rows, `PanelGroup` subgroup seams,
+ *                              static outline badges inside cards, and connectors/rules inside
+ *                              a nested subgroup enclosure
+ *
+ * Scoped to CHILDREN (`> *`) so each container paints its own outer perimeter at its
+ * enclosing tier while stepping `--border` and `--edge-control` down for everything inside it.
+ */
+[data-slot="dialog-content"],
+[data-slot="sheet-content"] {
+  border-color: var(--border-outer);
+}
+[data-slot="card"] > *,
+[data-slot="alert"] > *,
+[data-slot="composer-bar"] > * {
+  --border: var(--border-nested);
+  --surface-edge: var(--border-nested);
+  --edge-control: var(--edge-control-nested);
+}
+.panel-section [data-slot="terminal-block"] {
+  background-color: var(--surface-sunken);
+  border-color: var(--border-nested);
+}
+.panel-section [data-slot="terminal-block"] > div:last-child,
+.panel-section [data-slot="terminal-block"] > div:last-child > div {
+  color: var(--content-primary);
+  animation: none;
+}
+[data-slot="card"] [data-slot="card"] > *,
+.aui-diff-viewer > *,
+[data-slot="terminal-block"] > * {
+  --border: var(--border-subtle);
+  --surface-edge: var(--border-subtle);
+}
+[data-slot="table-body"] [data-slot="table-row"] {
+  border-color: var(--border-nested);
+}
+[data-slot="card"] .divide-y > :not(:last-child),
+[data-slot="card"] [data-slot="table-body"] [data-slot="table-row"],
+[data-slot="card"] span[data-slot="badge"][data-variant="outline"] {
+  border-color: var(--border-subtle);
+}
+.panel-group + .panel-group {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: calc(var(--spacing) * 3);
 }
 
 /* Resting buttons/selects have visible labels or glyphs; their outline is
@@ -1295,159 +1378,221 @@
 
 /* Inner cells, badges, keycaps — 2. `file-root` left this block: an attachment
    is a card, not a cell inside one, and takes the container role. */
-[data-slot="generation-loader"] .rounded-\[3px\],
 [data-slot="badge"] {
   border-radius: var(--radius-sm);
 }
 
 /*
- * THE WORKING MATRIX KEEPS TIME ON THE COMPOSITOR, NOT ON THE MAIN THREAD.
+ * THE WORKING MATRIX: a 4x4 grid that keeps time on CSS alone.
  *
- * `working-loader.tsx` drives the vendored `GenerationLoader` from one shared
- * `setInterval`, which is what lets it stand down for reduced motion and for a
- * hidden tab — properties a bare CSS animation cannot have, so that clock
- * stays. But a JS-driven tick is only as smooth as the main thread beneath it:
- * every long task freezes the matrix mid-frame, and the loader whose entire job
- * is to say "something is happening" is then the most visible thing that looks
- * broken. Measured on the deployed app 2026-09-15: a 1,160ms task during load,
- * i.e. more than a second of a visibly stuck "Working" mark.
+ * `working-loader.tsx` draws sixteen bare cells. Everything that moves is
+ * here, written as a score: once every 1s bar a bright front opens from the
+ * four centre cells and widens out to the four corners, overlapping its own
+ * wake so the corners are still cooling as the next centre wave swells in.
  *
- * So the CELLS carry their own compositor-driven breathing on top of whatever
- * position the clock last set. `opacity` is compositor-only, so this survives a
- * blocked main thread and costs no style recalc or layout. The clock still owns
- * the PATTERN (which cells are lit); this only guarantees the mark never reads
- * as frozen while the pattern waits its turn. Reduced motion stands it down —
- * the vendored cells already carry `motion-reduce:transition-none`, and the
- * media query here is what covers the animation this rule adds.
+ * THE IRREGULARITIES ARE WRITTEN DOWN, NOT RANDOM, so every mark on the page
+ * plays the same thing and the whole phrase repeats exactly every six bars
+ * (6s). There are three kinds:
+ *   - ARRIVAL. `--at` is when the front reaches a cell. The cells of one ring
+ *     land up to ~65ms apart instead of together, and the rings are not evenly
+ *     spaced, so the front ripples out instead of popping ring by ring.
+ *   - BRIGHTNESS. `--peak` runs from 0.82 to 1, brightest at the centre.
+ *   - VOICE. The four centre cells cool slowly, the four corners bloom slowly,
+ *     and the edge ring between them has two plain strikes, three flutters (a
+ *     double swell every second bar) and three hesitations (every third bar
+ *     they only half light, and a bar later one glints after the front).
+ *     `--bar` starts a flutter or a hesitation on a different bar per cell, so
+ *     they never all fall in the same bar and no two of the six bars match.
+ *
+ * A NEW VOICE'S DURATION MUST DIVIDE 6s, and its keyframes are written for
+ * that duration: one 230ms rise is 23% of 1s, 11.5% of 2s, 7.67% of 3s.
+ * Every cell on `working-wave-hesitate` needs `--at` <= 310ms so its quiet
+ * after-glint finishes before its next bar starts at 1s.
+ *
+ * THE REST LEVEL IS THE SAME FOR EVERY CELL. An uneven floor reads as a dirty
+ * grid while nothing is lit; the differences belong to the lit cells.
+ *
+ * Only `opacity` animates. It runs on the compositor, so the mark keeps moving
+ * through a long main-thread task (measured on the old JS-driven grid,
+ * 2026-09-15: a 1,160ms task was a visibly stuck "Working" mark), a hidden tab
+ * animates nothing, and React is never asked to re-render a cell. It is also
+ * not movement, so reduced motion needs no second set of keyframes. The
+ * `var()` and `calc()` inside the keyframes do not cost that: Chromium reports
+ * all sixteen cells as `ActiveOpacityAnimation` layers (2026-12-04).
+ *
+ * EVERY MARK SHOWS THE SAME FRAME because `working-loader.tsx` sets each
+ * animation's `startTime` to 0 on mount and whenever an animation starts,
+ * putting them all on the document's clock. The delay here is one whole phrase
+ * negative, so a cell is mid-phrase from its first frame and never waits for
+ * its turn.
+ *
+ * EVERY CELL AND GAP IS A WHOLE NUMBER OF PIXELS, OR THE GRID IS UNEVEN. The
+ * first cut sized a cell at 3.6px and a gap at 1.2px and scaled each cell to
+ * 0.8 at rest. The browser snaps each edge to the pixel grid on its own, so
+ * one gap drew wider than the next and the scaled cells were soft (seen on the
+ * live app, 2026-12-04). `round()` makes both whole pixels, 3 and 2 at this
+ * app's type size, so every row and column starts on the same fraction of a
+ * pixel and they all round alike, on a 1x, 2x or 3x screen. Half pixels would
+ * be whole on a 2x screen only. And nothing scales.
+ *
+ * SIZED OFF THE LABEL'S RAMP STEP, NOT IN EM. `text-sm` sits on the label,
+ * which is the grid's SIBLING, so an em on the grid resolves against the root.
+ * `var(--text-sm)` is the step the label reads, so the two move together under
+ * the density lever. Four cells and three gaps come to 1.5 label-heights.
+ *
+ * The corner is half a pixel: enough to take the hard point off, on a cell
+ * the inner-cell radius role would round into a dot.
  */
-@media (prefers-reduced-motion: no-preference) {
-  [data-slot="generation-loader"] [class*="opacity-15"] {
-    animation: loader-cell-breathe 1.8s ease-in-out infinite;
+.working-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, round(calc(var(--text-sm) * 0.25), 1px));
+  gap: round(calc(var(--text-sm) * 0.17), 1px);
+}
+/*
+ * The left rail's mark is a fifth smaller (user ask, 2026-12-04). Scaling the
+ * two factors by 0.8 changes nothing once each rounds to a whole pixel (3 and
+ * 2 again), so the rail has its own factors: 3px cells and 1px gaps make 15px
+ * on a 1x screen, and on a 2x screen, where half a pixel is a whole device
+ * pixel, 2.5 and 1.5 make 14.5px against the 18px default.
+ */
+[data-testid="fleet-row-mark"] .working-matrix {
+  grid-template-columns: repeat(4, round(calc(var(--text-sm) * 0.2), 1px));
+  gap: round(calc(var(--text-sm) * 0.11), 1px);
+}
+@media (min-resolution: 2dppx) {
+  [data-testid="fleet-row-mark"] .working-matrix {
+    grid-template-columns: repeat(4, round(calc(var(--text-sm) * 0.2), 0.5px));
+    gap: round(calc(var(--text-sm) * 0.11), 0.5px);
   }
 }
-
-@keyframes loader-cell-breathe {
-  0%,
-  100% {
-    opacity: 0.15;
-  }
-  50% {
-    opacity: 0.3;
-  }
+.working-matrix > span {
+  aspect-ratio: 1;
+  border-radius: 0.5px;
+  background-color: var(--foreground);
+  opacity: 0.16;
+  animation: working-wave 1s linear infinite;
+  animation-delay: calc(var(--at) + var(--bar, 0) * 1s - 6s);
 }
 
 /*
- * A SHIMMER OVER NOTHING IS A PER-FRAME REPAINT OF NOTHING.
+ * The score, in reading order. A cell's ring is its distance from the centre:
  *
- * `tw-shimmer` animates `background-position` across a nine-stop
- * `color-mix(in oklch)` gradient that is clipped to the text, so every frame
- * repaints the glyphs — it is the most expensive idle animation this app runs
- * (measured 2026-09-15 on the deployed workspace route: disabling it removed
- * 653ms of main-thread task time per 6s of idle and took slow frames 2 → 0,
- * against 753ms for hiding the entire transcript).
+ *    C  e  e  C      c  the core, 6 7 10 11, where the front starts
+ *    e  c  c  e      e  the edge ring, 2 3 5 8 9 12 14 15
+ *    e  c  c  e      C  the corners, 1 4 13 16, where it ends
+ *    C  e  e  C
  *
- * The vendored `GenerationLoader` renders its label element unconditionally,
- * and `WorkingMark` deliberately passes an empty label so the rail keeps its
- * pixels — which left three shimmers animating on measured 0x0 elements. The
- * vendored component exposes no prop for this and `registry:check` forbids
- * editing it, so the theme boundary is the seam: an empty label has no text to
- * clip a gradient to, and `:empty` says exactly that without naming a caller.
+ * The ring slows as it widens, the way a ripple does. The core peaks around
+ * 245ms, the edge ring about 245ms later (0.87 cells out) and the corners
+ * about 255ms after that (only 0.54 cells further), still fading as the next
+ * bar's core swells in so the grid never goes flat between waves. Peaks fall
+ * off outward, 0.96 to 1 at the core, 0.82 to 0.88 at the corners, so the
+ * light reads as spending itself on the way out.
  */
-[data-slot="generation-loader"] .shimmer:empty {
-  animation: none;
-  background: none;
+.working-matrix > :nth-child(1) { --at: 468ms; --peak: 0.86; }
+.working-matrix > :nth-child(2) { --at: 266ms; --peak: 0.9; }
+.working-matrix > :nth-child(3) { --at: 242ms; --peak: 0.94; }
+.working-matrix > :nth-child(4) { --at: 442ms; --peak: 0.84; }
+.working-matrix > :nth-child(5) { --at: 274ms; --peak: 0.88; }
+.working-matrix > :nth-child(6) { --at: 14ms; --peak: 0.98; }
+.working-matrix > :nth-child(7) { --at: 0ms; --peak: 1; }
+.working-matrix > :nth-child(8) { --at: 228ms; --peak: 0.92; }
+.working-matrix > :nth-child(9) { --at: 236ms; --peak: 0.95; }
+.working-matrix > :nth-child(10) { --at: 36ms; --peak: 0.96; }
+.working-matrix > :nth-child(11) { --at: 22ms; --peak: 0.99; }
+.working-matrix > :nth-child(12) { --at: 280ms; --peak: 0.87; --bar: 1; }
+.working-matrix > :nth-child(13) { --at: 494ms; --peak: 0.82; }
+.working-matrix > :nth-child(14) { --at: 292ms; --peak: 0.86; --bar: 2; }
+.working-matrix > :nth-child(15) { --at: 254ms; --peak: 0.93; --bar: 1; }
+.working-matrix > :nth-child(16) { --at: 454ms; --peak: 0.88; }
+
+/*
+ * The voices, one per ring. The core is the source, so its four cells cool
+ * slowly and are still warm as the edge ring lights. The corners take the
+ * front as a slow swell, the wave landing rather than striking. The edge ring
+ * carries the irregularity. Going clockwise from 2 it reads hesitate, flutter,
+ * plain, hesitate, flutter, hesitate, flutter, plain, so no two neighbours
+ * share a voice. Plain strikes are 5 and 8. The three hesitations take bars
+ * 0, 1 and 2 and the flutters bars 0, 1 and 0, so no two of the six bars match.
+ */
+.working-matrix > :is(:nth-child(1), :nth-child(4), :nth-child(13), :nth-child(16)) {
+  animation-name: working-wave-bloom;
+}
+.working-matrix > :is(:nth-child(6), :nth-child(7), :nth-child(10), :nth-child(11)) {
+  animation-name: working-wave-ember;
+}
+.working-matrix > :is(:nth-child(3), :nth-child(9), :nth-child(15)) {
+  animation-name: working-wave-flutter;
+  animation-duration: 2s;
+}
+.working-matrix > :is(:nth-child(2), :nth-child(12), :nth-child(14)) {
+  animation-name: working-wave-hesitate;
+  animation-duration: 3s;
+}
+
+/* The plain wave: an S-curved 230ms rise and 550ms fall, so no 60Hz frame
+   jumps more than 0.14 of a cell's range and the rings cross-fade cleanly. */
+@keyframes working-wave {
+  0% { opacity: 0.16; animation-timing-function: cubic-bezier(0.36, 0, 0.28, 1); }
+  23% { opacity: var(--peak); animation-timing-function: cubic-bezier(0.38, 0, 0.44, 1); }
+  50% { opacity: calc(var(--peak) * 0.52); animation-timing-function: cubic-bezier(0.32, 0, 0.58, 1); }
+  78%, 100% { opacity: 0.16; }
+}
+/* A wider swell for the corners, still warm as the next bar opens at the core. */
+@keyframes working-wave-bloom {
+  0% { opacity: 0.16; animation-timing-function: cubic-bezier(0.38, 0, 0.26, 1); }
+  28% { opacity: var(--peak); animation-timing-function: cubic-bezier(0.4, 0, 0.58, 1); }
+  80%, 100% { opacity: 0.16; }
+}
+/* The same rise, and a tail that holds the centre warm behind the front. */
+@keyframes working-wave-ember {
+  0% { opacity: 0.16; animation-timing-function: cubic-bezier(0.36, 0, 0.28, 1); }
+  23% { opacity: var(--peak); animation-timing-function: cubic-bezier(0.26, 0, 0.42, 1); }
+  54% { opacity: calc(var(--peak) * 0.58); animation-timing-function: cubic-bezier(0.32, 0, 0.58, 1); }
+  88%, 100% { opacity: 0.16; }
+}
+/* Two bars: a plain wave, then a wave that dips gently and swells again. */
+@keyframes working-wave-flutter {
+  0% { opacity: 0.16; animation-timing-function: cubic-bezier(0.36, 0, 0.28, 1); }
+  11.5% { opacity: var(--peak); animation-timing-function: cubic-bezier(0.38, 0, 0.44, 1); }
+  25% { opacity: calc(var(--peak) * 0.52); animation-timing-function: cubic-bezier(0.32, 0, 0.58, 1); }
+  39% { opacity: 0.16; }
+  50% { opacity: 0.16; animation-timing-function: cubic-bezier(0.36, 0, 0.28, 1); }
+  60.5% { opacity: var(--peak); animation-timing-function: cubic-bezier(0.42, 0, 0.58, 1); }
+  68.5% { opacity: calc(var(--peak) * 0.54); animation-timing-function: cubic-bezier(0.36, 0, 0.28, 1); }
+  77% { opacity: calc(var(--peak) * 0.88); animation-timing-function: cubic-bezier(0.38, 0, 0.5, 1); }
+  94%, 100% { opacity: 0.16; }
+}
+/* Three bars: a plain wave, a soft half-lit swell, then a wave with a trailing glint. */
+@keyframes working-wave-hesitate {
+  0% { opacity: 0.16; animation-timing-function: cubic-bezier(0.36, 0, 0.28, 1); }
+  7.67% { opacity: var(--peak); animation-timing-function: cubic-bezier(0.38, 0, 0.44, 1); }
+  16.67% { opacity: calc(var(--peak) * 0.52); animation-timing-function: cubic-bezier(0.32, 0, 0.58, 1); }
+  26% { opacity: 0.16; }
+  34.67% { opacity: 0.16; animation-timing-function: cubic-bezier(0.38, 0, 0.26, 1); }
+  44% { opacity: calc(var(--peak) * 0.58); animation-timing-function: cubic-bezier(0.4, 0, 0.58, 1); }
+  59% { opacity: 0.16; }
+  66.67% { opacity: 0.16; animation-timing-function: cubic-bezier(0.36, 0, 0.28, 1); }
+  74.33% { opacity: var(--peak); animation-timing-function: cubic-bezier(0.38, 0, 0.44, 1); }
+  81.67% { opacity: calc(var(--peak) * 0.48); animation-timing-function: cubic-bezier(0.36, 0, 0.28, 1); }
+  88.67% { opacity: calc(var(--peak) * 0.74); animation-timing-function: cubic-bezier(0.4, 0, 0.58, 1); }
+  97.67%, 100% { opacity: 0.16; }
 }
 
 /*
- * THE MARK KEEPS TIME WITHOUT THE CLOCK WHEN A READER ASKS FOR LESS MOTION.
- *
- * `working-loader.tsx`'s clock stands down under `prefers-reduced-motion` (see
- * `wanted()`), the breathe above is scoped to `no-preference`, and the label's
- * shimmer carries `motion-reduce:animate-none` — so all three layers switched
- * off together and left a FROZEN 3x3 grid on screen. Measured on the deployed
- * app 2026-09-17: the matrix read `110001000`, which is the vendored position
- * math at tick ZERO, with no class mutation across 6s at a healthy 60fps. The
- * clock had never started; nothing was stuck.
- *
- * THAT IS THE BUG THIS RULE FIXES, AND IT IS NOT A LOADER BUG. Standing the
- * animation down is correct; leaving the leftover ARTIFACT of an animation on
- * screen is not, because a static matrix is indistinguishable from a broken
- * one — which is the thing this component exists to rule out. It reproduces
- * only for readers who set the preference, which is why five previous fixes
- * (sizing, tick math, the shared-listener teardown, the compositor breathe)
- * were each correct and none of them could have touched it.
- *
- * Reduced motion forbids vestibular-triggering MOVEMENT, not animation, so
- * this animates `opacity` only — no transform, translate, scale or rotation —
- * which is the accepted substitute for a spinner. It is compositor-only, so it
- * also survives a blocked main thread for free.
- *
- * THE PER-CELL DELAY *IS* THE PATTERN HERE: with the clock down, nothing else
- * decides which cells are lit, so the stagger supplies the wave on its own.
- * Slower and shallower than the `no-preference` breathe, deliberately. The two
- * media queries are disjoint, so this can never run beside that rule or fight
- * the clock. An animated value beats a normal declaration whatever layer it
- * sits in, which is what carries this over the vendored `opacity-15`/
- * `opacity-90` utilities without `!important`.
+ * THE LABEL SHIMMERS UNDER REDUCED MOTION TOO, BY EXPLICIT REQUEST, AND IT IS
+ * THE ONE THING HERE THAT IS NOT MOVEMENT-FREE. `tw-shimmer` sweeps
+ * `background-position` across a gradient clipped to the glyphs: a deliberate
+ * trade-off, narrowed to the ~45px "Working" label and never granted to any
+ * other shimmer in the app, all of which keep `motion-reduce:animate-none`.
+ * That utility is a SHORTHAND, so restoring only `animation-name` is a dead
+ * fix: its zero duration and one iteration remain in force. Restore the whole
+ * tuple.
  */
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="generation-loader"] > div > span {
-    animation: loader-cell-reduced 2.4s ease-in-out infinite;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(1) {
-    animation-delay: 0ms;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(2) {
-    animation-delay: 80ms;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(3) {
-    animation-delay: 160ms;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(4) {
-    animation-delay: 240ms;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(5) {
-    animation-delay: 320ms;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(6) {
-    animation-delay: 400ms;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(7) {
-    animation-delay: 480ms;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(8) {
-    animation-delay: 560ms;
-  }
-  [data-slot="generation-loader"] > div > span:nth-child(9) {
-    animation-delay: 640ms;
-  }
-
-  /*
-   * THE LABEL SHIMMERS TOO, BY EXPLICIT REQUEST, AND IT IS THE ONE THING HERE
-   * THAT IS NOT MOVEMENT-FREE. `tw-shimmer` sweeps `background-position`
-   * across a gradient clipped to the glyphs, so unlike the cells above this
-   * restores a travelling highlight rather than a pulse — a deliberate
-   * trade-off, narrowed to the ~45px "Working" label and never granted to any
-   * other shimmer in the app, all of which keep `motion-reduce:animate-none`.
-   * `motion-reduce:animate-none` is a SHORTHAND, so restoring only
-   * `animation-name` is a dead fix: its zero duration and one iteration remain
-   * in force and nothing visibly moves. Restore the utility's whole animation
-   * tuple and its computed duration. `:empty` still excludes `WorkingMark`'s
-   * blank label (see the rule above), so the rail keeps costing nothing.
-   */
-  [data-slot="generation-loader"] .shimmer:not(:empty) {
+  [data-slot="working-loader"] .shimmer {
     animation: tw-shimmer 1s linear 0s infinite backwards;
     animation-duration: calc((var(--_duration) + var(--_repeat-delay)) * 1ms);
-  }
-}
-
-@keyframes loader-cell-reduced {
-  0%,
-  100% {
-    opacity: 0.15;
-  }
-  50% {
-    opacity: 0.75;
   }
 }
 
@@ -1514,6 +1659,13 @@
 .aui-md-pre {
   font-size: var(--text-xs);
   line-height: var(--text-xs--line-height);
+}
+
+/* A display formula wider than the column scrolls inside itself, the way a
+   fence does, so one long equation never widens the transcript. */
+.aui-md .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /*
@@ -1690,45 +1842,50 @@
 }
 
 /*
- * The generation loader's matrix is sized in EM, so it stays proportional to
- * the type beside it instead of to the root.
+ * AN ARTIFACT ROW'S OPTIONS BUTTON TAKES NO ROOM UNTIL IT IS WANTED.
  *
- * Upstream draws `size-2` cells (0.5rem) with a `gap-1`. Measured on the
- * running app at this app's 80% root: a 25.5px matrix beside a 12.8px label —
- * twice the height of the word it belongs to, and the largest mark in the
- * transcript footer. A rem value cannot fix that, because the defect is that it
- * is rem: the cell tracks the ROOT while the thing it must agree with is the
- * LABEL. The same argument `entity.tsx` makes for its `size-[1em]` glyphs —
- * "reads the same everywhere" has to mean the same PROPORTION.
+ * A trailing column for the button narrowed every row for a control used once
+ * in a while. It sits over the row's end instead and fades in on hover, on
+ * keyboard focus and while its menu is open. Its fill is the hovered row's own
+ * colour, solid under the button and fading out toward the text, so the name
+ * or time beneath it is covered cleanly instead of showing through.
  *
- * A `size-*` utility at the call site would be the wrong repair twice over:
- * `lint:styling` forbids Grove code from restyling vendored internals, and the
- * cells are the vendored component's own children with no prop reaching them.
- * This is the radius block's mechanism applied to a second property — unlayered
- * selectors outrank Tailwind's utilities, so no vendor edit is needed.
+ * `in srgb` on purpose: it is the same arithmetic as the 50% wash the row
+ * wears, so the two meet with no seam.
  *
- * SIZE THE CELL IN REM AGAINST THE RAMP STEP, NOT IN EM. The em instinct is
- * right about the goal and wrong about the mechanism here: `text-sm` sits on
- * the vendored LABEL, which is the grid's SIBLING, so the grid inherits the
- * root and `0.5em` is `0.5rem` spelled differently — measured 6.39px both ways,
- * which reads as a stale stylesheet rather than as the wrong element. Declaring
- * a font-size on the loader root does make the em resolve, and then the label's
- * own `text-sm` compounds against it and lands at 10.4px, under the 12px floor.
- *
- * `calc(var(--text-sm) * …)` is the honest expression of "proportional to the
- * label": it reads the same ramp step the label reads, so the two move together
- * under the density lever, browser zoom and a user font size — everything a px
- * value would opt out of — and neither one can shift the other.
- *
- * 0.75 of the step puts the 3x3 matrix at ~1.5 label-heights: a mark beside a
- * word rather than a block above it.
+ * A touch screen has no hover, so there the button keeps its own column.
  */
-[data-slot="generation-loader"] > div {
-  gap: calc(var(--text-sm) * 0.1875);
+.artifact-row {
+  --artifact-row-fill: color-mix(in srgb, var(--muted) 50%, var(--card));
+  transition: background-color 150ms;
 }
-[data-slot="generation-loader"] > div > span {
-  width: calc(var(--text-sm) * 0.375);
-  height: calc(var(--text-sm) * 0.375);
+.artifact-row:hover,
+.artifact-row:has([aria-expanded="true"]) {
+  background-color: var(--artifact-row-fill);
+}
+.artifact-row-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: 2.5rem 0.5rem;
+  background: linear-gradient(to right, transparent, var(--artifact-row-fill) 2rem);
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.artifact-row:hover > .artifact-row-actions,
+.artifact-row:focus-within > .artifact-row-actions,
+.artifact-row-actions:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .artifact-row-actions {
+    position: static;
+    padding-inline: 0 0.5rem;
+    background: none;
+    opacity: 1;
+  }
 }
 
 /* The attachment card, named by `components/grove/attachment-file.tsx`. Both
@@ -1743,6 +1900,99 @@
     var(--attachment-card-end)
   );
   border-radius: var(--radius-lg);
+}
+
+/* A note card takes one of six quiet tints, so neighbours tell apart at a
+   glance the way Keep's do. `noteTints` picks the index from when the note was
+   written. Each theme states its own lightness and chroma and only the hue
+   varies, so the six sit on one plane: just off the raised surface in light,
+   one step above it in dark. Text keeps the neutral ramp. */
+.note-card[data-tint] {
+  --card: oklch(0.964 0.02 var(--note-hue));
+}
+.dark .note-card[data-tint] {
+  --card: oklch(0.295 0.028 var(--note-hue));
+}
+.note-card[data-tint="0"] { --note-hue: 25; }
+.note-card[data-tint="1"] { --note-hue: 80; }
+.note-card[data-tint="2"] { --note-hue: 150; }
+.note-card[data-tint="3"] { --note-hue: 200; }
+.note-card[data-tint="4"] { --note-hue: 255; }
+.note-card[data-tint="5"] { --note-hue: 315; }
+
+/* A note open for editing takes the composer bar's focus step, for the same
+   reason: its textarea is always focused, so a full `--ring` perimeter and
+   halo was the loudest thing on the pane. The caret carries focus. Hovering
+   the text shows the same step, because a click there is what opens it. */
+.note-card:has(> .note-body:hover),
+.note-card[data-editing] {
+  border-color: color-mix(in oklab, var(--ring) 50%, var(--border));
+}
+
+/* The note editor is a textarea typed over the same text, highlighted. The
+   two layers only line up if they wrap identically, so this one rule sets the
+   text metrics of both. `!important` because the highlighter writes its Prism
+   theme inline, where no class can reach it. The theme's fill and padding go
+   too: the card is the surface, and a tinted well inside a tinted card is two
+   colours arguing. */
+.note-editor :is(pre, code, textarea) {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0;
+  background: transparent !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--text-sm) !important;
+  line-height: 1.5 !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  tab-size: 2 !important;
+  overflow: visible !important;
+}
+/* Bold stays, because the mono face is variable and a bold glyph is exactly as
+   wide as a regular one (`tests/e2e/notes.spec.ts` measures it). Italic goes:
+   the face has none, and a synthesized slant is the one token style that can
+   drift from the upright text typed over it. */
+.note-editor pre * {
+  font-style: normal !important;
+}
+.note-editor textarea {
+  overflow: hidden !important;
+  color: transparent;
+  caret-color: var(--content-primary);
+}
+.note-editor textarea::placeholder {
+  color: var(--content-tertiary);
+}
+
+/* A note's rendered text, named by `components/grove/workspace/notes-tab.tsx`.
+   A heading on the first line is the note's headline, so it takes a rule under
+   it the way a title does. */
+.note-body .aui-md > :is(h1, h2, h3):first-child {
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+/* The card's own padding is the note's margin, so its first and last blocks add none. */
+.note-body .aui-md > :first-child {
+  margin-top: 0;
+}
+.note-body .aui-md > :last-child {
+  margin-bottom: 0;
+}
+/* A task item draws its checkbox and not a bullet as well, and a list of only
+   tasks starts at the text edge because it has no marker to hang. */
+.note-body .task-list-item {
+  list-style: none;
+}
+.note-body .contains-task-list:not(:has(> li:not(.task-list-item))) {
+  margin-inline-start: 0;
+}
+.note-body .task-list-item > input[type="checkbox"] {
+  margin-inline-end: 0.5rem;
+  vertical-align: -0.125em;
+  accent-color: var(--primary);
 }
 
 /* The square behind an attachment's icon, tinted by the file's kind. One hue
@@ -1761,6 +2011,15 @@
 .attachment-tile[data-kind="text"] { --tile-hue: var(--success); }
 .attachment-tile[data-kind="audio"],
 .attachment-tile[data-kind="video"] { --tile-hue: var(--merged); }
+
+/* Filled Markdown badge shared by FileTypeIcon (Inbox pills, cards, artifacts,
+   diffs) and AttachmentFile (workspace session & mail staged/sent files). */
+.markdown-file-icon {
+  color: color-mix(in oklab, var(--info) 68%, var(--foreground));
+}
+.attachment-tile .markdown-file-icon {
+  color: inherit;
+}
 
 /* The fleet board's phase bar: the board compressed to one line. The pill
    radius is the vendored `Progress` track's, so a bar and a meter are one
@@ -1816,13 +2075,13 @@
    flips with the theme and glows on one of them. */
 .session-overview-tooltip {
   --overview-fill: var(--popover);
-  --overview-edge: color-mix(in oklab, var(--content-primary) 14%, transparent);
+  --overview-edge: color-mix(in oklab, var(--content-primary) 12%, var(--overview-fill));
   width: min(22rem, calc(100vw - 1rem));
   max-width: var(--radix-tooltip-content-available-width);
   padding: 0.75rem;
   background: var(--overview-fill);
   color: var(--content-primary);
-  border: 1px solid var(--overview-edge);
+  border: 1px solid var(--border-outer);
   border-radius: var(--radius-lg);
   box-shadow:
     0 2px 4px rgb(0 0 0 / 0.12),
@@ -2292,7 +2551,7 @@
 [data-slot="popover-content"],
 [data-slot="dropdown-menu-content"],
 [data-slot="select-content"] {
-  border-color: var(--surface-edge);
+  border-color: var(--border-outer);
   box-shadow:
     0 12px 32px -12px rgb(0 0 0 / 0.28),
     0 2px 6px rgb(0 0 0 / 0.1);
@@ -2329,7 +2588,7 @@
 [data-slot="composer-menu"],
 [data-slot="popover-content"] {
   border-radius: var(--menu-radius);
-  border-color: var(--edge-control);
+  border-color: var(--border-outer);
 }
 [data-slot="dropdown-menu-content"],
 [data-slot="dropdown-menu-sub-content"] {
@@ -2399,8 +2658,9 @@
 [data-slot="select-separator"],
 [data-slot="model-selector-separator"] {
   margin: var(--menu-gutter) var(--menu-row-inset);
-  /* The control edge, not `--border`: the divider tone equals the panel's fill. */
-  background-color: var(--edge-control);
+  /* Subordinate to the menu's `--border-outer` perimeter and `--edge-control` search rule,
+     while mixed over `--popover` so it stays legible on dark `#313131` overlays. */
+  background-color: color-mix(in oklab, var(--foreground) 12%, var(--popover));
 }
 [data-slot="dropdown-menu-shortcut"] {
   letter-spacing: normal;
@@ -2959,6 +3219,21 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
+
+  /* The left rail's scroller keeps the 6px gutter (matched by `pr-[calc(1rem-6px)]`
+     so its trailing column stays aligned), while a 2px transparent border clips
+     the thumb to a leaner 2px floating pill with breathing room off the edge. */
+  [data-testid="fleet-tree"]::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  [data-testid="fleet-tree"]:hover::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--muted-foreground) 22%, transparent);
+  }
+  [data-testid="fleet-tree"]::-webkit-scrollbar-thumb:hover,
+  [data-testid="fleet-tree"]::-webkit-scrollbar-thumb:active {
+    background-color: color-mix(in srgb, var(--muted-foreground) 42%, transparent);
+  }
 }
 
 @custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
@@ -2998,19 +3273,15 @@
  */
 .reactour__popover {
   color: var(--foreground) !important;
-  border: 1px solid var(--surface-edge);
+  border: 1px solid var(--border-outer);
   border-radius: var(--radius-lg) !important;
-  padding: 0.875rem 1rem !important;
-  max-width: 22rem !important;
-  /* A WIDE, SOFT FALL-OFF, on purpose: the card floats over whatever the stop
-     shows, and over a full board it has to read as a different plane. The
-     surface is slightly see-through and blurs what is behind it. */
-  background-color: color-mix(in oklab, var(--surface-overlay) 82%, transparent) !important;
-  backdrop-filter: blur(18px) saturate(1.3);
-  box-shadow:
-    0 0 120px 24px rgb(0 0 0 / 0.3),
-    0 28px 72px -8px rgb(0 0 0 / 0.4),
-    0 2px 8px rgb(0 0 0 / 0.12) !important;
+  padding: clamp(1rem, 4vw, 1.5rem) !important;
+  width: 26.5rem;
+  max-width: calc(100vw - 2rem) !important;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  background-color: var(--surface-overlay) !important;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.08) !important;
   /* An open menu the tour is showing makes Radix inert the page around it. */
   pointer-events: auto;
   view-transition-name: tour-card;
@@ -3019,11 +3290,56 @@
   --rtp-arrow-border-bottom: 0;
   --rtp-arrow-border-left: 0;
 }
-.dark .reactour__popover {
-  box-shadow:
-    0 0 140px 32px rgb(0 0 0 / 0.6),
-    0 28px 72px -8px rgb(0 0 0 / 0.7),
-    0 2px 8px rgb(0 0 0 / 0.35) !important;
+.reactour__popover [data-variant="default"] {
+  --primary: var(--foreground);
+  --primary-foreground: var(--surface-overlay);
+}
+.reactour__popover [data-slot="kbd"] {
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
+  border-bottom-width: 2px;
+}
+.tour-preview {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-lg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reactour__popover { transition: none !important; }
+}
+/* The annotation pane mounts at its final width, unlike a collapsed work
+   panel. Reveal its picture from the right, keeping the scrim above the shell. */
+/* The mask's fixed SVG gives its wrapper no size. Without an explicit box
+   the browser captures a 0×0 scrim and the whole page flashes bright. */
+:root[data-shell-motion] .reactour__mask {
+  inset: 0;
+  view-transition-name: tour-mask;
+}
+::view-transition-group(tour-mask) { z-index: 2; }
+::view-transition-group(tour-card) { z-index: 3; }
+:root[data-shell-motion]::view-transition-old(tour-mask),
+:root[data-shell-motion]::view-transition-old(tour-card) { display: none; }
+:root[data-shell-motion]::view-transition-new(tour-mask),
+:root[data-shell-motion]::view-transition-new(tour-card) { animation: none; }
+@keyframes tour-pane {
+  from { clip-path: inset(0 0 0 100%); }
+  to { clip-path: inset(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reactour__mask :is(.tour-highlight, mask rect:last-child) {
+    transition: x var(--shell-slide), y var(--shell-slide), width var(--shell-slide), height var(--shell-slide);
+  }
+  /* The second, clipped rectangle exists for hit testing only. Its clip jumps
+     straight to the destination and would paint over the moving cutout. */
+  .reactour__mask rect:has(+ .tour-highlight) { fill: transparent !important; }
+}
+:root[data-shell-motion]:has(.reactour__mask)::view-transition-new(shell-aside):only-child {
+  animation: tour-pane var(--shell-slide) var(--shell-ease);
+}
+:root[data-shell-motion]:has(.reactour__mask)::view-transition-old(shell-aside):only-child {
+  display: block;
+  animation: tour-pane var(--shell-slide) var(--shell-ease) reverse;
 }
 /* The board's moving cards are lifted into the transition layer; the tour card
    is named (above) so it stays over them. The mask is NOT: named, it dropped
@@ -3334,6 +3650,9 @@
 
 .trajectory {
   --trajectory-row: 1.75rem;
+  /* Sub-bar above `.trajectory` keeps Tier-2 `--border`; sticky axis and turn
+     group headers step down to Tier-3 `--border-nested`, gridlines to Tier-4. */
+  --border: var(--border-nested);
 }
 
 .trajectory-grid {
@@ -3421,7 +3740,7 @@
 .trajectory-gridlines > span > span {
   position: absolute;
   inset-block: 0;
-  border-inline-start: 1px dashed color-mix(in oklab, var(--border) 70%, transparent);
+  border-inline-start: 1px dashed var(--border-subtle);
 }
 .trajectory-tick:first-child {
   padding-inline-start: 0;
@@ -3516,5 +3835,838 @@
   .trajectory-status[data-span-status="running"] svg {
     animation: none;
     background-image: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * INBOX. The rules are in components/grove/inbox/design-system.md.
+ * Mail styles what sits inside a panel. The shell owns the frame and the bands.
+ * ------------------------------------------------------------------------- */
+.mail-surface,
+.mail-compose {
+  /* One grid: pane margin, avatar column, text edge and control height. */
+  --mail-pad: 1rem;
+  --mail-gap: 0.75rem;
+  --mail-avatar: 2rem;
+  --mail-edge: calc(var(--mail-avatar) + var(--mail-gap));
+  /* 32px at Grove's density, the floor for a pointer target. */
+  --mail-control: 2.25rem;
+  /* Two corners, both Grove's own: a control's and a card's. */
+  --mail-radius: var(--radius-md);
+  --mail-radius-card: var(--radius-lg);
+}
+/* Mail's colours. They are declared again on the light sheet so they derive
+   from its tokens and not from the dark page's. */
+.mail-surface,
+.mail-compose,
+.light-sheet {
+  /* Hierarchical mail lines: `.shell-panel` and `.workspace-header` take Tier-1
+     `--shell-line`; band/column dividers and `.mail-card` perimeters take Tier-2
+     `--border`; row/letter/section rules take `--mail-hair`; intra-card seams
+     take Tier-4 `--border-subtle`. */
+  --mail-hair: var(--shell-hairline) solid color-mix(in oklab, var(--foreground) var(--mail-line), transparent);
+  --mail-card-hair: var(--shell-hairline) solid var(--border-subtle);
+  --mail-line: 13%;
+  --mail-accent: oklch(0.48 0.16 256);
+  --mail-raised: var(--surface-raised);
+  --mail-list-shell: var(--surface-sunken);
+  --mail-search-bg: var(--surface-raised);
+  --mail-row-bg: var(--surface-base);
+  --mail-row-unread-bg: var(--surface-raised);
+  --mail-selected: oklch(0.935 0.032 256);
+  --mail-wash: color-mix(in oklab, var(--foreground) 5%, transparent);
+  /* Only the composer and its menus float, so only they cast one. */
+  --mail-shadow: 0 12px 36px -8px rgb(0 0 0 / 0.24), 0 2px 8px rgb(0 0 0 / 0.1);
+  accent-color: var(--content-secondary);
+}
+/* The thread is a light sheet in both themes, as Gmail's reading pane is. */
+.light-sheet {
+  background-color: var(--surface-base);
+  color: var(--foreground);
+  color-scheme: light;
+}
+.dark .mail-surface {
+  --mail-accent: oklch(0.79 0.11 252);
+  --mail-line: 17%;
+  /* Gmail's dark list hierarchy: a lighter charcoal shell (#242424) around the
+     header, tabs and empty scroller, near-black row strips (#121212) on top of
+     it, and a deep navy fill (#152746) on the selected conversation. */
+  --mail-list-shell: var(--surface-raised);
+  --mail-search-bg: var(--surface-overlay);
+  --mail-row-bg: oklch(0.1815 0 0);
+  --mail-row-unread-bg: oklch(0.1815 0 0);
+  --mail-selected: oklch(0.274 0.064 260);
+}
+/* A composer is a light sheet too. On a dark page it keeps that page's deeper shadow. */
+.dark .mail-surface,
+.dark .mail-compose {
+  --mail-shadow: 0 16px 44px -8px rgb(0 0 0 / 0.55), 0 2px 10px rgb(0 0 0 / 0.35);
+}
+@media (pointer: coarse) {
+  .mail-surface,
+  .mail-compose {
+    --mail-control: 44px;
+  }
+}
+.mail-surface {
+  container: mailbox / inline-size;
+  gap: var(--shell-gap);
+}
+
+/* Shared atoms */
+:is(.mail-surface, .mail-compose) .aui-button-icon:not(.header-toggle) {
+  min-width: var(--mail-control);
+  min-height: var(--mail-control);
+  color: var(--content-secondary);
+}
+:is(.mail-surface, .mail-compose) :is([data-slot="button"], [data-slot="dropdown-menu-trigger"]):not(.aui-button-icon, .header-toggle) {
+  min-height: var(--mail-control);
+}
+.mail-primary-btn {
+  background-color: var(--mail-accent);
+  color: var(--surface-base);
+}
+.mail-primary-btn:hover:not(:disabled) {
+  background-color: color-mix(in oklab, var(--mail-accent) 88%, var(--foreground));
+}
+/* Send stays blue while it waits, as Gmail's does. It only dims. */
+.mail-primary-btn:disabled {
+  opacity: 0.5;
+}
+/* Compose inverts the page: light on a dark page and dark on a light one. */
+.mail-compose-btn {
+  background-color: var(--foreground);
+  color: var(--surface-base);
+}
+.mail-compose-btn:hover {
+  background-color: color-mix(in oklab, var(--foreground) 88%, var(--surface-base));
+}
+.mail-split-send > button:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.mail-split-send > button:last-child {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start: 1px solid color-mix(in oklab, currentColor 25%, transparent);
+}
+.mail-tag,
+.mail-decision-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--mail-radius);
+  background: var(--mail-wash);
+  color: var(--content-secondary);
+  font-weight: 500;
+}
+.mail-tag {
+  max-width: 12rem;
+}
+/* A label takes one of six identity hues from its name and keeps it in the row,
+   the reader and the label menu. Each theme states the lightness and chroma and
+   only the hue varies. The hues skip amber and red, which are states here. */
+[data-label-tone] {
+  --label-bg: oklch(0.93 0.04 var(--label-hue));
+  --label-fg: oklch(0.4 0.11 var(--label-hue));
+  color: var(--label-fg);
+}
+.dark [data-label-tone]:not(.light-sheet *) {
+  --label-bg: oklch(0.32 0.06 var(--label-hue));
+  --label-fg: oklch(0.86 0.08 var(--label-hue));
+}
+.mail-tag[data-label-tone] {
+  background: var(--label-bg);
+}
+[data-label-tone="0"] { --label-hue: 150; }
+[data-label-tone="1"] { --label-hue: 185; }
+[data-label-tone="2"] { --label-hue: 220; }
+[data-label-tone="3"] { --label-hue: 255; }
+[data-label-tone="4"] { --label-hue: 290; }
+[data-label-tone="5"] { --label-hue: 325; }
+/* Amber means one thing in mail: it needs your answer. */
+.mail-decision-tag {
+  background: color-mix(in oklab, var(--warning) 12%, transparent);
+  color: var(--warning);
+}
+.mail-draft-label {
+  color: var(--destructive);
+  font-weight: 500;
+}
+.mail-link-btn {
+  color: var(--mail-accent);
+}
+.mail-input-bare {
+  border: 0;
+  box-shadow: none;
+  background-color: transparent;
+}
+.mail-skeleton-circle {
+  border-radius: 9999px;
+}
+.mail-file-label {
+  color: var(--content-secondary);
+}
+/* Surfaces follow Grove's ladder. Letters lie on the panel. A card a person
+   acts on is raised: fill, edge and corner together, with the shared light
+   shadow from `surface-raised`. A well inside one is sunken. */
+.mail-card {
+  /* The raised rung's own edge, a full pixel, so a card marks its territory. */
+  border: 1px solid var(--surface-edge);
+  border-radius: var(--mail-radius-card);
+  background-color: var(--mail-raised);
+}
+/* One anatomy for a card with parts, as `SectionCard` draws it: a tinted head
+   band over its rule, the body, then a foot bar under a rule. */
+.mail-card-head,
+.mail-card-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: calc(var(--mail-control) + 0.5rem);
+  padding: 0 var(--mail-pad);
+}
+.mail-card-foot {
+  padding-block: 0.5rem;
+}
+.mail-card-head {
+  border-bottom: var(--mail-card-hair);
+  background-color: var(--mail-wash);
+}
+.mail-card-foot {
+  border-top: var(--mail-card-hair);
+}
+/* A closing icon button ends its glyph, not its box, on the card's margin. */
+:is(.mail-card-head, .mail-card-foot) > .aui-button-icon:last-child {
+  margin-inline-end: -0.5rem;
+}
+
+/* List: search, folder tabs, rows. The list panel takes Gmail's lighter shell
+   fill so near-black rows and the empty scroller below them read as distinct planes. */
+.mail-surface .shell-panel:has(> .mail-index) {
+  background-color: var(--mail-list-shell);
+}
+.mail-index {
+  gap: 0;
+}
+/* The top of the list has room: the search field, then Gmail's category tabs. */
+.mail-search-row {
+  padding: var(--mail-pad) var(--mail-pad) var(--mail-gap);
+}
+.mail-search {
+  min-height: calc(var(--mail-control) + 0.5rem);
+  padding-inline: var(--mail-gap) 0.5rem;
+  gap: 0.5rem;
+  border-radius: var(--mail-radius);
+  background-color: var(--mail-search-bg);
+}
+.mail-search:focus-within {
+  outline: 2px solid var(--mail-accent);
+  background-color: var(--mail-search-bg);
+}
+.mail-tabs,
+.mail-bulk {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 100%;
+  height: calc(var(--mail-control) + 1rem);
+  padding: 0 var(--mail-pad);
+  border-bottom: var(--shell-hairline) solid var(--border);
+}
+/* Tabs of one width, each with its glyph, its name and its count. The current
+   one takes the accent and a bar as wide as the tab. */
+.mail-tabs {
+  container: mail-tabs / inline-size;
+  justify-content: flex-start;
+  gap: 0;
+}
+.mail-tabs [role="tab"] {
+  flex: 1 1 0;
+  justify-content: flex-start;
+  max-width: 12rem;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--mail-gap);
+  gap: 0.5rem;
+  /* The vendored 60% foreground measures 4.44:1 here, under the 4.5 floor. */
+  color: var(--content-secondary);
+}
+.mail-tabs [role="tab"]:hover {
+  background-color: var(--mail-wash);
+  color: var(--content-primary);
+}
+.mail-tabs [role="tab"]::after {
+  bottom: -1px;
+  height: 3px;
+  background: var(--mail-accent);
+}
+.mail-tabs [role="tab"][data-state="active"] {
+  color: var(--mail-accent);
+}
+/* A count is a round badge. It stays neutral beside an accent name. */
+.mail-tabs small {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: 0.25rem;
+  border-radius: 9999px;
+  background-color: var(--mail-wash);
+  color: var(--content-secondary);
+}
+/* A narrow list keeps the names and drops the glyphs. */
+@container mail-tabs (width < 28rem) {
+  .mail-tabs [role="tab"] {
+    padding-inline: 0.5rem;
+  }
+  .mail-tabs [role="tab"] > svg {
+    display: none;
+  }
+}
+.mail-bulk {
+  gap: 0.25rem;
+}
+/* The select-all box sits in the avatar column, over the row boxes. */
+.mail-bulk > input {
+  width: 1rem;
+  height: 1rem;
+  margin-inline: calc((var(--mail-avatar) - 1rem) / 2) calc((var(--mail-avatar) - 1rem) / 2 + var(--mail-gap) - 0.25rem);
+}
+/* One row at every width, in three groups: who and when, then what it is about,
+   then its files. Each group is a band as tall as the avatar with its content
+   centred, so the lines keep one pitch and the row has the same room above and
+   below. */
+.mail-row {
+  position: relative;
+  padding: var(--mail-pad);
+  gap: var(--mail-gap);
+  background-color: var(--mail-row-bg);
+  color: var(--content-secondary);
+}
+.mail-row[data-unread="true"] {
+  background-color: var(--mail-row-unread-bg);
+}
+/* Every row closes with a line from edge to edge, the last one too. */
+.mail-row::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-bottom: var(--mail-hair);
+}
+.mail-row:hover {
+  background-color: color-mix(in oklab, var(--foreground) 5%, var(--mail-row-bg));
+}
+.mail-row:is([data-current="true"], [data-checked="true"]) {
+  background-color: var(--mail-selected);
+}
+.mail-row:is([data-current="true"], [data-checked="true"]):hover {
+  background-color: color-mix(in oklab, var(--foreground) 6%, var(--mail-selected));
+}
+.mail-row-link {
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.mail-row-names,
+.mail-row-subject-line,
+.mail-row-files {
+  min-height: var(--mail-avatar);
+}
+/* The preview sits beside the subject when it has room and under it when it does not. */
+.mail-row-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem var(--mail-gap);
+  min-width: 0;
+}
+/* Tags stay whole. A subject with less than 8rem beside them takes the next line. */
+.mail-row-subject-line {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+  max-width: 100%;
+  min-width: 0;
+}
+/* Who and what read first, in primary text. The preview sits one clear step
+   under them in both themes. Unread mail adds weight, and its date joins in. */
+.mail-row :is(.mail-row-sender, .mail-row-subject),
+.mail-row[data-unread="true"] .mail-row-time {
+  color: var(--content-primary);
+}
+.mail-row[data-unread="true"] :is(.mail-row-sender, .mail-row-subject, .mail-row-time) {
+  font-weight: 600;
+}
+.mail-row-subject {
+  flex: 1 1 8rem;
+  min-width: 0;
+  line-height: var(--mail-avatar);
+}
+/* A line of tags is a band too, so a subject that wraps under them keeps the pitch. */
+.mail-row-subject-line > :is(.mail-tag, .mail-decision-tag) {
+  margin-block: calc((var(--mail-avatar) - 1lh) / 2);
+}
+.mail-row-snippet {
+  flex: 1 1 14rem;
+  min-width: 0;
+  color: var(--content-tertiary);
+  /* One truncated line, so the line itself is the band. */
+  line-height: var(--mail-avatar);
+}
+.mail-row-files {
+  gap: 0.5rem;
+  overflow: hidden;
+}
+/* Gmail's attachment pill, so the list reads as mail at a glance: fully round,
+   as tall as its band, with room inside it and an edge that shows. */
+.mail-row-files .mail-file-label {
+  max-width: 14rem;
+  min-height: var(--mail-avatar);
+  padding: 0 var(--mail-gap);
+  border: 1px solid var(--edge-control-nested);
+  border-radius: 9999px;
+  color: var(--content-secondary);
+}
+.mail-check-holder {
+  position: relative;
+  flex: none;
+  width: var(--mail-avatar);
+  height: var(--mail-avatar);
+}
+.mail-check-holder input {
+  position: absolute;
+  inset: 0;
+  width: 1rem;
+  height: 1rem;
+  margin: auto;
+  cursor: pointer;
+  opacity: 0;
+}
+.mail-check-holder:is(:hover, :focus-within) input,
+.mail-row[data-checked="true"] .mail-check-holder input,
+.mail-list[data-selecting="true"] .mail-check-holder input {
+  opacity: 1;
+}
+.mail-check-holder:is(:hover, :focus-within) .mail-avatar,
+.mail-row[data-checked="true"] .mail-check-holder .mail-avatar,
+.mail-list[data-selecting="true"] .mail-check-holder .mail-avatar {
+  visibility: hidden;
+}
+/* Sender initials avatars */
+.mail-avatar {
+  --mail-avatar-bg: var(--mail-wash);
+  --mail-avatar-fg: var(--content-primary);
+  font-weight: 600;
+}
+.mail-avatar [data-slot="avatar-fallback"] {
+  background-color: var(--mail-avatar-bg);
+  color: var(--mail-avatar-fg);
+}
+.mail-avatar[data-tone="0"] {
+  --mail-avatar-bg: oklch(0.92 0.04 240);
+  --mail-avatar-fg: oklch(0.38 0.10 245);
+}
+.mail-avatar[data-tone="1"] {
+  --mail-avatar-bg: oklch(0.91 0.05 290);
+  --mail-avatar-fg: oklch(0.38 0.12 290);
+}
+.mail-avatar[data-tone="2"] {
+  --mail-avatar-bg: oklch(0.92 0.045 170);
+  --mail-avatar-fg: oklch(0.36 0.09 170);
+}
+.mail-avatar[data-tone="3"] {
+  --mail-avatar-bg: oklch(0.92 0.045 25);
+  --mail-avatar-fg: oklch(0.42 0.12 25);
+}
+.mail-avatar[data-tone="4"] {
+  --mail-avatar-bg: oklch(0.93 0.055 75);
+  --mail-avatar-fg: oklch(0.42 0.10 65);
+}
+.mail-avatar[data-tone="5"] {
+  --mail-avatar-bg: oklch(0.91 0.045 265);
+  --mail-avatar-fg: oklch(0.38 0.10 265);
+}
+.mail-avatar[data-self="true"] {
+  --mail-avatar-bg: oklch(0.92 0.07 82);
+  --mail-avatar-fg: oklch(0.40 0.10 70);
+}
+.dark .mail-avatar[data-tone="0"]:not(.light-sheet *) {
+  --mail-avatar-bg: oklch(0.30 0.06 245);
+  --mail-avatar-fg: oklch(0.86 0.07 245);
+}
+.dark .mail-avatar[data-tone="1"]:not(.light-sheet *) {
+  --mail-avatar-bg: oklch(0.30 0.07 290);
+  --mail-avatar-fg: oklch(0.86 0.08 290);
+}
+.dark .mail-avatar[data-tone="2"]:not(.light-sheet *) {
+  --mail-avatar-bg: oklch(0.29 0.06 170);
+  --mail-avatar-fg: oklch(0.85 0.08 170);
+}
+.dark .mail-avatar[data-tone="3"]:not(.light-sheet *) {
+  --mail-avatar-bg: oklch(0.31 0.07 25);
+  --mail-avatar-fg: oklch(0.86 0.08 25);
+}
+.dark .mail-avatar[data-tone="4"]:not(.light-sheet *) {
+  --mail-avatar-bg: oklch(0.31 0.065 72);
+  --mail-avatar-fg: oklch(0.87 0.08 75);
+}
+.dark .mail-avatar[data-tone="5"]:not(.light-sheet *) {
+  --mail-avatar-bg: oklch(0.30 0.06 265);
+  --mail-avatar-fg: oklch(0.86 0.07 265);
+}
+.dark .mail-avatar[data-self="true"]:not(.light-sheet *) {
+  --mail-avatar-bg: oklch(0.33 0.075 78);
+  --mail-avatar-fg: oklch(0.88 0.08 80);
+}
+
+/* Decision card: one marker column, one text edge, one padding */
+.mail-question-group {
+  --mail-mark: 1.5rem;
+  margin-top: 1rem;
+  overflow: hidden;
+}
+/* The header icon and the paperclip sit in the marker column with the radios. */
+.mail-question-title {
+  display: grid;
+  grid-template-columns: var(--mail-mark) minmax(0, 1fr);
+  column-gap: var(--mail-gap);
+  align-items: center;
+  min-width: 0;
+}
+.mail-question-title > svg {
+  justify-self: center;
+}
+.mail-question-actions > button {
+  margin-inline-start: calc((var(--mail-mark) - var(--mail-control)) / 2);
+}
+.mail-question-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: var(--mail-pad);
+}
+.mail-question-fieldset + .mail-question-fieldset {
+  border-top: var(--mail-card-hair);
+}
+.mail-question-prompt,
+.mail-option {
+  display: grid;
+  grid-template-columns: var(--mail-mark) minmax(0, 1fr) auto;
+  column-gap: var(--mail-gap);
+  align-items: start;
+  width: 100%;
+}
+.mail-question-prompt {
+  align-items: baseline;
+  padding-bottom: 0.25rem;
+}
+.mail-option {
+  grid-template-columns: var(--mail-mark) minmax(0, 1fr);
+}
+.mail-mark {
+  justify-self: center;
+}
+.mail-mark:not(:empty) {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background-color: var(--mail-wash);
+  color: var(--content-secondary);
+}
+.mail-option {
+  min-height: var(--mail-control);
+  padding-block: 0.25rem;
+  border-radius: var(--mail-radius);
+  cursor: pointer;
+}
+.mail-option:hover {
+  background-color: var(--mail-wash);
+}
+.mail-option[data-selected="true"] {
+  background-color: var(--mail-selected);
+}
+.mail-option:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.mail-option input {
+  justify-self: center;
+  margin-top: 0.125rem;
+}
+.mail-question-note-wrap {
+  padding-left: calc(var(--mail-mark) + var(--mail-gap));
+}
+.mail-question-history,
+.mail-answer-list {
+  padding: var(--mail-pad);
+}
+.mail-answer-item + .mail-answer-item {
+  border-top: var(--mail-card-hair);
+}
+
+/* Attachments close a letter: a hairline, the title, then Gmail's cards on the
+   text edge. Reply follows on spacing alone. */
+.mail-attachment-footer:not([data-compact="true"]) {
+  margin-top: 1.5rem;
+  padding-top: var(--mail-gap);
+  border-top: var(--mail-hair);
+}
+.mail-file-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mail-gap);
+}
+.mail-file-card {
+  position: relative;
+  display: flex;
+  flex: 1 1 10rem;
+  max-width: 12.5rem;
+  height: 9.25rem;
+  overflow: hidden;
+}
+.mail-file-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: start;
+}
+.mail-file-open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.mail-file-card .mail-file-label {
+  flex: none;
+  height: calc(var(--mail-control) + 0.5rem);
+  padding: 0 var(--mail-gap);
+}
+/* The preview takes one quiet tint for each kind of file, on the note cards'
+   plane: each theme states the lightness and chroma, and only the hue varies.
+   The hues follow `.attachment-tile`. */
+.mail-thumbnail {
+  --note-hue: 80;
+  display: grid;
+  flex: 1;
+  /* A definite row, so a tall image fills the thumbnail and not the card. */
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  background-color: oklch(0.964 0.02 var(--note-hue));
+  color: var(--content-secondary);
+}
+.dark .mail-thumbnail:not(.light-sheet *) {
+  background-color: oklch(0.295 0.028 var(--note-hue));
+}
+.mail-thumbnail[data-kind="pdf"] { --note-hue: 25; }
+.mail-thumbnail:is([data-kind="text"], [data-kind="json"]) { --note-hue: 150; }
+.mail-thumbnail[data-kind="link"] { --note-hue: 200; }
+.mail-thumbnail[data-kind="image"] { --note-hue: 255; }
+.mail-thumbnail:is([data-kind="audio"], [data-kind="video"]) { --note-hue: 315; }
+.mail-thumbnail > :not(img, .mail-thumbnail-text) {
+  width: 2rem;
+  height: 2rem;
+}
+.mail-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.mail-thumbnail-text {
+  place-self: stretch;
+  padding: 0.5rem var(--mail-gap);
+  overflow: hidden;
+  color: var(--content-secondary);
+  white-space: pre-wrap;
+}
+/* Hover or focus turns the card over: the whole name, then Download. */
+.mail-file-hover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: var(--mail-gap);
+  background-color: color-mix(in oklab, var(--foreground) 5%, var(--mail-raised));
+}
+.mail-file-download {
+  position: absolute;
+  bottom: var(--mail-gap);
+  left: var(--mail-gap);
+}
+.mail-file-card:not(:hover, :focus-within) :is(.mail-file-hover, .mail-file-download) {
+  opacity: 0;
+}
+/* Details lists the same files as rows. */
+.mail-file-chip {
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--mail-radius);
+  text-align: start;
+}
+.mail-file-chip .mail-file-label {
+  min-height: var(--mail-control);
+}
+.mail-file-chip:hover {
+  background: var(--mail-wash);
+}
+
+/* Inline reply and staged files */
+/* Gmail's reply bar. It follows the thread and stays at the foot of the pane
+   while the thread is longer than the pane. */
+.mail-reply-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-inline: calc(-1 * var(--mail-pad));
+  padding: var(--mail-gap) var(--mail-pad) var(--mail-gap) calc(var(--mail-pad) + var(--mail-edge));
+  border-top: var(--mail-hair);
+  background-color: var(--surface-base);
+}
+.mail-reader-stack:has(> .mail-reply-bar) {
+  padding-bottom: 0;
+}
+/* The reply card stands off the last letter like another letter: a hairline with
+   1.5rem on each side. It keeps 14rem (~4x the former 3rem cushion) under it so
+   the composer never hugs the bottom edge of the screen. */
+.mail-reply {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mail-gap);
+  margin-bottom: 14rem;
+  padding-top: 1.5rem;
+  border-top: var(--mail-hair);
+  scroll-margin-bottom: 14rem;
+}
+/* It is a control, so it takes the control edge. */
+.mail-reply-editor {
+  border-color: var(--edge-control);
+  overflow: hidden;
+}
+.mail-reply-body {
+  gap: var(--mail-gap);
+  padding: var(--mail-gap) var(--mail-pad);
+}
+.mail-reply-editor:focus-within {
+  border-color: var(--mail-accent);
+}
+.mail-staged-file {
+  background-color: var(--mail-wash);
+  border-radius: var(--mail-radius);
+}
+.mail-staged-file[data-missing="true"] {
+  outline: 1px dashed var(--destructive);
+}
+
+/* Composer: the one floating window. It never opens over a letter it hides. */
+.mail-compose,
+.mail-compose-dock {
+  position: absolute;
+  right: var(--mail-pad);
+  bottom: 0;
+  z-index: 20;
+  border-radius: var(--mail-radius-card) var(--mail-radius-card) 0 0;
+  background: var(--surface-overlay);
+  box-shadow: var(--mail-shadow);
+}
+.mail-compose {
+  --mail-compose-h: min(34rem, calc(100dvh - 8rem));
+  width: min(34rem, calc(100% - 2 * var(--mail-pad)));
+  height: var(--mail-compose-h);
+  overflow: hidden;
+}
+.mail-compose-dock {
+  width: 18rem;
+  height: calc(var(--mail-control) + 0.5rem);
+  padding: 0 var(--mail-pad);
+}
+/* Room below the last scroller, so a decision can always be scrolled clear. */
+.mail-surface[data-compose="open"] :is(.mail-reader-scroller, .mail-details-body),
+.mail-surface[data-compose="open"]:not(:has([data-shell-pane="side"])) .mail-list {
+  padding-bottom: calc(min(34rem, 100dvh - 8rem) + var(--mail-pad));
+}
+/* Gmail's title bar: a little taller than a card's head. */
+.mail-compose-header {
+  gap: 0.25rem;
+  min-height: calc(var(--mail-control) + 0.75rem);
+}
+.mail-compose-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--mail-gap);
+  min-height: calc(var(--mail-control) + 0.5rem);
+  margin-inline: var(--mail-pad);
+  border-bottom: var(--mail-hair);
+}
+.mail-compose-field > span:first-child {
+  flex: none;
+  width: 3.5rem;
+  color: var(--content-tertiary);
+}
+.mail-compose-field:focus-within {
+  border-bottom-color: var(--mail-accent);
+}
+/* The row already draws the line under the recipient search, and its label
+   says what it is, so To and Subject start their values on one edge. */
+.mail-compose-field [data-slot="command-input-wrapper"] {
+  height: var(--mail-control);
+  padding: 0;
+  border: 0;
+}
+.mail-compose-field [data-slot="command-input-wrapper"] > svg {
+  display: none;
+}
+.mail-compose-body {
+  padding: var(--mail-pad);
+  gap: 0.5rem;
+}
+.mail-recipient-chip {
+  min-height: var(--mail-control);
+  border-radius: var(--mail-radius);
+  background-color: var(--mail-wash);
+}
+.mail-recipient-popover {
+  border: var(--shell-hairline) solid var(--border-outer);
+  border-radius: var(--mail-radius-card);
+  background-color: var(--surface-overlay);
+  box-shadow: var(--mail-shadow);
+}
+/* Popped out: the same window, centred in the vendored dialog. */
+.mail-compose-dialog {
+  display: flex;
+  width: min(60rem, calc(100vw - 2rem));
+  max-width: none;
+  height: min(64rem, calc(100dvh - 4rem));
+  padding: 0;
+  overflow: hidden;
+}
+.mail-compose-dialog .mail-compose {
+  position: static;
+  width: 100%;
+  height: 100%;
+  box-shadow: none;
+}
+/* No room to float: Compose takes the page and keeps the way back to the rail. */
+@container mailbox (width < 900px) {
+  .mail-surface[data-compose="open"] .mail-main {
+    display: none;
+  }
+  .mail-surface .mail-compose {
+    position: static;
+    flex: 1;
+    width: auto;
+    height: auto;
+    box-shadow: none;
   }
 }

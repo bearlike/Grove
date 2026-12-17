@@ -117,7 +117,7 @@ def test_contacts_list_terminal_workspaces_too(
     with TestClient(build_app(cfg=_config(auth=False), store=store)) as client:
         rows = client.get("/mailboxes/contacts").json()["contacts"]
 
-    ids = {row["address"]["workspace_id"] for row in rows}
+    ids = {row["address"]["workspace_id"] for row in rows if "workspace_id" in row["address"]}
     assert _TERMINAL_WORKSPACE in ids, "a terminal-headed agent is an ordinary contact"
     assert _WORKSPACE in ids
 
@@ -131,7 +131,8 @@ def test_a_paused_workspace_is_listed_but_not_writable(
         rows = client.get("/mailboxes/contacts").json()["contacts"]
         receipt = client.post("/mailboxes/messages", json=_send_body()).json()
 
-    assert all(row["live"] is False for row in rows)
+    workspace_rows = [row for row in rows if row["runtime"] != "human"]
+    assert all(row["live"] is False for row in workspace_rows)
     assert receipt["stage"] == "rejected"
     assert receipt["reason"] == "not_live"
 

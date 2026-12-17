@@ -33,6 +33,7 @@ export const WorkspaceCard = memo(function WorkspaceCard({
   workspace,
   repoName,
   node = null,
+  nodeIsHost = false,
   grouped = false,
   selected,
   onSelectedChange,
@@ -41,6 +42,7 @@ export const WorkspaceCard = memo(function WorkspaceCard({
   repoName: string;
   /** The node it runs on, when the fleet spans more than one; a group heading says it otherwise. */
   node?: string | null;
+  nodeIsHost?: boolean;
   grouped?: boolean;
   /**
    * Bulk selection, offered only when the surface has bulk verbs. Both or
@@ -82,7 +84,7 @@ export const WorkspaceCard = memo(function WorkspaceCard({
       description={
         <span className="flex min-w-0 items-center gap-2">
           {!grouped ? <ProjectLabel name={repoName} className={PROJECT_MIN_WIDTH} /> : null}
-          {!grouped && node ? <NodeLabel name={node} /> : null}
+          {!grouped && node ? <NodeLabel name={node} host={nodeIsHost} /> : null}
           <BranchLabel name={state.branch} />
           {base ? (
             <>

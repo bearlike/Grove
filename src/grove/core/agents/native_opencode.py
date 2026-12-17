@@ -582,6 +582,7 @@ class OpencodeNativeOwner:
 
     async def close(self) -> None:
         """Stop the event reader, close HTTP, and reap the server process."""
+        self._clear_asks()
         tasks = [task for task in (self._reader_task, *self._background) if task is not None]
         self._reader_task = None
         for task in tasks:
@@ -828,6 +829,7 @@ class OpencodeNativeOwner:
         del data
         # A greeting whose model call failed ends its run without ending a step.
         self._greeting_pending = False
+        self._clear_asks()
         if self._operation is not None:
             self._publish_operation(None)
         if self._asks is None:
@@ -1028,6 +1030,16 @@ class OpencodeNativeOwner:
         ask_id = next((key for key, form in self._forms.items() if form.id == settled), settled)
         if isinstance(ask_id, str):
             self._settle(ask_id)
+
+    def _clear_asks(self) -> None:
+        """Forget every standing ask when a run ends or the owner closes."""
+        was_standing = bool(self._forms) or (
+            bool(self._permissions) and not self._launch.auto_approve
+        )
+        self._permissions.clear()
+        self._forms.clear()
+        if was_standing and self._asks is not None:
+            self._asks.resolved()
 
     def _settle(self, ask_id: str) -> None:
         """Forget one ask and clear it from every surface that showed it."""

@@ -16,6 +16,7 @@ const TABS = [
   { value: "files", label: "Files", content: "files-tab" },
   { value: "info", label: "Info", content: "info-tab" },
   { value: "controls", label: "Controls", content: "controls-tab" },
+  { value: "notes", label: "Notes", content: "notes-tab" },
 ] as const;
 const PLAIN_TABS = TABS.filter((tab) => tab.value !== "diagram");
 

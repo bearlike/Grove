@@ -110,7 +110,7 @@ export function FleetTree({
       return next;
     });
   };
-  const currentRow = search.allRows.find((row) => pathname === `/w/${row.workspace.state.id}`);
+  const currentRow = search.allRows.find((row) => onWorkspace(pathname, row.workspace.state.id));
   const outsideContext = currentRow && project.context.kind !== "all" &&
     !rows.some((row) => row.workspace.state.id === currentRow.workspace.state.id);
   const showCurrentProject = (): void => {
@@ -265,7 +265,9 @@ export function FleetTree({
                   launch={{ href: workspaceLaunchHref(projects, group.rows[0].workspace.state.id) ?? "/", label: `New workspace in ${group.repoName}` }}
                 >
                   <ProjectLabel name={group.repoName} />
-                  {group.node ? <NodeLabel name={group.node} className="shrink-0" /> : null}
+                  {group.node ? (
+                    <NodeLabel name={group.node} host={"nodeIsHost" in group && group.nodeIsHost} className="shrink-0" />
+                  ) : null}
                 </RailGroupHeading>
               ) : null}
               {/* Folded rows stay mounted so the group can animate both ways. */}
@@ -277,7 +279,7 @@ export function FleetTree({
                 <WorkspaceRow
                   key={row.workspace.state.id}
                   row={row}
-                  active={pathname === `/w/${row.workspace.state.id}`}
+                  active={onWorkspace(pathname, row.workspace.state.id)}
                   launchHref={workspaceLaunchHref(projects, row.workspace.state.id) ?? "/"}
                   pinned={isPinned}
                   dormant={now !== null && now - Date.parse(lastTranscriptIso(row.workspace) ?? row.workspace.state.created_at) > DORMANT_AFTER_MS}
@@ -354,6 +356,11 @@ const ROW_STATES = cn(
   "active:bg-accent dark:active:bg-accent",
   "focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
 );
+
+/** The workspace's own page, or a page under it such as one of its artifacts. */
+function onWorkspace(pathname: string, id: string): boolean {
+  return pathname === `/w/${id}` || pathname.startsWith(`/w/${id}/`);
+}
 
 /** A session with no transcript movement for this long recedes, once it is read and asks for nothing. */
 const DORMANT_AFTER_MS = 60 * 60 * 1000;

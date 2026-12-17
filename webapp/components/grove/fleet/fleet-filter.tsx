@@ -28,7 +28,7 @@ import {
   type FleetFacets,
   type FleetFilter,
 } from "./filter";
-import { NODE_GLYPH } from "@/components/grove/entity";
+import { HOST_GLYPH, NODE_GLYPH } from "@/components/grove/entity";
 import { agentGlyph, agentLabel, runtimeGlyph, runtimeLabel } from "./tokens";
 import type { AgentState, Runtime } from "./types";
 
@@ -185,14 +185,14 @@ export function FleetFilterMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Node</DropdownMenuLabel>
-            {facets.nodes.map(({ node, count }) => (
+            {facets.nodes.map(({ node, host, count }) => (
               <FilterCheckbox
                 key={node}
                 checked={!filter.hiddenNodes.includes(node)}
                 onCheckedChange={() => toggleNode(node)}
                 count={count}
                 testId={`fleet-filter-node-${node}`}
-                icon={NODE_GLYPH}
+                icon={host ? HOST_GLYPH : NODE_GLYPH}
               >
                 <span className="truncate">{node}</span>
               </FilterCheckbox>

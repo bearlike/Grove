@@ -3,7 +3,9 @@
 import { useMemo, type ReactNode } from "react";
 
 import { runtimeGlyph, runtimeLabel } from "@/components/grove/fleet/tokens";
-import { LaunchPill, type LaunchPillOption } from "../control-pill";
+import { ModelMenuCurrent, ModelMenuRule } from "@/components/grove/model-menu";
+import { LaunchPill, LaunchPillMenu, type LaunchPillOption } from "../control-pill";
+import { useNodePill } from "./node-pill";
 import { type RuntimeChoice, useLaunchControls, useLaunchProblem, useLaunchRepo } from "../launch-state";
 import {
   RUNTIME_GROUP_LABEL,
@@ -94,27 +96,46 @@ export function RuntimePill(): ReactNode {
   const selectedRuntime = values.runtime ?? defaults.data?.runtime ?? null;
   const ActiveGlyph = selectedRuntime === null ? null : runtimeGlyph(runtimeKindOf(selectedRuntime));
 
-  return (
+  const node = useNodePill();
+  const label = selectedRuntime === null ? "Runtime" : choiceLabel(selectedRuntime);
+  const mark = ActiveGlyph && selectedRuntime ? (
+    <span data-runtime-kind={runtimeKindOf(selectedRuntime)}>
+      <ActiveGlyph aria-hidden />
+    </span>
+  ) : null;
+  const runtime = (
     <LaunchPill
+      row={node ? "Runtime" : undefined}
       kind="runtime"
       ariaLabel="Runtime"
-      value={values.runtime === null ? null : runtimeKey(values.runtime, null)}
+      value={selectedRuntime === null ? null : runtimeKey(selectedRuntime, null)}
       options={options}
       searchNoun="runtimes"
-      fallbackLabel={selectedRuntime === null ? "Runtime" : choiceLabel(selectedRuntime)}
+      fallbackLabel={label}
       disabledReason={values.repoRoot === null ? "Choose a project first" : undefined}
-      leading={
-        ActiveGlyph === null || selectedRuntime === null ? undefined : (
-          <span data-runtime-kind={runtimeKindOf(selectedRuntime)}>
-            <ActiveGlyph aria-hidden />
-          </span>
-        )
-      }
+      leading={mark}
       error={problem}
       onSelect={(key) => {
         const row = rows.find((candidate) => candidate.key === key);
         if (row) set({ runtime: row.runtime });
       }}
     />
+  );
+  if (!node) return runtime;
+  return (
+    <LaunchPillMenu
+      kind="runtime"
+      ariaLabel="Node and runtime"
+      prefix={node.label}
+      label={label}
+      leading={mark}
+      error={problem}
+      current={<ModelMenuCurrent mark={mark} name={node.label} description={label} />}
+    >
+      <ModelMenuRule />
+      {node.row}
+      <ModelMenuRule />
+      {runtime}
+    </LaunchPillMenu>
   );
 }

@@ -28,6 +28,7 @@ describe("WorkspaceIdentityCard", () => {
     const html = render(<WorkspaceIdentityCard state={state} />);
 
     expect(html).toContain('data-testid="workspace-identity-card"');
+    expect(html).toContain('data-testid="entity-project"');
     expect(html).toContain("Status");
     expect(html).toContain("Runtime");
     expect(html).toContain("default");

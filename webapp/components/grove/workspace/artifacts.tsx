@@ -1,42 +1,54 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLinkIcon, LinkIcon, PaperclipIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ExternalLinkIcon, LinkIcon, PaperclipIcon, PinIcon, PlusIcon, XIcon } from "lucide-react";
 
 import { CardScroll, PanelSection } from "@/components/grove/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { artifactDetail, artifactFaviconUrl, artifactName } from "@/lib/grove/adapters";
+import { RelativeTime } from "@/components/grove/relative-time";
+import { artifactDetail, artifactFaviconUrl, artifactName, artifactsInOrder } from "@/lib/grove/adapters";
 import type { ArtifactRef, WorkspaceStateView } from "@/lib/grove/api";
-import { useAttachArtifact, useDetachArtifact } from "@/lib/grove/hooks";
+import { useArtifactTimes, useAttachArtifact, useDetachArtifact } from "@/lib/grove/hooks";
 import { cn } from "@/lib/utils";
+import { ArtifactRowMenu } from "./artifact-row-menu";
 import { ArtifactViewer } from "./artifact-viewer";
 import { FileTypeIcon } from "./file-type-icon";
 
 /** The record fields an artifact surface reads: the list, and what makes a path relative. */
-type ArtifactOwner = Pick<WorkspaceStateView, "id" | "artifact_refs" | "worktree_path" | "repo_root">;
+type ArtifactOwner = Pick<
+  WorkspaceStateView,
+  "id" | "artifact_refs" | "artifact_pins" | "worktree_path" | "repo_root"
+>;
 
-const ROW = "flex w-full min-w-0 items-center gap-2 px-3 py-2.5 text-start";
+const ROW = "flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-start";
 // Same inset, opaque focus mark a ticket row carries; see `TicketRow` for why.
 // The Controls tab's own focus contract (`tests/unit/controls-focus.test.ts`).
 const CONTROL_FOCUS = "min-h-[24px] border focus-visible:border-ring focus-visible:ring-ring/50";
-const ROW_ACTION =
-  "transition-colors hover:bg-muted/50 focus-visible:inset-ring-2 focus-visible:inset-ring-ring focus-visible:outline-none";
+// The hover fill is the row wrapper's (`.artifact-row`), so it holds while the pointer is on the options button.
+const ROW_ACTION = "focus-visible:inset-ring-2 focus-visible:inset-ring-ring focus-visible:outline-none";
 
 /**
  * The files and links this workspace handed back: a plan, a report, a diagram,
  * an external document. Sits directly under Tickets, because a ticket says what
  * the work is about and an artifact is what the work produced.
  *
- * Mounted only when something is attached. A READ, like the rest of the Info tab. Opening one is the only action here.
- * Attach and detach live on Controls (`ArtifactControlsCard`).
+ * Pinned artifacts come first and carry a pin mark; within each group the most
+ * recently attached is on top. An artifact starts unpinned.
+ *
+ * Mounted only when something is attached. A READ, like the rest of the Info
+ * tab: a click opens the artifact. What can be done TO a row (open in a new
+ * tab, edit its title, pin it, remove it) sits behind its right-click menu,
+ * `ArtifactRowMenu`. Attaching lives on Controls (`ArtifactControlsCard`).
  *
  * Owner-only: a file artifact is a host path, and the public share payload
  * carries no artifacts at all.
  */
 export function ArtifactsCard({ state }: { state: ArtifactOwner }) {
-  const refs = state.artifact_refs ?? [];
+  const pins = state.artifact_pins ?? [];
+  const refs = artifactsInOrder(state.artifact_refs ?? [], pins);
   const roots = [state.worktree_path, state.repo_root];
+  const times = useArtifactTimes(state.id);
   const [open, setOpen] = useState<ArtifactRef | null>(null);
 
   // Nothing attached draws nothing: Info is the densest surface in the app,
@@ -55,6 +67,12 @@ export function ArtifactsCard({ state }: { state: ArtifactOwner }) {
         <ul className="divide-y divide-border" data-testid="artifact-refs">
           {refs.map((ref) => (
             <li key={ref.id}>
+              <ArtifactRowMenu
+                workspaceId={state.id}
+                artifact={ref}
+                detail={artifactDetail(ref, roots)}
+                pinned={pins.includes(ref.id)}
+              >
               {ref.kind === "link" ? (
                 <a
                   href={ref.target}
@@ -64,7 +82,7 @@ export function ArtifactsCard({ state }: { state: ArtifactOwner }) {
                   className={cn(ROW, ROW_ACTION)}
                   data-testid="artifact-row"
                 >
-                  <ArtifactLabel artifact={ref} roots={roots} />
+                  <ArtifactLabel artifact={ref} roots={roots} modifiedAt={times.get(ref.id)} pinned={pins.includes(ref.id)} />
                   <ExternalLinkIcon aria-hidden className="size-3.5 shrink-0 text-content-tertiary" />
                 </a>
               ) : (
@@ -75,9 +93,10 @@ export function ArtifactsCard({ state }: { state: ArtifactOwner }) {
                   className={cn(ROW, ROW_ACTION)}
                   data-testid="artifact-row"
                 >
-                  <ArtifactLabel artifact={ref} roots={roots} />
+                  <ArtifactLabel artifact={ref} roots={roots} modifiedAt={times.get(ref.id)} pinned={pins.includes(ref.id)} />
                 </button>
               )}
+              </ArtifactRowMenu>
             </li>
           ))}
         </ul>
@@ -93,14 +112,18 @@ export function ArtifactsCard({ state }: { state: ArtifactOwner }) {
 }
 
 /**
- * Attach and detach, on Controls because Info holds no verbs.
+ * Attach and remove, on Controls. Remove here takes the artifact off the
+ * workspace and keeps the file; deleting the file is the other choice in the
+ * row menu's Remove dialog on Info.
  *
  * One field takes either kind: the daemon decides whether the text is a link
  * or a path and refuses what it will not serve, so its message is shown as is.
  */
 export function ArtifactControlsCard({ state }: { state: ArtifactOwner }) {
-  const refs = state.artifact_refs ?? [];
+  const pins = state.artifact_pins ?? [];
+  const refs = artifactsInOrder(state.artifact_refs ?? [], pins);
   const roots = [state.worktree_path, state.repo_root];
+  const times = useArtifactTimes(state.id);
   const attach = useAttachArtifact(state.id);
   const detach = useDetachArtifact(state.id);
   const [target, setTarget] = useState("");
@@ -113,7 +136,7 @@ export function ArtifactControlsCard({ state }: { state: ArtifactOwner }) {
       title="Artifacts"
       summary={refs.length > 0 ? `${refs.length} attached` : "None"}
       defaultOpen={refs.length > 0}
-      description="Attach a file path or a link. It opens from the Info tab."
+      description="Attach a file path or a link. It opens from the Info tab, where a right-click on a row has more."
       data-testid="artifact-controls"
     >
       <form
@@ -169,17 +192,17 @@ export function ArtifactControlsCard({ state }: { state: ArtifactOwner }) {
         <ul className="divide-y divide-border">
           {refs.map((ref) => (
             <li key={ref.id} className="flex min-w-0 items-center gap-2 py-2">
-              <ArtifactLabel artifact={ref} roots={roots} />
+              <ArtifactLabel artifact={ref} roots={roots} modifiedAt={times.get(ref.id)} pinned={pins.includes(ref.id)} />
               <Button
                 size="xs"
                 variant="ghost"
                 disabled={detach.isPending}
-                onClick={() => detach.mutate(ref.id)}
+                onClick={() => detach.mutate({ id: ref.id })}
                 className={CONTROL_FOCUS}
                 data-testid="artifact-detach"
               >
-                <Trash2Icon aria-hidden />
-                Detach
+                <XIcon aria-hidden />
+                Remove
               </Button>
             </li>
           ))}
@@ -189,17 +212,51 @@ export function ArtifactControlsCard({ state }: { state: ArtifactOwner }) {
   );
 }
 
-/** One artifact's mark, name and location: the same three things on every surface. */
-function ArtifactLabel({ artifact, roots }: { artifact: ArtifactRef; roots: readonly string[] }) {
+/**
+ * One artifact's mark, name and location, the same on every surface. Under the
+ * name, beside the location, a file says when it last changed. A pinned one
+ * ends with the pin mark.
+ */
+function ArtifactLabel({
+  artifact,
+  roots,
+  modifiedAt,
+  pinned,
+}: {
+  artifact: ArtifactRef;
+  roots: readonly string[];
+  /** When the file last changed. Absent for a link and for a file that cannot be read. */
+  modifiedAt?: string;
+  pinned: boolean;
+}) {
   return (
     <>
       <ArtifactMark artifact={artifact} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm text-content-primary">{artifactName(artifact)}</span>
-        <span className="truncate text-xs text-content-tertiary">
-          {artifactDetail(artifact, roots)}
+        <span className="flex min-w-0 items-baseline gap-1 text-xs text-content-tertiary">
+          {/* The path gives way first: the time is short and is the newer fact. */}
+          <span className="min-w-0 truncate">{artifactDetail(artifact, roots)}</span>
+          {modifiedAt ? (
+            <>
+              <span aria-hidden>·</span>
+              <span className="shrink-0" data-testid="artifact-modified">
+                Modified <RelativeTime iso={modifiedAt} />
+              </span>
+            </>
+          ) : null}
         </span>
       </span>
+      {pinned ? (
+        <>
+          <PinIcon
+            aria-hidden
+            className="size-3.5 shrink-0 text-content-tertiary"
+            data-testid="artifact-pinned"
+          />
+          <span className="sr-only">Pinned</span>
+        </>
+      ) : null}
     </>
   );
 }

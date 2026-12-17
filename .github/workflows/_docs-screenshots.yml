@@ -15,7 +15,7 @@ name: Docs screenshots (reusable)
 #
 # THE SOURCE BRANCH AND THE TARGET BRANCH ARE SEPARATE INPUTS, AND THAT SPLIT IS
 # THE POINT. `source` supplies the CODE that draws the pictures (the capture
-# drivers, the webapp, the fixture); `target` receives the PNGs. They are
+# drivers, the webapp, the fixture); `target` receives the images. They are
 # usually the same branch, and the two cases where they differ are exactly the
 # ones worth having: regenerate main's images using a capture fix that has not
 # landed yet, or refresh a long-lived feature branch's images with main's
@@ -159,12 +159,8 @@ jobs:
             *) echo "::error::shots must be all, tui, webapp or tui,webapp (got '$SHOTS')" >&2; exit 2 ;;
           esac
 
-      # `make docs-images` is deliberately NOT the target above: it chains
-      # `docs-mockups`, which cannot run at all — `mockups.py` hard-exits 2 on
-      # two inputs (`tui-list.svg`, `webapp-home-grid.png`) that no current
-      # capture produces. Calling it would fail every run after the expensive
-      # part had already succeeded.
-
+      # The capture already produces the landing WebPs. The GitHub banners
+      # use the landing page itself and do not need a refresh for app changes.
       - name: Report what changed
         id: diff
         run: |

@@ -310,6 +310,7 @@ class CodexNativeOwner:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         process, self._process = self._process, None
+        self._clear_asks()
         for future in self._requests.values():
             if not future.done():
                 future.set_exception(RuntimeError("Codex app server closed"))
@@ -389,6 +390,7 @@ class CodexNativeOwner:
                     continue
                 self._notification(frame)
         finally:
+            self._clear_asks()
             for future in self._requests.values():
                 if not future.done():
                     future.set_exception(RuntimeError("Codex app server closed"))
@@ -415,6 +417,7 @@ class CodexNativeOwner:
             self._active_turn_id = turn_id
         elif method == "turn/completed" and turn_id == self._active_turn_id:
             self._active_turn_id = None
+            self._clear_asks()
         if method == "item/completed":
             item = params.get("item")
             if isinstance(item, dict) and item.get("type") == "agentMessage":
@@ -472,6 +475,15 @@ class CodexNativeOwner:
         self._asked[item_id] = (request_id, method, params)
         if self._asks is not None:
             self._asks.asked(item_id, tool_name, tool_input)
+
+    def _clear_asks(self) -> None:
+        """Drop held asks when the turn or child ends so no stale ask lingers."""
+        if not self._asked:
+            return
+        self._asked.clear()
+        self._blocked = False
+        if self._asks is not None:
+            self._asks.resolved()
 
     def _turn_start_params(self, text: str, message_id: str | None = None) -> dict[str, Any]:
         assert self._thread_id is not None

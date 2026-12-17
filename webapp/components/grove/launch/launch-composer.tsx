@@ -119,7 +119,7 @@ export function LaunchComposer({
                 <LaunchTip label="Attach files">
                   <LaunchAttachFiles onAdd={launch.addFiles} disabled={disabled} />
                 </LaunchTip>
-                <LaunchTip label="Model" suppressed={openKind === "model"}>
+                <LaunchTip label="Agent and model" suppressed={openKind === "model"}>
                   <ModelPill />
                 </LaunchTip>
               </ComposerActions>

@@ -523,6 +523,10 @@ class ClaudeNativeOwner:
         # outlives the result that ended it.
         if self._operation is not None:
             self._publish_operation(None)
+        if self._asked:
+            self._asked.clear()
+            if self._asks is not None:
+                self._asks.resolved()
         if self._asks is None:
             return
         self._asks.turn("Stop")
@@ -671,6 +675,10 @@ class ClaudeNativeOwner:
 
     def _finish_pending(self) -> None:
         """Unblock every waiter when the sole owner exits or is explicitly closed."""
+        if self._asked:
+            self._asked.clear()
+            if self._asks is not None:
+                self._asks.resolved()
         pending, self._pending = self._pending, {}
         for replayed in pending.values():
             if not replayed.done():

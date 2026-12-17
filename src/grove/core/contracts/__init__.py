@@ -24,7 +24,12 @@ from grove.core.contracts.activity import (
     WorkspaceActivityView,
 )
 from grove.core.contracts.agents import AgentSummaryView, ModelOptionView
-from grove.core.contracts.artifacts import ArtifactAttachRequest, ArtifactKind, ArtifactRef
+from grove.core.contracts.artifacts import (
+    ArtifactAttachRequest,
+    ArtifactKind,
+    ArtifactRef,
+    ArtifactView,
+)
 from grove.core.contracts.assignment_events import (
     AssignmentLifecycleEvent,
     AssignmentTicketEvent,
@@ -32,6 +37,8 @@ from grove.core.contracts.assignment_events import (
 )
 from grove.core.contracts.auth import (
     AuthErrorEnvelope,
+    CreatedTokenView,
+    CreateTokenRequest,
     OidcExchangeRequest,
     PairingChallengeView,
     PairRequest,
@@ -70,6 +77,7 @@ from grove.core.contracts.issueops import (
     IssueOpsOutcome,
 )
 from grove.core.contracts.keys import SendKey, SendKeysRequest
+from grove.core.contracts.notes import NoteFileView, NoteRequest, NoteView
 from grove.core.contracts.questions import (
     AgentQuestionOptionView,
     AgentQuestionView,
@@ -155,6 +163,7 @@ __all__ = [
     "ArtifactAttachRequest",
     "ArtifactKind",
     "ArtifactRef",
+    "ArtifactView",
     "AssignmentLifecycleEvent",
     "AssignmentTicketEvent",
     "AssignmentTicketIdentity",
@@ -168,7 +177,9 @@ __all__ = [
     "CommitSummaryView",
     "ContainerAttachView",
     "CostProvenance",
+    "CreateTokenRequest",
     "CreateWorkspaceRequest",
+    "CreatedTokenView",
     "DashboardEvent",
     "DashboardSnapshotView",
     "DiagramDocumentView",
@@ -194,6 +205,9 @@ __all__ = [
     "ModelOptionView",
     "MoneyView",
     "NewNamedBranch",
+    "NoteFileView",
+    "NoteRequest",
+    "NoteView",
     "OidcExchangeRequest",
     "PairRequest",
     "PairResultView",

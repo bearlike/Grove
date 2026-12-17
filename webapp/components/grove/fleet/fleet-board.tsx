@@ -210,6 +210,7 @@ function BoardCard({
               workspace={row.workspace}
               repoName={row.repoName}
               node={row.node}
+              nodeIsHost={row.nodeIsHost}
               grouped={grouped}
               selected={selected}
               onSelectedChange={onToggleSelected}

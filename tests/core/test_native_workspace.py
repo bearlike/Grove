@@ -413,6 +413,31 @@ def test_a_native_ask_is_answered_as_structure_never_as_prose(
     assert fake_tmux.escapes == [] and fake_tmux.sent_texts == []
 
 
+def test_respawn_clears_a_stale_native_question_from_the_sidecar(
+    manager: WorkspaceManager, fake_tmux: FakeTmux
+) -> None:
+    """Respawning replaces the native owner process, so any ask left in the
+    sidecar by the dead owner cannot still be answered and must be cleared."""
+    state = manager.create(CreateWorkspaceRequest(agent_name="claude", title="q"))
+    sid = str(state.agent_session_id)
+    ClaudeHook.record_native_question(
+        sid,
+        PendingQuestion(
+            tool_use_id="toolu_old",
+            tool_name="AskUserQuestion",
+            tool_input={"questions": [{"question": "Pick?", "options": [{"label": "A"}]}]},
+            asked_at=datetime.now(UTC),
+        ),
+        sidecar_dir=paths.agent_sidecar_dir(),
+    )
+    fake_tmux.sessions.discard(state.tmux_session)
+
+    manager.respawn(state.id)
+
+    record = ClaudeHook.read(sid, sidecar_dir=paths.agent_sidecar_dir())
+    assert record is not None and record.question is None
+
+
 @pytest.mark.parametrize(
     ("agent", "choice", "expected"),
     [

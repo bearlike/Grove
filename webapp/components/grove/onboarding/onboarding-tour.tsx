@@ -2,20 +2,27 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { XIcon } from "lucide-react";
+import { useTheme } from "next-themes";
+import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, XIcon } from "lucide-react";
 import { TourProvider, useTour, type PopoverContentProps, type StepType } from "@reactour/tour";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { useQueryClient } from "@tanstack/react-query";
 
-import type { DashboardSnapshotView } from "@/lib/grove/api";
+import type { DashboardSnapshotView, InboxUnreadView } from "@/lib/grove/api";
 import { groveKeys } from "@/lib/grove/hooks/keys";
 import { useActivityStream } from "@/lib/grove/hooks";
 import { useSidebarUi } from "@/components/grove/shell/sidebar-state";
 import { installDemoInterceptor } from "./demo-interceptor";
-import { DEMO_WORKSPACE_ID, withDemoWorkspace, withoutDemoWorkspace } from "./demo-workspace";
+import {
+  DEMO_INBOX_THREAD_ID,
+  DEMO_WORKSPACE_ID,
+  demoInboxList,
+  withDemoWorkspace,
+  withoutDemoWorkspace,
+} from "./demo-workspace";
 import { hasSeen, markSeen, useOnboardingUi } from "./onboarding-store";
 import { ONBOARDING_STEPS, type OnboardingStep } from "./steps";
 
@@ -72,6 +79,7 @@ export function OnboardingTour({ children }: { children: React.ReactNode }) {
       disableFocusLock
       scrollSmooth
       accessibilityOptions={{
+        ariaLabelledBy: "onboarding-title",
         closeButtonAriaLabel: "Close tour",
         showNavigationScreenReaders: true,
       }}
@@ -84,9 +92,18 @@ export function OnboardingTour({ children }: { children: React.ReactNode }) {
 
 /** reactour's shape of our steps: one popover per stop, positioned as the step asks. */
 function toReactour(steps: readonly OnboardingStep[]): StepType[] {
-  return steps.map((step) => ({
+  return steps.map((step): StepType => ({
     selector: step.selector,
-    position: step.position,
+    // Reactour bottom-aligns tall targets, which sends the card from the top
+    // to the bottom of the viewport as the composer gives way to the editor.
+    // Centre beside the target when there is room, otherwise let it flip.
+    position: ({ left, right, top, bottom, width, height, windowWidth, windowHeight }) => {
+      const gap = (step.padding?.[0] ?? 6) + 4;
+      const y = Math.max(12, Math.min((top + bottom - height) / 2, windowHeight - height - 12));
+      if (step.position === "left" && left >= width + gap + 12) return [left - width - gap, y];
+      if (step.position === "right" && right + width + gap + 12 <= windowWidth) return [right + gap, y];
+      return step.position ?? "bottom";
+    },
     content: step.title,
     ...(step.highlight ? { highlightedSelectors: [...step.highlight] } : {}),
     ...(step.padding ? { padding: { mask: [...step.padding] } } : {}),
@@ -155,6 +172,10 @@ function TourBridge(): null {
       queryClient.setQueryData<DashboardSnapshotView>(groveKeys.activity, (current) =>
         current ? withDemoWorkspace(current) : current,
       );
+      queryClient.removeQueries({ queryKey: groveKeys.inbox });
+      queryClient.setQueryData<InboxUnreadView>(groveKeys.inboxUnread, {
+        unread: demoInboxList(new URLSearchParams()).unread,
+      });
       // THE LIVE STREAM IS RE-SUBSCRIBED THROUGH THE INTERCEPTOR. The splice
       // only wraps an `EventSource` constructed after install; the one the
       // shell opened on load is not, and its connect snapshot can still be in
@@ -181,8 +202,13 @@ function TourBridge(): null {
       wasOpen.current = false;
       uninstall.current?.();
       uninstall.current = null;
-      if (workspaceIdOf(window.location.pathname) === DEMO_WORKSPACE_ID) router.push("/");
+      const at = window.location.pathname;
+      const onDemoThread =
+        at === "/inbox" && new URLSearchParams(window.location.search).get("c") === DEMO_INBOX_THREAD_ID;
+      if (workspaceIdOf(at) === DEMO_WORKSPACE_ID || onDemoThread || at === "/fleet") router.push("/");
       queryClient.removeQueries({ queryKey: groveKeys.workspace(DEMO_WORKSPACE_ID) });
+      queryClient.removeQueries({ queryKey: groveKeys.inbox });
+      void queryClient.invalidateQueries({ queryKey: groveKeys.inbox });
       queryClient.setQueryData<DashboardSnapshotView>(groveKeys.activity, (current) =>
         current ? withoutDemoWorkspace(current) : current,
       );
@@ -204,9 +230,16 @@ function TourBridge(): null {
           ? "/fleet"
           : step.route === "workspace"
             ? `/w/${DEMO_WORKSPACE_ID}`
-            : null;
-    if (want && pathname !== want) router.push(want);
+            : step.route === "inbox"
+              ? `/inbox?c=${DEMO_INBOX_THREAD_ID}`
+              : null;
+    const here = typeof window === "undefined" ? pathname : `${pathname}${window.location.search}`;
+    if (want && here !== want) router.push(want);
     if (step.demand) demandFor(step.demand);
+    // Staging is asynchronous. Back goes to a step with no demand of its own.
+    if (step.demand?.kind === "annotate") {
+      return () => { useOnboardingUi.getState().take(["annotate"]); };
+    }
   }, [demandFor, isOpen, pathname, router, step]);
 
   // KEEP THE GEOMETRY HONEST. reactour measures its anchor on mount and on a
@@ -289,66 +322,74 @@ function TourBridge(): null {
   return null;
 }
 
-/**
- * The popover's body: title, two sentences, a step counter and Back / Next.
- * reactour renders this inside its own positioned div; the surface, edge and
- * shadow of that div come from the theme so this file composes type and
- * buttons only. The Grove step list is read from the store's context rather
- * than reactour's `steps`, which carry only the title.
- */
+/** Keep the controls mounted and focused while the example changes. */
 function TourCard({ currentStep, setCurrentStep, setIsOpen, steps }: PopoverContentProps) {
+  const first = currentStep === 0;
   const last = currentStep === steps.length - 1;
+  const { resolvedTheme } = useTheme();
+  const previewTheme = resolvedTheme === "dark" ? "light" : "dark";
   const step = useTourStep(currentStep);
   if (!step) return null;
 
   return (
-    <div className="flex w-72 flex-col gap-3" data-testid="onboarding-card" data-step={currentStep}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-content-tertiary tabular-nums">
-            {currentStep + 1} of {steps.length}
-          </span>
-          <h2 className="text-base font-medium text-content-primary" id="onboarding-title">
+    <div className="flex flex-col gap-6" data-testid="onboarding-card" data-step={currentStep}>
+      <div className="flex flex-col gap-4" aria-live="polite" aria-atomic="true">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold text-content-primary" id="onboarding-title">
             {step.title}
           </h2>
+          <TooltipIconButton
+            tooltip="Close tour (Esc)"
+            aria-label="Close tour"
+            aria-keyshortcuts="Escape"
+            variant="secondary"
+            side="left"
+            className="size-7 min-h-[24px] min-w-[24px] shrink-0"
+            onClick={() => setIsOpen(false)}
+            data-testid="onboarding-close"
+          >
+            <XIcon className="size-4" />
+          </TooltipIconButton>
         </div>
-        <TooltipIconButton
-          tooltip="Close tour"
-          side="left"
-          className="min-h-[24px] min-w-[24px] shrink-0"
-          onClick={() => setIsOpen(false)}
-          data-testid="onboarding-close"
-        >
-          <XIcon className="size-3.5" />
-        </TooltipIconButton>
+        <p className="text-base text-content-secondary">{step.body}</p>
       </div>
-      <p className="text-sm text-content-secondary">{step.body}</p>
-      <div className="flex items-center justify-between gap-2">
-        <span className="hidden items-center gap-1 whitespace-nowrap text-xs text-content-tertiary sm:flex">
-          <Kbd>←</Kbd>
-          <Kbd>→</Kbd>
-          <span>move</span>
-          <Kbd className="ml-1">Esc</Kbd>
-          <span>leave</span>
+      {step.scene === null ? (
+        <Button asChild variant="outline">
+          <a href="https://github.com/bearlike/Grove/issues" target="_blank" rel="noopener noreferrer">
+            Grove Issues on GitHub
+            <ExternalLinkIcon aria-hidden />
+          </a>
+        </Button>
+      ) : (
+        <img
+          className="tour-preview"
+          src={`/onboarding/previews/${step.scene}-${previewTheme}.webp`}
+          width={672}
+          height={348}
+          alt=""
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="me-auto text-sm text-content-tertiary tabular-nums">
+          {currentStep + 1} of {steps.length}
         </span>
-        <div className="ms-auto flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={currentStep === 0}
-            onClick={() => setCurrentStep((current) => Math.max(0, current - 1))}
-            data-testid="onboarding-back"
-          >
-            Back
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => (last ? setIsOpen(false) : setCurrentStep((current) => current + 1))}
-            data-testid="onboarding-next"
-          >
-            {last ? "Done" : "Next"}
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          aria-keyshortcuts={first ? undefined : "ArrowLeft"}
+          onClick={() => first ? setIsOpen(false) : setCurrentStep(currentStep - 1)}
+          data-testid="onboarding-back"
+        >
+          {!first && <Kbd aria-hidden><ArrowLeftIcon className="size-3.5" /></Kbd>}
+          {first ? "Skip" : "Back"}
+        </Button>
+        <Button
+          aria-keyshortcuts={last ? undefined : "ArrowRight"}
+          onClick={() => last ? setIsOpen(false) : setCurrentStep(currentStep + 1)}
+          data-testid="onboarding-next"
+        >
+          {last ? "Finish" : "Continue"}
+          {!last && <Kbd aria-hidden><ArrowRightIcon className="size-3.5" /></Kbd>}
+        </Button>
       </div>
     </div>
   );

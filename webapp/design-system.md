@@ -268,7 +268,7 @@ That single sentence resolves most of what looked like badge inconsistency, beca
 | Kind | Gate | Set | Examples |
 |---|---|---|---|
 | **State** | Changes with run state | `--destructive`, `--success`, `--primary` | error, working, healthy quota |
-| **Identity** | Fixed property of the thing | `--chart-1…5`, brand marks | a model's series in a chart, an agent's logo |
+| **Identity** | Fixed property of the thing | `--chart-1…5`, `--node-1…6`, brand marks | a model's series in a chart, an agent's logo, the node a project runs on |
 | **Sequential** | Position in an ordered range | `--heat-0…4` | activity density |
 
 **Sequential is a third category and is named here so nobody invents a fourth.** A sequential scale is not a set of states and not a set of identities: it encodes magnitude, so it must vary *lightness* monotonically rather than hue. `--heat-0…4` does, which is why it is the one colour system here that already survives greyscale (measured below).
@@ -1033,7 +1033,7 @@ A screen is finished when its **states** are, not when its data renders. All six
 
 **Never say "up to date" when the check did not run.** A false negative and an unknown are different claims, and a user relies on the difference when deciding not to act.
 
-**Loading is US fetching; WORKING is the agent thinking — and only the first one gets a skeleton.** The rule above bans a spinner because a skeleton can be the shape of content we already know is coming; an agent mid-run owes us no shape at all, and a skeleton there would draw a message that may never arrive. That is the case the vendored `GenerationLoader` answers, and it is the one place a moving mark is right: `variant="rounded"` (the app's marks are soft rectangles — a grid of circles reads as another app's spinner), the label `Working`, left-aligned with its siblings rather than centred, and `role="status"` so it is announced once and never interrupts. It is not chrome: it renders only while the agent actually works, so it also functions as the answer to "is anything happening", which no skeleton can give.
+**Loading is US fetching; WORKING is the agent thinking — and only the first one gets a skeleton.** The rule above bans a spinner because a skeleton can be the shape of content we already know is coming; an agent mid-run owes us no shape at all, and a skeleton there would draw a message that may never arrive. That is the case the working matrix answers (`components/grove/working-loader.tsx`), and it is the one place a moving mark is right: a 4x4 grid of near-square cells lit a diagonal at a time (the app's marks are soft rectangles — a grid of circles reads as another app's spinner), the label `Working`, left-aligned with its siblings rather than centred, and `role="status"` so it is announced once and never interrupts. It is not chrome: it renders only while the agent actually works, so it also functions as the answer to "is anything happening", which no skeleton can give.
 
 **A moving mark is sized against the type it sits beside, never against the root.** Shipped at 25.5px next to its own 12.8px label, it was the largest thing in the transcript footer and read as a block rather than a mark; at `calc(var(--text-sm) * 0.375)` per cell the 3x3 matrix lands at ~1.5 label-heights. The general rule is §1's, applied to a mark: **a fixed size is a decision about one surface, and this one appears on two** — a footer line and a 28px rail title band. Governed once at the theme boundary (`globals.css`), because the cells are vendored children with no prop reaching them and `lint:styling` forbids Grove code from restyling them; `webapp/CLAUDE.md` carries why `em` is the wrong mechanism for it.
 
@@ -1105,7 +1105,7 @@ Six tokens size all of it, and each is defined once in `app/globals.css`.
 | `--shell-band` | 52px, 56px on a coarse pointer | The height of every band that opens a panel |
 | `--shell-radius` | 8px, 0 below `md` | A panel's corner. It is one step rounder than a card's 5.75px, because a panel is the larger object |
 | `--shell-hairline` | 0.5px | The width of every line the shell draws. It is one device pixel on a dense display and rounds up to 1px on a plain one |
-| `--shell-line` | `--border-source` mixed 70% into `surface-base` | The colour of those lines. It is quieter than a card's border on purpose |
+| `--shell-line` | `var(--border-outer)` | The outer panel perimeter and primary 52px header/tab band rules — loudest in the four-tier structural border hierarchy |
 | `--shell-edge` | the hairline, 0 below `md` | A panel's perimeter |
 
 The rules that follow from it.
@@ -1213,8 +1213,12 @@ Measured off the reference, chroma zero, both themes. Where an older section sta
 | Page, transcript | `--surface-base` | `#ffffff` | `#181818` |
 | Rail, status band | `--surface-rail` | `#f9f9f9` | `#1d1d1d` |
 | Selected rail row | `--surface-selected` | `#e0e0e0` | `#3f3f3f` |
-| Divider, card edge | `--border` (opaque) | `#e5e5e5` | `#303030` |
-| Control edge | `--edge-control` | `#d4d4d4` | `#3d3d3d` |
+| Outer panel, overlay | `--border-outer` / `--shell-line` | `#c4c4c4` | `#4c4c4c` |
+| Outer control edge | `--edge-control` | `#cacaca` | `#474747` |
+| Card, section edge | `--border` (`--border-source`) | `#d5d5d5` | `#3f3f3f` |
+| Nested control edge | `--edge-control-nested` | `#dcdcdc` | `#3a3a3a` |
+| Subgroup, region edge | `--border-nested` | `#e2e2e2` | `#353535` |
+| Row, inner seam | `--border-subtle` | `#ebebeb` | `#2e2e2e` |
 | Card | `--surface-raised` | `#ffffff` | `#242424` |
 | Well (code, diff) | `--surface-sunken` | `#f3f3f3` | `#0c0c0c` |
 
@@ -1358,3 +1362,11 @@ Type, tiers, the null state, the colour and the badge tables are done. **Two fin
 **ADD — The welcome mark has a static decorative grid.** `launch-brand-field` uses the existing neutral tokens and fades at its edges. Keep it `aria-hidden` and outside pointer interaction. The existing Grove mark remains unchanged. The welcome heading uses `text-2xl` and its supporting sentence uses `text-base`, with the normal content tiers and no new font or typography scale.
 
 **§7 — Launch takes `SproutIcon`.** Not a rocket. A rocket is the stock glyph for anything named "launch" and would be exactly the undesigned default §0 warns about; Grove's vocabulary is a forest, Fleet already holds `TreesIcon`, and starting a workspace is planting one. The mark currently renders nowhere — `RAIL_ITEMS` excludes `/` because the brand mark links there — but `NavItem.icon` is required, and a required field still takes a decided value rather than the first plausible one.
+
+---
+
+## Inbox
+
+[The Inbox design system](components/grove/inbox/design-system.md) governs the contents of the mail panels. [Section 13](#13-the-app-shell) governs their frame and header bands without exception.
+
+**`.light-sheet` keeps the light theme inside a dark page.** The mail thread is its one user. Three things make it hold, all in `app/globals.css` and `mermaid-diagram.tsx`: the main `:root` token block is declared again on the class, the `dark` variant skips anything on a sheet without changing any utility's specificity, and a diagram reads its tokens where it sits. A `.dark` rule written by hand must add `:not(.light-sheet *)` if it can match on a sheet.

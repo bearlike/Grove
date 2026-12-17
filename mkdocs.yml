@@ -139,6 +139,7 @@ theme:
     "Diagram Collaboration": lucide:shapes
     "Attachments & Annotation": lucide:paperclip
     "Artifacts": lucide:file-symlink
+    Inbox: lucide:inbox
     "Capability Catalog": lucide:list-checks
 
     Architecture: lucide:blocks
@@ -259,6 +260,7 @@ nav:
           - Attachments & Annotation: features-attachments.md
           - Diagram Collaboration: features-diagrams.md
           - Artifacts: features-artifacts.md
+          - Inbox: features-inbox.md
           - Workspace Lifecycle: features-workspace-lifecycle.md
           - Containerized Agents: features-containers.md
           - Runtimes: features-runtimes.md

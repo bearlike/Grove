@@ -848,3 +848,57 @@ def test_a_named_server_is_read_first_and_the_database_answers_when_it_is_down(
 
     monkeypatch.setattr(opencode._OpenCodeClient, "messages", lambda self, session_id: None)
     assert adapter.read_turns(CWD, TOOL)[0].user_text.startswith("Run the shell command")
+
+
+def test_derived_projections_share_one_memo_hit_including_summary(
+    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Activity, todo, summary, task, final result and digest read SQLite once per signature."""
+    opencode._MEMO.clear()
+    calls: list[str] = []
+    real_messages = opencode.OpenCodeStore.messages
+
+    def counted(session_id: str) -> list[dict[str, Any]]:
+        calls.append(session_id)
+        return real_messages(session_id)
+
+    monkeypatch.setattr(
+        opencode.OpenCodeStore, "messages", classmethod(lambda cls, sid: counted(sid))
+    )
+
+    assert adapter.parse_activity(CWD, TODO).state is AgentActivityState.WAITING
+    assert adapter.latest_todo(CWD, TODO) is not None
+    assert adapter.latest_task(CWD, TODO) is not None
+    assert adapter.final_result(CWD, TODO) is not None
+    assert adapter.transcript_digest(CWD, TODO).entries
+    summary = adapter.session_summary(CWD, TODO, full=True)
+    assert summary is not None and summary.activity is not None
+    assert calls == [TODO]
+    assert adapter.session_signature(TODO) is not None
+
+
+def test_read_turns_skips_full_memo_above_threshold_but_caches_tail(
+    adapter: OpencodeAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Large sessions skip uncacheable full-turn memos while still memoizing bounded tails."""
+    opencode._MEMO.clear()
+    monkeypatch.setattr(opencode, "_FULL_TRANSCRIPT_MEMO_MAX_MESSAGES", 0)
+    calls: list[str] = []
+    real_messages = opencode.OpenCodeStore.messages
+
+    def counted(session_id: str) -> list[dict[str, Any]]:
+        calls.append(session_id)
+        return real_messages(session_id)
+
+    monkeypatch.setattr(
+        opencode.OpenCodeStore, "messages", classmethod(lambda cls, sid: counted(sid))
+    )
+
+    assert adapter.read_turns(CWD, TOOL)
+    assert adapter.read_turns(CWD, TOOL)
+    assert calls == [TOOL, TOOL]
+
+    calls.clear()
+    assert adapter.read_turns(CWD, TOOL, last=1)
+    assert adapter.read_turns(CWD, TOOL, last=1)
+    assert calls == [TOOL]

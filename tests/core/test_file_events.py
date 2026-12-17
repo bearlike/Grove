@@ -16,6 +16,7 @@ from grove.core.file_events import (
     FileEventRecovery,
     FileEventRecoveryReason,
     FileEventSource,
+    GroveWatchFilter,
 )
 
 
@@ -60,7 +61,9 @@ async def test_roots_are_canonicalized_and_parent_watched_without_polling(tmp_pa
 
     assert source.roots == (watched.resolve(),)
     assert factory.calls[0][0] == (str(tmp_path.resolve()),)
-    assert factory.calls[0][1] == {
+    kwargs = dict(factory.calls[0][1])
+    assert isinstance(kwargs.pop("watch_filter"), GroveWatchFilter)
+    assert kwargs == {
         "force_polling": False,
         "recursive": False,
         "step": 100,
@@ -366,6 +369,82 @@ async def test_close_is_idempotent_and_never_starts_a_second_watcher(tmp_path: P
 def test_invalid_knobs_are_refused_before_startup(tmp_path: Path, keyword: str, value: int) -> None:
     with pytest.raises(ValueError):
         FileEventSource([tmp_path / "watch"], lambda _: None, **{keyword: value})
+
+
+def test_default_watch_filter_ignores_gitignore_build_and_cache_dirs_relative_to_root(
+    tmp_path: Path,
+) -> None:
+    # A watched root living under a parent named `build` or `.cache` must not be silenced.
+    root = (tmp_path / "build" / ".cache" / "repo").resolve()
+    wf = GroveWatchFilter([root])
+
+    assert wf(2, str(root / "src" / "app.py")) is True
+    assert wf(2, str(root / ".grove" / "phase" / "abc.json")) is True
+    for ignored in (
+        root / "node_modules" / "pkg" / "index.js",
+        root / "apps" / "web" / ".next" / "server.js",
+        root / ".venv" / "lib" / "site.py",
+        root / "target" / "debug" / "bin",
+        root / "dist" / "bundle.js",
+        root / ".turbo" / "cache" / "entry",
+        root / "src" / "__pycache__" / "a.pyc",
+        root / "pkg.egg-info" / "PKG-INFO",
+        root / ".DS_Store",
+        root / "tsconfig.tsbuildinfo",
+    ):
+        assert wf(2, str(ignored)) is False, f"expected {ignored} to be ignored"
+
+
+@pytest.mark.asyncio
+async def test_absent_recursive_root_watches_ancestor_nonrecursively_and_promotes_on_creation(
+    tmp_path: Path,
+) -> None:
+    """A missing recursive root like `~/.codex/sessions` must NEVER arm `~` with
+    `recursive=True` (which consumes hundreds of thousands of inotify watches).
+    Once created, it promotes to recursive watching without spending a reconnect.
+    """
+    home = tmp_path / "home"
+    existing = home / ".claude" / "projects"
+    existing.mkdir(parents=True)
+    absent = home / ".codex" / "sessions"
+    events: list[FileEventBatch] = []
+
+    pending_feed: asyncio.Queue[set[tuple[int, str]]] = asyncio.Queue()
+    main_calls: list[tuple[tuple[str, ...], bool]] = []
+    pending_calls: list[tuple[tuple[str, ...], bool]] = []
+
+    def watcher(*paths: str, **kwargs: Any) -> AsyncIterator[set[tuple[int, str]]]:
+        recursive = bool(kwargs["recursive"])
+        if recursive:
+            main_calls.append((paths, recursive))
+            return _changes(set())
+        pending_calls.append((paths, recursive))
+
+        async def _pending() -> AsyncIterator[set[tuple[int, str]]]:
+            while True:
+                yield await pending_feed.get()
+
+        return _pending()
+
+    source = FileEventSource([existing, absent], events.append, recursive=True, watcher=watcher)
+    await source.start()
+    await _wait_for(lambda: len(main_calls) == 1 and len(pending_calls) == 1)
+
+    # Existing root is recursive; absent root's ancestor (`home`) is NON-recursive.
+    assert main_calls[0] == ((str(existing.resolve()),), True)
+    assert pending_calls[0] == ((str(home.resolve()),), False)
+
+    # Now create `~/.codex/sessions/rollout.jsonl` and notify the non-recursive watch.
+    absent.mkdir(parents=True)
+    rollout = absent / "rollout.jsonl"
+    rollout.write_text("{}\n")
+    pending_feed.put_nowait({(1, str((home / ".codex").resolve()))})
+
+    await _wait_for(lambda: len(main_calls) == 2 and len(events) >= 1)
+    await source.aclose()
+
+    assert main_calls[1] == (tuple(sorted((str(existing.resolve()), str(absent.resolve())))), True)
+    assert any(ev.path == rollout.resolve() for batch in events for ev in batch.events)
 
 
 async def _wait_for(predicate: Any) -> None:

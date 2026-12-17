@@ -183,5 +183,9 @@ but Grove does not depend on it. Use Grove's own diagram lifecycle tools here.
   if it was explicitly stopped.
 - State any conflict, unavailable worktree, missing file, or unsaved human draft
   plainly. Do not treat it as a successful edit.
+- If you mail a diagram's artifact id to a person's Inbox (see
+  `working-in-grove`), keep using the managed diagram tools with the latest
+  session id and revision. Mailing an artifact reference does not freeze a
+  revision or bypass managed writes.
 - Leave Git decisions to the repository workflow. No diagram action creates a
   commit, opens a public link, or publishes this skill.

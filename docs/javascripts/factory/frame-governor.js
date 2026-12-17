@@ -45,6 +45,8 @@ export const POLICY = {
   // and averaging 52 fps or better is headroom.
   slowInterval: 25,
   slowWindows: 2,
+  // Below 20 fps, try the cheapest rung before settling on the poster.
+  stallInterval: 50,
   fastInterval: 1000 / 52,
   climbAfterMs: 3000,
 };
@@ -118,6 +120,7 @@ export class FrameGovernor {
     this.windowGpu = [];
     this.warmUntil = null;
     this.slowStreak = 0;
+    this.stalled = 0;
     this.fastTime = 0;
   }
 
@@ -156,6 +159,14 @@ export class FrameGovernor {
     this.windowFrames = 0;
     this.windowGpu = [];
     if (now < this.warmUntil) return null;
+    this.stalled = interval >= this.policy.stallInterval ? this.stalled + 1 : 0;
+    if (this.stalled >= this.policy.slowWindows) {
+      this.stalled = 0;
+      const remaining = this.ladder.length - 1 - this.level;
+      if (remaining) return this.move(remaining);
+      this.usePoster = true;
+      return null;
+    }
     if (gpu === null) return this.judgeByInterval(interval, span);
     // The first full window on a rung reached by stepping down is its
     // baseline: what it costs while the rung above does not fit.

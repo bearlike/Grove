@@ -36,6 +36,7 @@ from grove.core.contracts.federation import (
 )
 from grove.core.contracts.project_identity import ProjectIdentity
 from grove.core.federation.keys import NodeAuthRefused, NodeBearer, NodeKey
+from grove.core.federation.node_client import FORWARD_PREFIX
 
 _RECONNECT_FLOOR_SECONDS = 1.0
 
@@ -107,6 +108,31 @@ class HubClient:
             )
         )
         return PingView(hub_url=self._hub_url, hops=hops)
+
+    async def ask(
+        self, key: tuple[str, str], method: str, path: str, *, query: str = "", body: bytes = b""
+    ) -> httpx.Response:
+        """One of this node's own sessions asking about the whole federation.
+
+        Lands on the hub's forward prefix, which admits a node's key for the
+        mailbox routes only. The hub's answer is returned as it is, refusals
+        included, because the caller relays it to the session that asked.
+
+        Raises:
+            httpx.HTTPError: The hub is out of sight.
+        """
+        async with httpx.AsyncClient(
+            base_url=self._hub_url, timeout=self._timeout, transport=self._transport
+        ) as client:
+            return await client.request(
+                method,
+                f"{FORWARD_PREFIX}{path}{f'?{query}' if query else ''}",
+                content=body,
+                headers={
+                    "Authorization": f"Bearer {NodeBearer.sign(*key, audience='hub')}",
+                    "content-type": "application/json",
+                },
+            )
 
     async def _post(
         self, path: str, body: dict[str, object], key: tuple[str, str] | None
@@ -184,6 +210,10 @@ class PeerLink:
     @property
     def key(self) -> NodeKey:
         return self._key
+
+    def owns(self, workspace_id: str) -> bool:
+        """Whether this node holds ``workspace_id``, read from the list it registers."""
+        return workspace_id in self._workspaces()
 
     async def join(self, token: str) -> str:
         """Join the hub with ``token`` now, persist the key, and re-register at once."""

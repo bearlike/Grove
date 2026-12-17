@@ -19,6 +19,21 @@ describe("sidebar footer", () => {
     expect(account).not.toContain("title={`${user}@${host}`}");
   });
 
+  it("displays the signed-in person's email when signed in via OIDC", () => {
+    expect(account).toContain("useMe()");
+    expect(account).toContain("session.email || session.subject");
+  });
+
+  it("exposes personal API token creation and revocation for signed-in people", () => {
+    expect(account).toContain("ApiTokensDialog");
+    expect(account).toContain("API tokens");
+    const dialog = readFileSync("components/grove/account/tokens-dialog.tsx", "utf8");
+    expect(dialog).toContain("groveClient.createApiToken");
+    expect(dialog).toContain("groveClient.listAuthSessions");
+    expect(dialog).toContain("groveClient.revokeAuthSession");
+    expect(dialog).toContain("GROVE_API_TOKEN");
+  });
+
   /**
    * The service strip MOVED to the status footer (#814) — it was not deleted
    * and it must not be duplicated. Pinned as an absence here because an absent

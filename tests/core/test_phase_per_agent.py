@@ -17,6 +17,8 @@ refuse months later.
 
 from __future__ import annotations
 
+import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -28,8 +30,9 @@ from grove.core.container_runtime import ContainerRuntimeState
 from grove.core.container_tmux import CONTAINER_TMUX_ROOT
 from grove.core.contracts.branch_plan import RootBranch
 from grove.core.contracts.requests import CreateWorkspaceRequest
+from grove.core.contracts.tickets import TicketSelector
 from grove.core.manager import WorkspaceManager
-from grove.core.phase import PhaseFile
+from grove.core.phase import PhaseDocument, PhaseFile
 from grove.core.store import JsonWorkspaceStore
 from grove.core.workspace import Placement, Runtime, WorkspaceState
 from tests.conftest import (
@@ -379,3 +382,43 @@ def test_the_key_is_the_workspace_plus_the_slot() -> None:
     assert PhaseFile.key_for("abc123") == "abc123"
     assert PhaseFile.key_for("abc123", agent="reviewer") == "abc123.reviewer"
     assert PhaseFile.relpath("abc123.reviewer") == ".grove/phase/abc123.reviewer.json"
+
+
+def test_phase_document_exposes_json_schema() -> None:
+    schema = PhaseDocument.json_schema()
+    assert {"phase", "note", "blocked", "tickets"} <= set(schema["properties"])
+
+
+def test_overwriting_phase_file_without_tickets_heals_missing_attached_tickets_and_preserves_mtime(
+    manager: WorkspaceManager,
+) -> None:
+    """An agent overwriting `$GROVE_PHASE_FILE` without `tickets` must not drop
+    attached tickets to unreported, and repairing on read must preserve mtime."""
+    state = manager.create(CreateWorkspaceRequest(agent_name="claude", title="heal tickets"))
+    state = manager.attach_ticket(
+        state.id, TicketSelector(provider="github", id="2849", kind="pull_request")
+    )
+    state = manager.attach_ticket(
+        state.id, TicketSelector(provider="github", id="2850", kind="issue")
+    )
+    phase_path = PhaseFile.path_for(state.worktree_path, PhaseFile.key_for(state.id))
+    # Agent wipes github:2849 while updating github:2850 and top-level phase.
+    phase_path.write_text(
+        '{"phase":"build","note":"coding","tickets":{"github:2850":{"phase":"verify"}}}\n',
+        encoding="utf-8",
+    )
+    old_mtime_ns = 1_700_000_000_000_000_000
+    os.utime(phase_path, ns=(old_mtime_ns, old_mtime_ns))
+
+    report = manager.phase_for(state)
+    assert report is not None
+    assert report.phase == "build"
+    repaired = report.for_ticket("github:2849")
+    preserved = report.for_ticket("github:2850")
+    assert repaired is not None and repaired.phase == "scope" and repaired.is_seeded_default
+    assert preserved is not None and preserved.phase == "verify" and not preserved.is_seeded_default
+    # Disk was re-seeded without bumping mtime.
+    assert phase_path.stat().st_mtime_ns == old_mtime_ns
+    on_disk = json.loads(phase_path.read_text(encoding="utf-8"))
+    assert on_disk["tickets"]["github:2849"]["phase"] == "scope"
+    assert on_disk["tickets"]["github:2850"]["phase"] == "verify"

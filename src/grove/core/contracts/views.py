@@ -23,6 +23,7 @@ from grove.core.config import BranchMode, GroveConfig, LaunchSource
 from grove.core.container_runtime import ContainerRuntimeState
 from grove.core.contracts.artifacts import ArtifactRef
 from grove.core.contracts.diagrams import DiagramSessionView
+from grove.core.contracts.mailboxes import HumanMailboxAddress
 from grove.core.contracts.tickets import TicketRef
 from grove.core.tmux import AttachInstruction, ContainerAttach, HostAttach
 from grove.core.workspace import (
@@ -99,6 +100,9 @@ class WorkspaceStateView(BaseModel):
     # Optional on the wire, like every field added after the view shipped, so a
     # client building a view by hand need not name it; the daemon always sends it.
     created_by: str | None = None
+    # The creator's mailbox, for ``grove mailbox send --to owner`` and the web
+    # inbox. Derived from the creator's identity key, so it names no email.
+    owner_id: str | None = None
     error_detail: str | None = None
     description: str | None = None
     init_status: InitStatus | None = None
@@ -109,6 +113,8 @@ class WorkspaceStateView(BaseModel):
     # `default_factory`, not `= []`: an emitted `default` makes the generated
     # TypeScript field required (see contracts/CLAUDE.md).
     artifact_refs: list[ArtifactRef] = Field(default_factory=list)
+    # Ids of the artifacts pinned to the top of the list, in no order of their own.
+    artifact_pins: list[str] = Field(default_factory=list)
     # Runtime facts. Every one carries a default that means "an ordinary
     # host workspace", so a client built against the older schema decodes a
     # newer payload unchanged — the same defaulting discipline `placement` used.
@@ -201,6 +207,7 @@ class WorkspaceStateView(BaseModel):
             thawed_at=s.thawed_at,
             hibernated_at=s.hibernated_at,
             created_by=s.created_by,
+            owner_id=HumanMailboxAddress.of(s.created_issuer, s.created_by).user_id,
             error_detail=s.error_detail,
             description=s.description,
             init_status=s.init_status,
@@ -227,6 +234,7 @@ class WorkspaceStateView(BaseModel):
             # never alias and mutate the engine record's refs.
             ticket_refs=list(s.ticket_refs),
             artifact_refs=list(s.artifact_refs),
+            artifact_pins=list(s.artifact_pins),
         )
 
 

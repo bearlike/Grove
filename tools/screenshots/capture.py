@@ -25,7 +25,8 @@ half sees exactly what it would have seen on a fresh seed.
 
 Prerequisites: `tmux`, `bash`, `git` and `node` on PATH; for the web half, a
 production webapp build (``make webapp-build`` writes ``webapp/.next``) and the
-webapp's Playwright browsers. Output lands in ``docs/img/screenshots/``. The
+webapp's Playwright browsers. Guide images land in ``docs/img/screenshots/``
+and responsive lossless WebPs in ``docs/img/landing/``. The
 whole run is sandboxed — throwaway config/state/profile roots, fictional repos,
 alternate ports — so nothing touches the user's real daemon, config or repos.
 """
@@ -37,6 +38,7 @@ import asyncio
 import os
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from loguru import logger
 from tools.screenshots.driver import Sandbox
@@ -47,7 +49,7 @@ from tools.screenshots.driver import Sandbox
 SANDBOX = Sandbox.rooted(Path("/tmp/grove-shots"))
 SANDBOX.activate()
 
-from PIL import Image  # noqa: E402
+from PIL import Image, features  # noqa: E402
 from tools.screenshots.driver.raster import SvgRaster  # noqa: E402
 from tools.screenshots.driver.tui import TuiCapture  # noqa: E402
 from tools.screenshots.driver.webapp import (  # noqa: E402
@@ -57,6 +59,7 @@ from tools.screenshots.driver.webapp import (  # noqa: E402
 )
 from tools.screenshots.fixture import DemoWorld  # noqa: E402
 from tools.screenshots.frame import WindowFramer, save_framed  # noqa: E402
+from tools.screenshots.landing import publish_landing  # noqa: E402
 from tools.screenshots.planter import DemoTmux, Fleet, FleetPlanter, GitTree  # noqa: E402
 
 from grove.core import paths  # noqa: E402
@@ -75,14 +78,16 @@ class CaptureRun:
 
     def __init__(self, shots: frozenset[str]) -> None:
         self._shots = shots
-        self._daemon = WebappCapture(sandbox=SANDBOX, worktree=REPO_ROOT, out_dir=OUT_DIR)
+        self._daemon = WebappCapture(sandbox=SANDBOX, worktree=REPO_ROOT)
         self._raster = SvgRaster(REPO_ROOT)
 
     def preflight(self) -> str | None:
         """The reason this run cannot proceed, checked BEFORE the minutes-long seed."""
-        if "tui" in self._shots and (blocked := self._raster.preflight()) is not None:
+        if blocked := self._raster.preflight():
             return blocked
         if "webapp" in self._shots:
+            if not features.check("webp"):
+                return "The landing screenshots require Pillow with WebP support."
             return self._daemon.preflight()
         return None
 
@@ -102,8 +107,7 @@ class CaptureRun:
             self._daemon.start(webapp="webapp" in self._shots)
             if "tui" in self._shots and not await self._tui(fleet):
                 failed.append("tui")
-            if "webapp" in self._shots and self._daemon.shoot() != 0:
-                print("webapp_shots.mjs failed", file=sys.stderr)
+            if "webapp" in self._shots and not self._webapp():
                 failed.append("webapp")
         finally:
             self._daemon.stop()
@@ -160,6 +164,22 @@ class CaptureRun:
         # the daemon as-is, and its cool-off would outlive the run.
         paths.quota_state_path().unlink(missing_ok=True)
         return fleet
+
+    def _webapp(self) -> bool:
+        """Never let a partial browser run replace published images with raw PNGs."""
+        with TemporaryDirectory(dir=SANDBOX.root) as scratch:
+            raw = Path(scratch)
+            if self._daemon.shoot(raw) != 0:
+                print("webapp_shots.mjs failed", file=sys.stderr)
+                return False
+            publish_landing(raw, OUT_DIR.parent / "landing")
+            framer = WindowFramer.build()
+            # This directory contains only this run's shots. An offline diagram
+            # skip therefore leaves both the previous frame and WebPs intact.
+            for png in sorted(raw.glob("webapp-*.png")):
+                with Image.open(png) as image:
+                    save_framed(framer.frame(image), OUT_DIR / png.name)
+        return True
 
     async def _tui(self, fleet: Fleet | None) -> bool:
         """Every TUI shot, rasterized and framed. ``False`` if any failed."""

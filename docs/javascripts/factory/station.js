@@ -1,4 +1,5 @@
 import * as THREE from "../vendor/three.module.js";
+import { grain } from "./finishes.js";
 import { PALETTE } from "./palette.js";
 import { cylinder, discStack, instanced, material, roundedBox, setShadows, torus } from "./parts.js";
 
@@ -9,10 +10,11 @@ export function buildStation() {
   const station = new THREE.Group();
   station.name = "station";
   station.position.set(0, 0.35, 0);
-  const shell = material(0xb7b4af, 0.5, 0.32);
-  const graphite = material(0x282726, 0.5, 0.48);
-  const steel = material(0x958a7c, 0.78, 0.34);
-  const windingSteel = material(0x958a7c, 0.72, 0.46);
+  const shell = material(0x898a8b, 0.6, 0.54);
+  const graphite = material(0x222222, 0.58, 0.39);
+  const steel = material(0xc9cbcc, 0.9, 0.36);
+  const windingSteel = material(0xc88051, 0.86, 0.39);
+  shell.roughnessMap = steel.roughnessMap = grain;
 
   const coilEmitters = [];
   const coilIndicators = [];
@@ -49,16 +51,17 @@ function buildPillar(side, { shell, graphite, steel, windingSteel }) {
   add(roundedBox(1.85, 0.3, 1.7, 0.12, graphite, 2), -2.22);
   add(roundedBox(1.45, 2.15, 1.35, 0.18, shell, 2), -0.995);
   pillar.add(discStack([
-    [0.75, 0.22, 0.19, graphite], [0.65, 0.2, 0.4, shell],
-    [0.39, 2.2, 1.6, graphite], [0.54, 0.16, 2.76, shell],
-    [0.27, 0.24, 2.94, steel],
+    [0.75, 0.22, 0.19, graphite], [0.66, 0.065, 0.33, steel],
+    [0.58, 0.1, 0.405, graphite], [0.55, 0.08, 0.49, steel],
+    [0.43, 2.2, 1.6, graphite], [0.54, 0.09, 2.72, steel],
+    [0.49, 0.13, 2.82, graphite], [0.36, 0.23, 2.96, steel],
   ], 40));
 
   // The windings are the coil's structure and sit at the centre of the
   // shot: rounder rings (64 segments) and a satin rather than polished
   // finish, so under motion they read as grooves instead of a flicker of
   // sub-pixel highlights that no amount of antialiasing can hold still.
-  const windings = instanced(torus(0.46, 0.03, 10, 64), windingSteel, 18, (pose, index) => {
+  const windings = instanced(torus(0.46, 0.039, 6, 64), windingSteel, 18, (pose, index) => {
     pose.rotation.x = Math.PI / 2;
     pose.position.y = 0.63 + index * 0.115;
   });
@@ -67,18 +70,23 @@ function buildPillar(side, { shell, graphite, steel, windingSteel }) {
   // Five indicator bands light bottom to top as the coil charges. Each has
   // its own material because each glows to its own level.
   pillar.userData.bands = Array.from({ length: 5 }, (_, index) => {
-    const band = add(new THREE.Mesh(torus(0.48, 0.022, 10, 64), material(PALETTE.softWhite, 0.1, 0.4, PALETTE.warmWhite, 0.12)), 0.7 + index * 0.44);
+    const band = add(new THREE.Mesh(torus(0.485, 0.021, 6, 48), material(0x363432, 0.45, 0.4, PALETTE.warmWhite, 0.12)), 0.6875 + index * 0.46);
     band.rotation.x = Math.PI / 2;
     return band;
   });
-  add(new THREE.Mesh(torus(0.61, 0.17, 12, 48), shell), 3.18, "coil-crown").rotation.x = Math.PI / 2;
+  add(new THREE.Mesh(torus(0.61, 0.155, 16, 64), steel), 3.18, "coil-crown").rotation.x = Math.PI / 2;
   add(new THREE.Mesh(cylinder(0.46, 0.46, 0.1, 40), graphite), 3.18);
+  add(new THREE.Mesh(torus(0.32, 0.032, 6, 40), windingSteel), 3.23).rotation.x = Math.PI / 2;
+  add(new THREE.Mesh(cylinder(0.16, 0.19, 0.08, 24), steel), 3.24);
   const collar = add(new THREE.Mesh(cylinder(0.07, 0.1, 0.22, 20), steel), 3.18);
   collar.rotation.z = Math.PI / 2;
   collar.position.x = -side * 0.76;
   const emitter = add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), material(PALETTE.softWhite, 0.15, 0.3, PALETTE.warmWhite, 0.8)), 3.18, "coil-emitter");
   emitter.position.x = -side * 0.88;
   setShadows(pillar);
+  // The solid core already casts the winding silhouette at shadow-map scale.
+  windings.castShadow = false;
+  for (const band of pillar.userData.bands) band.castShadow = false;
   return pillar;
 }
 
@@ -87,9 +95,10 @@ function buildPillar(side, { shell, graphite, steel, windingSteel }) {
 // screen, nothing that moves and nothing to catch the eye: the message
 // pipes dock on its outward face and that is its whole job in the shot.
 function buildConsole(station) {
-  const shell = material(0x96938d, 0.55, 0.4);
+  const shell = material(0x777879, 0.62, 0.5);
   const dark = material(0x242322, 0.45, 0.48);
   const steel = material(0xb6b4b1, 0.75, 0.3);
+  shell.roughnessMap = grain;
   const terminal = new THREE.Group();
   terminal.name = "orchestration-console";
   terminal.scale.setScalar(0.8);
@@ -135,7 +144,7 @@ function buildMessagePipes(station, terminal, steel) {
   const outlet = new THREE.Vector3(-0.25, -0.6, 0.7).applyMatrix4(terminal.matrix);
   const outward = new THREE.Vector3(0, 0, 1).applyQuaternion(terminal.quaternion);
   // Clear walls use alpha rather than a separate transmission render pass.
-  const glass = new THREE.MeshStandardMaterial({ color: 0xe3ddd2, metalness: 0.12, roughness: 0.16, transparent: true, opacity: 0.2, depthWrite: false });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x8e9193, metalness: 0.42, roughness: 0.15, transparent: true, opacity: 0.24, depthWrite: false });
   const routes = {
     inbound: [[12, -0.35, 2], [9, -0.35, 3.4], [7.2, -0.45, 4.8], [6.6, inlet.y, 4.7], inlet.clone().addScaledVector(outward, 0.6).toArray(), inlet.toArray()],
     outbound: [outlet.toArray(), outlet.clone().addScaledVector(outward, 0.65).toArray(), [6.6, outlet.y - 0.1, 5.45], [8, -0.85, 5.1], [10, -0.85, 4.4], [13, -0.85, 3.5]],

@@ -22,30 +22,56 @@
  * `surface-header` band and the body is a `sunken` well (design-system §4.3:
  * code blocks recess), which reads in both themes and on a raised card too.
  *
+ * GROVE DELTA 4 — LaTeX renders as math, by upstream's own recipe: `remark-math`
+ * parses `$…$` and `$$…$$`, `rehype-katex` draws them, and `mathPreprocess`
+ * first rewrites the `\(…\)` / `\[…\]` forms models also emit and escapes
+ * currency (`$5`) so a price is not read as an opening delimiter.
+ *
  * Everything else is upstream's.
  */
 
 import "@assistant-ui/react-markdown/styles/dot.css";
+import "katex/dist/katex.min.css";
 
 import { useAuiState } from "@assistant-ui/react";
 import {
   type CodeHeaderProps,
   MarkdownTextPrimitive,
   type SyntaxHighlighterProps,
+  escapeCurrencyDollars,
+  normalizeMathDelimiters,
   unstable_memoizeMarkdownComponents as memoizeMarkdownComponents,
   useIsMarkdownCodeBlock,
 } from "@assistant-ui/react-markdown";
+import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import { type FC, type ReactNode, Suspense, lazy, memo, useState } from "react";
 import { CheckIcon, CodeIcon, CopyIcon, WorkflowIcon } from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
 import { cn } from "@/lib/utils";
 
+/**
+ * Normalizes a reply's math to the dollar delimiters `remark-math` parses.
+ *
+ * @param text - The accumulated Markdown source of one message part
+ * @returns The source with bracket and tag delimiters rewritten and currency
+ *   dollars escaped; code spans and fences are left as written
+ */
+export const mathPreprocess = (text: string): string =>
+  escapeCurrencyDollars(normalizeMathDelimiters(text));
+
+/** Module-level so the primitive's memo sees stable plugin lists. */
+const remarkPlugins = [remarkGfm, remarkMath];
+const rehypePlugins = [rehypeKatex];
+
 const MarkdownTextImpl = () => {
   return (
     <MarkdownTextPrimitive
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={remarkPlugins}
+      rehypePlugins={rehypePlugins}
+      preprocess={mathPreprocess}
       className="aui-md"
       components={defaultComponents}
       componentsByLanguage={componentsByLanguage}

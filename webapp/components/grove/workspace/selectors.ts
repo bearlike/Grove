@@ -140,6 +140,7 @@ export const PANEL_TAB_VALUES = [
   "files",
   "info",
   "controls",
+  "notes",
 ] as const;
 
 /** The built-in work-panel surfaces. */

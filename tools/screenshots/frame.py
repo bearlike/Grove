@@ -229,10 +229,9 @@ class FrameStyle(BaseModel):
 
     canvas_width: int = Field(default=1920, ge=16)
     canvas_height: int = Field(default=1080, ge=9)
-    """Full HD, 16:9. Every capture feeding this is shot at twice its published
-    size (a 1600x900 viewport at `deviceScaleFactor: 2`, a 1629x928 terminal
-    rasterized at 2x), so the window is always DOWNsampled into the frame, which
-    is the direction that stays sharp. The canvas was 2400x1350 and that bought
+    """Full HD, 16:9. Desktop captures are sampled at 3x or higher and
+    terminals at 2x, so the window is downsampled into the frame. Landing
+    WebPs bypass this compositor entirely. The canvas was 2400x1350 and that bought
     nothing a reader could see: the theme caps content at 960px, and the extra
     56% of area cost roughly a megabyte per screenshot."""
 

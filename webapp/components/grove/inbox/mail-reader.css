@@ -1,0 +1,228 @@
+/* The reader pane. Tokens and shared atoms are in app/globals.css.
+ * The thread fills the pane. One text edge: subject, sender, body, decision,
+ * files and Reply all start one avatar column in from the pane margin, and
+ * everything ends on the right margin. */
+
+.mail-reader {
+  /* A letter's avatar is Gmail's size, so the reader's avatar column and text edge follow it. */
+  --mail-avatar: 2.5rem;
+  --mail-edge: calc(var(--mail-avatar) + var(--mail-gap));
+  container-type: inline-size;
+  flex-direction: row;
+}
+.mail-reader-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Toolbar: the first icon centres on the avatar column below it. */
+.mail-toolbar {
+  gap: 0.25rem;
+  padding-inline: calc(var(--mail-pad) + (var(--mail-avatar) - var(--mail-control)) / 2) var(--mail-pad);
+}
+.mail-toolbar [aria-pressed="true"] {
+  color: var(--content-primary);
+}
+.mail-toolbar [aria-pressed="true"] svg,
+.mail-star-btn[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.mail-reader-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mail-reader-stack {
+  padding: var(--mail-pad);
+}
+.mail-reader-subject {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0 0.5rem var(--mail-edge);
+}
+
+/* Gmail's thread. Every letter is a row with one head: the avatar in its
+   column, the name on the text edge, the date and star on the right. A folded
+   letter shows its preview where an open one shows its to line. */
+.mail-letter {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  /* Gmail's room around a letter, folded or open. */
+  padding-block: 1.5rem;
+  overflow-wrap: anywhere;
+}
+:is(.mail-letter, .mail-older-band) + :is(.mail-letter, .mail-older-band) {
+  border-top: var(--mail-hair);
+}
+.mail-letter[data-expanded="true"] {
+  display: grid;
+  grid-template-columns: var(--mail-avatar) minmax(0, 1fr);
+  column-gap: var(--mail-gap);
+}
+.mail-letter[data-expanded="true"] > :not(.mail-letter-avatar) {
+  grid-column: 2;
+  min-width: 0;
+}
+.mail-letter-closed-btn,
+.mail-older-toggle {
+  display: grid;
+  flex: 1;
+  grid-template-columns: var(--mail-avatar) minmax(0, 1fr);
+  column-gap: var(--mail-gap);
+  min-width: 0;
+  text-align: start;
+  cursor: pointer;
+}
+/* A long thread folds its middle behind one count, in the avatar column. */
+.mail-older-band {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: calc(var(--mail-control) + 0.5rem);
+  color: var(--content-secondary);
+}
+.mail-older-toggle {
+  align-items: center;
+  align-self: stretch;
+}
+.mail-older-toggle:hover {
+  color: var(--content-primary);
+}
+.mail-older-count {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding-inline: 0.25rem;
+  border-radius: 9999px;
+  background-color: var(--mail-wash);
+}
+.mail-letter-head,
+.mail-letter-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mail-letter-head {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.mail-letter-head-actions {
+  flex: none;
+  gap: 0.25rem;
+}
+.mail-letter-body {
+  margin-top: var(--mail-gap);
+}
+/* A letter's own headings rank under the subject and step down to the body's size. */
+.mail-prose :is(.aui-md-h1, .aui-md-h2) {
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
+}
+.mail-prose :is(.aui-md-h3, .aui-md-h4) {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+}
+.mail-prose[data-folded="true"] .mail-prose-viewport {
+  max-height: min(26rem, 48dvh);
+  overflow: clip;
+  mask-image: linear-gradient(black 85%, transparent);
+}
+.mail-ellipsis-btn {
+  min-width: var(--mail-control);
+  margin-top: 0.5rem;
+  padding: 0 0.5rem;
+  border-radius: var(--mail-radius);
+  background-color: var(--mail-wash);
+  color: var(--content-secondary);
+}
+.mail-ellipsis-btn:hover {
+  color: var(--content-primary);
+}
+
+/* Details: a column docked to the reader's right edge, on the same surface. */
+.mail-details-panel {
+  display: flex;
+  flex: 0 0 clamp(16rem, 28cqi, 22rem);
+  flex-direction: column;
+  min-width: 0;
+  border-left: var(--shell-hairline) solid var(--border);
+}
+.mail-details-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* More room above a title than under it, so a title belongs to its rows. */
+.mail-details-section {
+  padding: var(--mail-pad) var(--mail-pad) var(--mail-gap);
+}
+.mail-details-section + .mail-details-section {
+  border-top: var(--mail-hair);
+}
+.mail-details-title,
+.mail-details-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mail-details-title {
+  padding-bottom: 0.25rem;
+}
+/* Only a row a person can press grows to the touch height. */
+.mail-details-row {
+  width: 100%;
+  min-height: 2rem;
+  text-align: start;
+}
+button.mail-details-row {
+  min-height: var(--mail-control);
+}
+.mail-details-row > dt {
+  flex: 0 0 5rem;
+  color: var(--content-tertiary);
+}
+.mail-details-row > dd {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+button.mail-details-row:hover {
+  color: var(--content-primary);
+}
+
+/* No room for two columns: Details takes the pane until it is closed. */
+@container (width < 46rem) {
+  .mail-reader[data-details="true"] .mail-reader-main {
+    display: none;
+  }
+  .mail-details-panel {
+    flex: 1;
+    border-left: 0;
+  }
+}
+@container (width < 30rem) {
+  .mail-toolbar {
+    padding-inline: 0.25rem;
+    gap: 0;
+  }
+  /* Reply stays under the thread and in the letter's menu. */
+  .mail-toolbar :is(.mail-toolbar-pos, .mail-toolbar-sep, .mail-toolbar-session span, .mail-page-nav),
+  .mail-letter-head-reply {
+    display: none;
+  }
+}

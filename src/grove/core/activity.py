@@ -564,7 +564,13 @@ class ActivityService:
         # parallel dicts fed by three separate reads until the cost was
         # measured; ``_SpineFacts`` carries that measurement.
         self._spine_cache: dict[
-            str, tuple[tuple[object, ...], SpineFactsCache, _SpineFacts | None]
+            str,
+            tuple[
+                tuple[object, ...],
+                tuple[object, ...] | None,
+                SpineFactsCache,
+                _SpineFacts | None,
+            ],
         ] = {}
         self._spine_lock = Lock()
         self._projection_lock = RLock()
@@ -1844,11 +1850,6 @@ class ActivityService:
         vanished file, a remote timeout) degrades to ``None`` for the whole
         triple — never a fabricated zero, a folded total or a 0 ms average.
         """
-        try:
-            messages = adapter.read_messages(cwd, session_id)
-        except Exception as exc:  # best-effort: never break the snapshot
-            logger.debug("activity spine read_messages({}) failed: {}", session_id, exc)
-            return None
         identity = (
             type(adapter),
             str(cwd),
@@ -1856,15 +1857,29 @@ class ActivityService:
             config_dir_override("CODEX_HOME"),
             config_dir_override("XDG_DATA_HOME"),
         )
+        sig_fn = getattr(adapter, "session_signature", None)
+        sig = sig_fn(session_id) if callable(sig_fn) else None
+        if sig is not None:
+            with self._spine_lock:
+                cached = self._spine_cache.get(session_id)
+                if cached is not None and cached[0] == identity and cached[1] == sig:
+                    return cached[3]
+        try:
+            messages = adapter.read_messages(cwd, session_id)
+        except Exception as exc:  # best-effort: never break the snapshot
+            logger.debug("activity spine read_messages({}) failed: {}", session_id, exc)
+            return None
         with self._spine_lock:
             cached = self._spine_cache.get(session_id)
             reducer, previous = (
-                (cached[1], cached[2])
+                (cached[2], cached[3])
                 if cached is not None and cached[0] == identity
                 else (SpineFactsCache(), None)
             )
             current = reducer.facts(messages)
             if previous is not None and previous.duration is current.duration:
+                if sig is not None:
+                    self._spine_cache[session_id] = (identity, sig, reducer, previous)
                 return previous
             facts = _SpineFacts(
                 duration=current.duration,
@@ -1873,7 +1888,7 @@ class ActivityService:
                 compactions=current.compactions,
                 last_edit_path=current.last_edit_path,
             )
-            self._spine_cache[session_id] = (identity, reducer, facts)
+            self._spine_cache[session_id] = (identity, sig, reducer, facts)
             return facts
 
     @staticmethod
@@ -1961,12 +1976,14 @@ class ActivityService:
     def _question_resolved(
         adapter: AgentAdapter, worktree: Path, session_id: str, tool_use_id: str
     ) -> bool:
-        """Whether the transcript already carries a resolving result for ``tool_use_id``.
+        """Whether the transcript already resolved or moved past ``tool_use_id``.
 
         Native providers can flush the question before its answer; unrelated
         subagent activity must not turn question presence into resolution.
-        Empty and cancelled results still resolve the call. A failed read
-        cannot confirm resolution, so the capture remains pending.
+        Empty and cancelled results still resolve the call, as does a later
+        main-thread user or assistant message (e.g. a resumed session that
+        branched past an abandoned ask and will never write its tool_result).
+        A failed read cannot confirm resolution, so the capture remains pending.
         """
         try:
             messages = adapter.read_messages(worktree, session_id)
@@ -1975,7 +1992,20 @@ class ActivityService:
                 "activity question-resolution read_messages({}) failed: {}", session_id, exc
             )
             return False
-        return tool_use_id in tool_outcomes(messages)
+        if tool_use_id in tool_outcomes(messages):
+            return True
+        seen_ask = False
+        for message in messages:
+            if message.is_sidechain:
+                continue
+            if seen_ask and message.role in ("user", "assistant"):
+                return True
+            if message.role == "assistant" and any(
+                block.type == "tool_use" and block.tool_use_id == tool_use_id
+                for block in message.content
+            ):
+                seen_ask = True
+        return False
 
     def _history_store(self) -> WorkspaceHistoryStore:
         """The durable claim record, built on first use."""

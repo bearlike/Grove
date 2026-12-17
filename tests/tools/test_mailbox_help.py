@@ -36,6 +36,10 @@ def test_the_server_instructions_state_the_receipt_and_trust_limits() -> None:
     assert "never that a model read" in SERVER_INSTRUCTIONS
     assert "never consent" in SERVER_INSTRUCTIONS
     assert "interactive terminal" in SERVER_INSTRUCTIONS
+    assert "owner_id" in SERVER_INSTRUCTIONS
+    assert "grove_attach_artifact" in SERVER_INSTRUCTIONS
+    assert "inbox.artifacts" in SERVER_INSTRUCTIONS
+    assert "invalid_reference" in SERVER_INSTRUCTIONS
 
 
 def test_marketplace_description_does_not_publish_a_stale_skill_count() -> None:

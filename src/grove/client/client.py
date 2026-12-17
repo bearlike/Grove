@@ -30,7 +30,11 @@ import httpx
 from grove.client.backend import BackendConfig
 from grove.client.errors import NeedsPairingError, ProtocolError, TransportError
 from grove.client.transport import LocalTransport, Transport, UrlTransport
-from grove.core.contracts.activity import DashboardEvent, DashboardSnapshotView
+from grove.core.contracts.activity import (
+    DashboardEvent,
+    DashboardSnapshotView,
+    WorkspaceActivityView,
+)
 from grove.core.contracts.agents import AgentSummaryView
 from grove.core.contracts.branch_info import BranchInfo
 from grove.core.contracts.diagrams import (
@@ -56,6 +60,7 @@ from grove.core.contracts.mailboxes import (
 from grove.core.contracts.phase import PhaseView
 from grove.core.contracts.requests import CreateWorkspaceRequest
 from grove.core.contracts.sessions import (
+    SessionControlsView,
     SessionDetailView,
     SessionQueryView,
     SessionSummaryView,
@@ -375,6 +380,23 @@ class GroveClient:
         )
         return WorkspaceStateView.model_validate(body)
 
+    async def fork(self, ws_id: str, *, agent_name: str | None = None) -> WorkspaceStateView:
+        """Fork a workspace's conversation into a new workspace.
+
+        Args:
+            ws_id: The workspace to fork.
+            agent_name: The agent the copy runs; ``None`` keeps the source's own.
+
+        Returns:
+            The NEW workspace, once it is provisioned.
+        """
+        body = await self._post(
+            f"/workspaces/{ws_id}/fork",
+            json_payload={"agent_name": agent_name},
+            timeout=self._LIFECYCLE_TIMEOUT_S,
+        )
+        return WorkspaceStateView.model_validate(body)
+
     async def send_keys(self, ws_id: str, key: SendKey) -> None:
         """Deliver one named key; the daemon alone resolves its terminal target."""
         await self._post(
@@ -545,9 +567,14 @@ class GroveClient:
         body = await self._post("/watches", json_payload=request.model_dump(mode="json"))
         return WatchView.model_validate(body)
 
-    async def list_watches(self) -> WatchList:
-        """Every watch this host holds, live and recently settled."""
-        body = await self._get("/watches")
+    async def list_watches(self, workspace_id: str | None = None) -> WatchList:
+        """Every watch this host holds, live and recently settled.
+
+        With ``workspace_id``, only the watches that call back into that
+        workspace, read from whichever host of a federation holds it.
+        """
+        params = {"workspace": workspace_id} if workspace_id else None
+        body = await self._get("/watches", params=params)
         return WatchList.model_validate(body)
 
     async def fire_trigger(self, request: TriggerFireRequest) -> TriggerFireView:
@@ -754,6 +781,45 @@ class GroveClient:
             params["last"] = str(last)
         body = await self._get(f"/sessions/{session_id}/queries", params=params)
         return [SessionQueryView.model_validate(item) for item in body]
+
+    async def workspace_activity(self, ws_id: str) -> WorkspaceActivityView:
+        """One workspace's row of the fleet: its sessions, git counts and phase."""
+        body = await self._get(f"/workspaces/{ws_id}/activity")
+        return WorkspaceActivityView.model_validate(body)
+
+    async def workspace_session_turns(
+        self, ws_id: str, session_id: str, *, last: int | None = None
+    ) -> SessionDetailView:
+        """A workspace session's conversation, oldest first.
+
+        Args:
+            ws_id: The workspace the session belongs to.
+            session_id: The full session id, as the activity row names it.
+            last: Keep only this many turns from the tail; ``None`` keeps all.
+
+        Returns:
+            The session's row and its turns.
+        """
+        params = {"last": str(last)} if last is not None else None
+        body = await self._get(f"/workspaces/{ws_id}/sessions/{session_id}/turns", params=params)
+        return SessionDetailView.model_validate(body)
+
+    async def session_controls(self, ws_id: str) -> SessionControlsView:
+        """What a session can be sent: commands, skills and its model catalog."""
+        body = await self._get(f"/workspaces/{ws_id}/controls")
+        return SessionControlsView.model_validate(body)
+
+    async def invoke_control(self, ws_id: str, name: str) -> None:
+        """Trigger one named control; returns once the session has it."""
+        await self._post(
+            f"/workspaces/{ws_id}/controls/invoke", json_payload={"name": name}, expect_204=True
+        )
+
+    async def switch_model(self, ws_id: str, model: str) -> None:
+        """Switch the running session's model; the id is forwarded verbatim."""
+        await self._post(
+            f"/workspaces/{ws_id}/controls/model", json_payload={"model": model}, expect_204=True
+        )
 
     async def remap_session(self, ws_id: str, session_ref: str) -> WorkspaceStateView:
         """Pin an existing agent session as the workspace's tracked primary.

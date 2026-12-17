@@ -28,6 +28,12 @@ The web dashboard puts the same fleet on any device, beside the terminal UI and 
     </div>
     <div class="swiper-slide">
       <figure>
+        <img loading="lazy" src="../img/screenshots/webapp-inbox.png" alt="Grove Inbox showing a dark conversation list with category tabs, labels and attachment pills beside an open agent thread on a light reading sheet with an inline rollout question and file previews" />
+        <figcaption>Inbox. Answer agent mail, inline questions and attached files on your schedule.</figcaption>
+      </figure>
+    </div>
+    <div class="swiper-slide">
+      <figure>
         <img loading="lazy" src="../img/screenshots/webapp-usage.png" alt="Grove's usage audit: a coverage bar naming each indexed source, tiles for sessions, turns, tool calls, files changed, projects and accounts, a daily token heatmap, and a weekly mix chart split by agent">
         <figcaption>Coverage, the headline tiles, a year of daily tokens, and the subscription windows.</figcaption>
       </figure>
@@ -55,12 +61,12 @@ The landing route is a composer, not a dashboard ([`launch-surface.tsx`](repo:we
 
 ## The tour
 
-The first visit opens a guided tour of thirteen stops ([`onboarding/`](repo:webapp/components/grove/onboarding/steps.ts)), once per browser.
+The [guided tour](repo:webapp/components/grove/onboarding/steps.ts) opens once per browser on your first visit.
 
-- It walks the composer (typing a sample brief and opening the project and agent menus), annotation with a sample photo, then a fictional **Sample ·** workspace served in your browser with tickets, artifacts and a diagram, then the rail.
-- It ends on the Fleet board, drawn with sample cards that move between phases by themselves.
+- It walks the composer as a sample brief is typed and the project and agent menus open, annotation with a sample photo, a fictional **Sample ·** workspace served in your browser with tickets, artifacts and a diagram, then **Inbox** with a sample decision thread and file previews, and finally the rail.
+- On the Fleet board, sample cards move between phases. The final step links to [Grove Issues on GitHub](https://github.com/bearlike/Grove/issues) for bug reports and feature requests.
 - The sample vanishes when the tour closes and nothing it typed is ever sent.
-- **Take the tour** sits under the composer and in the account menu. ++arrow-left++ and ++arrow-right++ move, ++escape++ leaves.
+- **Take the tour** lives in the account menu. ++arrow-left++ and ++arrow-right++ move, ++escape++ leaves.
 
 ## The rail and the fleet
 
@@ -69,7 +75,7 @@ A collapsible rail ([`app-sidebar.tsx`](repo:webapp/components/grove/shell/app-s
 - The rail holds **New workspace**, search, a filter, then every workspace as one flat list by recency, each row an agent mark, title, `project · branch` and one glyph for what is most urgent. ++bracket-left++ hides it.
 - The filter ([`fleet-filter.tsx`](repo:webapp/components/grove/fleet/fleet-filter.tsx)) is shared by rail and grid. **Needs attention**, agent state and project, each with a live count.
 - Each card ([`workspace-card.tsx`](repo:webapp/components/grove/fleet/workspace-card.tsx)) says what this is, what is happening and how much it has done, with an attention badge when it needs you.
-- Below the list sit **Fleet**, **Usage** and the account menu with **Sessions**, **Gallery**, the theme toggle and sign out.
+- Below the list sit **Inbox** (with an unread count for agent mail at `/inbox`, see [Inbox](features-inbox.md)), **Fleet**, **Usage** and the account menu with **Sessions**, **Gallery**, the theme toggle and sign out.
 
 ## Creating a workspace
 
@@ -93,10 +99,13 @@ Three zones. The rail, the transcript, and a work panel ([`work-panel.tsx`](repo
 | **Info** | Task progress, tickets with their phases, [artifacts](features-artifacts.md), activity metrics, identity, timeline, and the lifecycle actions. |
 | **Controls** | The model switch, a copyable attach command, a public share link, and the agent's slash commands, skills and MCP servers. |
 | **Diagram** | One `.drawio` file in draw.io, editable while collaboration is active. See [Diagram collaboration](features-diagrams.md). |
+| **Notes** | Your own sticky notes on the session: Markdown, with files you attach or paste and preview in place. Click a note to edit it. |
 
 - The header ([`shell-header.tsx`](repo:webapp/components/grove/shell/shell-header.tsx)) carries the title, live status, **Interrupt** while it runs, and the pane switcher. Wide windows split, narrow ones open transcript first.
 - **Pause**, **Resume**, **Respawn** and **Kill** live on the Info tab.
 - The share link needs no login, reads the transcript read only until it expires or you revoke it, and takes a passcode.
+- **Writing a note.** "Write a note..." opens a new one, and a click on any note's text edits it in place. There is no Save: a note is saved when you pause, and Escape, Cmd/Ctrl+Enter, "Done" or a click elsewhere closes it. The editor colours the Markdown as you type. A long note shows its first lines with "Show more", and one note is open in full at a time. A note left empty is removed. Each note keeps one of six soft background colours, so neighbours are easy to tell apart. A task item (`- [ ]`) ticks with a click, without opening the note. Attach, copy and delete are behind the note's "..." button, and a delete offers Undo for a few seconds.
+- Notes are yours, not the agent's. They live in Grove's own state on the host you are signed in to, outside the workspace, and a share link never shows them. On a [federation](features-federation.md) they stay on the hub even when the session runs on a node. `grove notes` reads the same notes from a terminal, see the [CLI](use-cli.md).
 
 ## Steering the agent
 

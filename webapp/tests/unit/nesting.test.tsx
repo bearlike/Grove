@@ -28,18 +28,16 @@ describe("NestLevel — the one depth mechanism the tool-call tree recurses thro
     expect(markup).toContain(">2<");
   });
 
-  it("indents and connects a level with the same geometry every time — never optional", () => {
+  it("indents a level with the same geometry every time, and draws no guide line", () => {
     const markup = renderToStaticMarkup(
       <NestLevel>
         <span>child</span>
       </NestLevel>,
     );
-    // Indentation, the connector and the ambient type step all ride the SAME
-    // wrapper, so the relationship reads even with any one of them removed —
-    // design-system §4.7's "never the sole carrier" rule, extended to depth.
+    // The indent and the ambient type step ride the SAME wrapper. The indent
+    // is the whole cue: a hairline beside the steps read as clutter.
     expect(markup).toContain("pl-3");
-    expect(markup).toContain("border-l");
-    expect(markup).toContain("border-border");
+    expect(markup).not.toContain("border-l");
     expect(markup).toContain("text-xs");
   });
 

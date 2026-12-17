@@ -245,6 +245,17 @@ function useStreamTransport(): ActivityStream {
           void queryClient.invalidateQueries({ queryKey: groveKeys.catalog() });
           void queryClient.invalidateQueries({ queryKey: groveKeys.gallery() });
           return;
+        case "mailbox_changed": {
+          // SessionView has no mailbox user_id, so invalidate whenever any inbox query has an active observer.
+          const mounted = queryClient
+            .getQueryCache()
+            .findAll({ queryKey: groveKeys.inbox })
+            .some((query) => query.getObserversCount() > 0);
+          if (mounted) {
+            void queryClient.invalidateQueries({ queryKey: groveKeys.inbox });
+          }
+          return;
+        }
         case "refetch":
           invalidateSoon();
           return;

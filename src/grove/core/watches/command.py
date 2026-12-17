@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Final
 
 from grove.core.contracts.watches import CommandPredicate, WatchOutcome
-from grove.core.errors import CapabilityUnavailable, PaneNotFound
+from grove.core.errors import CapabilityUnavailable, PaneNotFound, WatchUnobservable
 from grove.core.watches.watcher import Watcher
 from grove.core.workspace import WorkspaceState
 from grove.core.workspace_runtime import RemoteRuntime, WorkspaceRuntime
@@ -45,6 +45,21 @@ class CommandWatcher(Watcher[CommandPredicate]):
     ) -> None:
         self._workspace_lookup = workspace_lookup
         self._runtime_for = runtime_for
+
+    def admit(self, predicate: CommandPredicate) -> None:
+        """Refuse a command for a workspace this daemon does not hold.
+
+        A watch is registered on its recipient's host, so in a federation that
+        can be a different host from the workspace the command names. Admitted,
+        it settled at the first probe as "no longer exists", which is false of
+        a workspace that is running on another host.
+        """
+        if self._workspace_lookup(predicate.workspace_id) is None:
+            raise WatchUnobservable(
+                f"this daemon does not hold workspace {predicate.workspace_id}, and a command "
+                "watch runs in the workspace it names. Register it for a recipient on the host "
+                "that holds that workspace, or watch for yourself and mail the result."
+            )
 
     def observe(self, predicate: CommandPredicate, now: datetime) -> WatchOutcome | None:
         """Run one bounded command observation, or wait for its expected status."""

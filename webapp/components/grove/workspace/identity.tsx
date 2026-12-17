@@ -8,7 +8,7 @@ import { CardField, CardFields, PanelSection } from "@/components/grove/card";
 import { Explain } from "@/components/grove/glossary";
 import { Badge } from "@/components/ui/badge";
 import { baseBranchOf } from "@/lib/grove/adapters";
-import { NodeLabel } from "@/components/grove/entity";
+import { NodeLabel, ProjectLabel } from "@/components/grove/entity";
 import { useWhoami } from "@/lib/grove/hooks";
 import {
   runtimeGlossaryTerm,
@@ -38,16 +38,20 @@ import type { WorkspaceStateView } from "@/lib/grove/api";
 export function WorkspaceIdentityCard({
   state,
   node = null,
+  nodeIsHost = false,
 }: {
   state: WorkspaceStateView;
   /** The node it runs on, when the fleet spans more than one; `null` says nothing. */
   node?: string | null;
+  nodeIsHost?: boolean;
 }) {
   const RuntimeIcon = runtimeGlyph(state.runtime);
   const runtimeDefault =
     state.runtime === "container" && state.runtime_default_config;
   const statusTerm = statusGlossaryTerm(state.status);
   const base = baseBranchOf(state);
+  // The repository's directory name, which is the name the daemon gives a project.
+  const project = state.repo_root.split("/").filter(Boolean).pop() ?? state.repo_root;
   const whoami = useWhoami();
   const langfuseHost = whoami.data?.langfuse_host;
   const langfuseProjectId = whoami.data?.langfuse_project_id;
@@ -66,6 +70,9 @@ export function WorkspaceIdentityCard({
       data-testid="workspace-identity-card"
     >
       <CardFields className="gap-x-4 gap-y-2">
+        <CardField label="Project">
+          <ProjectLabel name={project} />
+        </CardField>
         <CardField label="Status">
           <Badge
             variant={statusTone(state.status)}
@@ -81,7 +88,7 @@ export function WorkspaceIdentityCard({
         </CardField>
         {node ? (
           <CardField label="Node">
-            <NodeLabel name={node} />
+            <NodeLabel name={node} host={nodeIsHost} />
           </CardField>
         ) : null}
         <CardField label="Runtime">
