@@ -6,7 +6,17 @@ body:has(.grove-landing) #mewbo-fab { display: none; }
 body:has(.grove-landing) { --header-height: 0px; background: #050505; }
 body:has(.grove-landing) #inner-body { background: #050505; }
 html:has(.grove-landing) { scrollbar-gutter: auto; }
-.grove-landing, .grove-overview {
+/* The app slot scrolls independently of the document. Keep anchor targets below its sticky bar. */
+.ms-app-main:has(.grove-landing) {
+  --bar-height: max(64px, 4.4rem);
+  --nav-width: 1280px;
+  --nav-size: 0.9rem;
+  --nav-muted: #9398a2;
+  --nav-surface: #08090a;
+  scroll-padding-top: calc(var(--bar-height) + 1rem);
+}
+.grove-landing__header, .grove-landing, .grove-overview {
+  --gutter: 5vw;
   --factory-night: #050505;
   --factory-ink: #f7f8f8;
   --primary: #e6e6e8;
@@ -14,42 +24,45 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
   --factory-muted: #a6a9b2;
   container-type: inline-size;
   /* The theme scales rem to 90%. Keep one readable UI size at every width. */
-  --ui-size: 1rem;
-  --body-size: clamp(1.08rem, 0.97rem + 0.16vw, 1.2rem);
-  --lead-size: clamp(1.12rem, 0.88rem + 0.44vw, 1.38rem);
-  --section-size: clamp(1.9rem, 1rem + 2.1vw, 3.5rem);
+  --ui-size: 1.04rem;
+  --body-size: clamp(1.11rem, 0.97rem + 0.56vw, 1.25rem);
+  --body-leading: calc(28 / 18);
+  --section-size: clamp(1.95rem, 1.5rem + 1.3vw, 2.25rem);
   --title-size: clamp(2.5rem, 1rem + 2.9vw, 4.5rem);
+  --heading-weight: 590;
+  --label-weight: 510;
   --control-height: max(44px, 3rem);
   --pill: 999px;
   background: var(--factory-night);
   color: var(--factory-ink);
   font-family: var(--font-sans);
   font-size: var(--body-size);
-  line-height: 1.55;
-  letter-spacing: -0.012em;
+  line-height: var(--body-leading);
+  letter-spacing: -0.006em;
   font-synthesis: none;
   overflow-wrap: anywhere;
 }
 .grove-landing__copy h1, .grove-overview h2 {
   margin: 0;
   font-size: var(--title-size);
-  font-weight: 600;
+  font-weight: var(--heading-weight);
   line-height: 1.06;
   letter-spacing: -0.05em;
   text-wrap: balance;
 }
 .grove-landing__copy p, .grove-overview p {
-  font-size: var(--lead-size);
-  line-height: 1.55;
+  font-size: var(--body-size);
+  line-height: var(--body-leading);
   color: var(--factory-muted);
   text-wrap: pretty;
 }
 .grove-landing {
-  --gutter: 5vw;
   --section-gap: clamp(1.15rem, 2.8svh, 2rem);
   position: relative;
   display: flex;
   flex-direction: column;
+  margin-top: calc(-1 * var(--bar-height));
+  padding-top: var(--bar-height);
   min-height: min(94svh, 64rem);
   isolation: isolate;
   overflow: hidden;
@@ -79,29 +92,45 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
   gap: 0.75rem;
 }
 .grove-landing__header {
-  position: relative;
-  z-index: 3;
+  position: sticky;
+  top: 0;
+  z-index: 5;
   justify-content: space-between;
   flex-wrap: wrap;
-  padding: clamp(1.2rem, 2vw, 2rem) var(--gutter);
+  min-height: var(--bar-height);
+  padding: 0.5rem max(var(--gutter), (100% - var(--nav-width)) / 2);
+  background: color-mix(in srgb, var(--nav-surface) 90%, transparent);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid #ffffff14;
 }
-.grove-landing__nav { flex-wrap: wrap; }
+.grove-landing__nav {
+  --ui-size: var(--nav-size);
+  --control-height: max(32px, 2.2rem);
+  flex-wrap: wrap;
+  font-size: var(--ui-size);
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+/* Keep the compact controls easy to tap without enlarging the visible pill. */
+.grove-landing__nav a { position: relative; }
+.grove-landing__nav a::after { content: ""; position: absolute; inset: -7px 0; }
 .grove-landing__header, .grove-landing__actions { overflow-wrap: normal; }
 .grove-landing__brand, .grove-landing__nav-link { white-space: nowrap; }
 .grove-landing__nav .ms-btn { flex-shrink: 0; }
 .grove-landing__actions .ms-btn { max-width: 100%; }
 .grove-landing__brand {
-  gap: 0.65rem;
+  gap: 0.5rem;
+  min-height: var(--control-height);
   color: var(--factory-ink);
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-size: 1.32rem;
+  font-weight: var(--heading-weight);
   letter-spacing: -0.045em;
   line-height: 1.2;
   text-decoration: none;
 }
-.grove-landing__brand img {
-  width: 2.1rem;
-  height: 2.1rem;
+.grove-landing__brand img, .grove-footer__brand img {
+  width: 1.67rem;
+  height: 1.67rem;
   object-fit: contain;
   filter: brightness(0) invert(1);
 }
@@ -109,17 +138,16 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
   display: inline-flex;
   align-items: center;
   min-height: var(--control-height);
-  padding-inline: 0.45rem;
-  font-size: var(--ui-size);
-  font-weight: 500;
-  color: var(--factory-muted);
+  padding-inline: 0.5rem;
+  font-weight: 400;
+  color: var(--nav-muted);
   text-decoration: none;
 }
 .grove-landing__nav-link:hover { color: var(--foreground); }
 
 /* Use the docs' own primary and secondary buttons. Scope dark tokens to
    this page so a light docs preference doesn't invert only the controls. */
-:is(.grove-landing, .grove-overview) .ms-btn {
+:is(.grove-landing__header, .grove-landing, .grove-overview) .ms-btn {
   justify-content: center;
   gap: 0.55rem;
   min-height: var(--control-height);
@@ -127,29 +155,44 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
   border-radius: var(--pill);
   font-family: inherit;
   font-size: var(--ui-size);
-  font-weight: 550;
-  line-height: 1.3;
-  letter-spacing: -0.012em;
+  font-weight: var(--label-weight);
+  line-height: 1.35;
+  letter-spacing: normal;
   text-align: center;
   white-space: normal;
   transition: background-color 140ms, color 140ms;
 }
-:is(.grove-landing, .grove-overview) .ms-btn:hover { transform: none; }
-:is(.grove-landing, .grove-overview) .ms-btn--primary {
+:is(.grove-landing__header, .grove-landing, .grove-overview) .ms-btn:hover { transform: none; }
+:is(.grove-landing__header, .grove-landing, .grove-overview) .ms-btn--primary {
   background: var(--primary);
   border-color: transparent;
 }
-:is(.grove-landing, .grove-overview) .ms-btn--primary:hover { background: white; }
-:is(.grove-landing, .grove-overview) .ms-btn--primary:active { background: #dedbd7; }
-.grove-landing :is(.ms-btn--secondary, .ms-btn--ghost) {
+:is(.grove-landing__header, .grove-landing, .grove-overview) .ms-btn--primary:hover { background: white; }
+:is(.grove-landing__header, .grove-landing, .grove-overview) .ms-btn--primary:active { background: #dedbd7; }
+.grove-landing__nav .ms-btn {
+  gap: 0.4rem;
+  padding: 0 0.85rem;
+  line-height: inherit;
+}
+.grove-landing__nav .ms-btn--ghost {
+  --foreground: var(--nav-muted);
   background: transparent;
   border-color: transparent;
-  padding-inline: 0.7rem;
-  --secondary-foreground: #dedcd9;
+  padding-inline: 0.5rem;
+  font-weight: 400;
 }
-.grove-landing :is(.ms-btn--secondary, .ms-btn--ghost):hover { background: #ffffff10; }
-.grove-landing svg { display: block; width: 1.15rem; height: 1.15rem; flex: none; }
-:is(.grove-landing, .grove-overview) :is(a, button):focus-visible {
+.grove-landing__nav .ms-btn--ghost:hover { --foreground: var(--factory-ink); background: #ffffff10; }
+.grove-landing__nav .grove-landing__github svg { width: 1rem; height: 1rem; }
+.grove-landing .ms-btn--secondary {
+  --secondary-foreground: var(--factory-ink);
+  background: #161719;
+  border-color: #ffffff0d;
+  box-shadow: inset 0 1px #ffffff0a, 0 0 0 1px #0009, 0 4px 4px #0002;
+}
+.grove-landing .ms-btn--secondary:hover { background: #212225; }
+.grove-landing .ms-btn--secondary:active { background: #101113; }
+:is(.grove-landing__header, .grove-landing) svg { display: block; width: 1.15rem; height: 1.15rem; flex: none; }
+:is(.grove-landing__header, .grove-landing, .grove-overview) :is(a, button):focus-visible {
   outline: 2px solid var(--primary-text);
   outline-offset: 4px;
 }
@@ -282,7 +325,7 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
 #grove-install-pip:checked ~ .grove-landing__install-tabs [for="grove-install-pip"] {
   color: var(--foreground);
   --tab-fill: #ffffff22;
-  font-weight: 600;
+  font-weight: var(--heading-weight);
 }
 #grove-install-uv:focus-visible ~ .grove-landing__install-tabs [for="grove-install-uv"],
 #grove-install-pipx:focus-visible ~ .grove-landing__install-tabs [for="grove-install-pipx"],
@@ -346,13 +389,14 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
   mask-image: linear-gradient(105deg, transparent 21%, #000 33%);
 }
 .grove-factory-scene { position: absolute; inset: 0; }
-.grove-factory-scene__canvas {
+.grove-factory-scene img, .grove-factory-scene__canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0;
+  object-fit: cover;
 }
+.grove-factory-scene__canvas { opacity: 0; }
 
 @media (max-width: 1100px) {
   :is(.grove-landing, .grove-overview) .ms-btn { padding-inline: 1rem; }
@@ -360,19 +404,15 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
   .grove-landing__actions { gap: 0.55rem; }
 }
 @media (max-width: 900px) {
-  .grove-landing { min-height: 100svh; --gutter: clamp(1rem, 5vw, 3rem); --section-gap: 1rem; }
+  .grove-landing { min-height: 100svh; --section-gap: 1rem; --gutter: clamp(1rem, 5vw, 3rem); }
   .grove-landing__hero { flex-direction: column; align-items: stretch; padding: 0; }
-  .grove-landing__header { padding-block: 1rem; }
-  .grove-landing__nav .grove-landing__nav-link { display: none; }
-  .grove-landing__brand { font-size: 1.35rem; gap: 0.5rem; }
-  .grove-landing__brand img { width: 1.8rem; height: 1.8rem; }
   .grove-landing__copy { width: auto; max-width: 40rem; margin-inline: var(--gutter); padding-top: clamp(0.75rem, 3svh, 2rem); }
   .grove-landing__copy h1 { font-size: clamp(2rem, 9vw, 4rem); }
   .grove-landing__copy p { max-width: 45ch; }
   .grove-landing__support { margin-top: 0.65rem; }
   .grove-landing__install { max-width: none; padding: 0.25rem 0.8rem 0.8rem; }
   .grove-landing__install-panel { font-size: clamp(0.86rem, 3.6vw, 1rem); }
-  .grove-landing__actions .ms-btn { flex: 1 1 auto; padding-inline: 0.5rem; }
+  .grove-landing__actions .ms-btn { padding-inline: 0.8rem; }
   .grove-landing__visual {
     position: relative;
     z-index: 0;
@@ -391,32 +431,36 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
 @media (max-width: 390px) {
   .grove-landing__nav { gap: 0.5rem; }
   :is(.grove-landing, .grove-overview) .ms-btn { gap: 0.35rem; }
-  :is(.grove-landing, .grove-overview) .ms-btn--ghost { padding-inline: 0.5rem; }
 }
 @container (max-width: 25rem) {
-  .grove-landing__github { width: var(--control-height); }
+  .grove-landing__github { width: max(44px, 3rem); }
   .grove-landing__actions .ms-btn { font-size: 0.94rem; padding-inline: 0.35rem; }
   .grove-landing__github span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }
 @container (max-width: 23rem) {
-  .grove-landing__visual { min-height: 9rem; }
+  .grove-landing__visual { min-height: 11rem; }
   .grove-landing__install-panel code::before { content: none; }
   .grove-landing__install-panel { font-size: 0.83rem; }
 }
 @container (max-width: 20rem) {
-  .grove-landing__nav { width: 100%; }
-  .grove-landing__nav .ms-btn--primary { flex: 1; padding-inline: 0.35rem; }
-  .grove-landing__github { width: 1.75rem; padding-inline: 0; }
+  .grove-landing__brand { min-width: 44px; }
+  .grove-landing__brand span { display: none; }
+  .grove-landing__nav .ms-btn--primary { padding-inline: 0.7rem; }
   .grove-landing__copy h1 { font-size: 1.65rem; }
   .grove-landing__support { flex-wrap: wrap; }
   .grove-landing__support li:nth-child(4) { margin-left: 0; }
   .grove-landing__support li:nth-child(4)::before { display: none; }
   .grove-landing__actions .ms-btn { flex-basis: 100%; }
 }
+/* At high text zoom the GitHub link remains in the hero actions. */
+@container (max-width: 15rem) {
+  .grove-landing__header .grove-landing__github { display: none; }
+  .grove-landing__nav .ms-btn--primary { font-size: 0.9rem; padding-inline: 0.35rem; }
+}
 @media (max-height: 700px) {
   .grove-landing { --section-gap: 0.8rem; }
-  .grove-landing__header { padding-block: 0.75rem; }
-  .grove-landing__copy { padding-top: 0; }
+  .ms-app-main:has(.grove-landing) { --bar-height: max(60px, 4.2rem); }
+  .grove-landing__copy { padding-top: 0.9rem; }
   .grove-landing__support { margin-top: 0.45rem; }
 }
 @media (max-width: 900px) and (max-height: 500px) and (orientation: landscape) {
@@ -451,12 +495,13 @@ html:has(.grove-landing) { scrollbar-gutter: auto; }
 }
 .grove-band { border-top: var(--rule); padding-block: clamp(4rem, 7.5vw, 9rem); }
 .grove-band:has(.grove-board) { padding-bottom: 0; }
-footer.grove-band { padding-block: var(--space); }
+footer.grove-band { padding-block: 4.45rem 3.33rem; background: var(--nav-surface); }
 .grove-wrap { width: var(--wrap); margin-inline: auto; }
 .grove-overview :is(h2, h3, p) { margin: 0; text-wrap: pretty; }
 .grove-overview h2 {
   font-size: var(--section-size);
-  line-height: 1.12;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
 }
 .grove-overview h2 span { color: var(--factory-muted); }
 .grove-overview a { color: inherit; text-decoration: none; }
@@ -469,7 +514,8 @@ footer.grove-band { padding-block: var(--space); }
   text-underline-offset: 0.24em;
 }
 .grove-overview p a:is(:hover, :focus-visible) { color: var(--primary-text); }
-.grove-overview h3 { font-size: var(--lead-size); line-height: 1.4; font-weight: 600; letter-spacing: -0.025em; }
+.grove-overview h3 { font-weight: var(--label-weight); }
+.grove-overview p, .grove-footer nav a { font-weight: 400; }
 .grove-runtime {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
@@ -535,15 +581,8 @@ footer.grove-band { padding-block: var(--space); }
   --edges: linear-gradient(90deg, #05050570, transparent 14% 86%, #05050570);
 }
 .grove-columns > a { display: block; position: relative; }
-.grove-columns :is(h3, p) {
-  display: inline;
-  font-size: var(--body-size);
-  line-height: 1.55;
-  letter-spacing: -0.012em;
-}
-.grove-columns h3 { font-weight: 550; }
-.grove-columns h3::after { content: ". "; }
-.grove-options :is(h3, p) { font-size: 1.04rem; }
+.grove-columns :is(h3, p) { display: inline; font-size: inherit; line-height: inherit; }
+.grove-columns h3::after { content: " ·" / ""; color: var(--factory-muted); }
 :is(.grove-options, .grove-review) > a::after {
   content: "→" / "";
   display: grid;
@@ -625,20 +664,32 @@ footer.grove-band { padding-block: var(--space); }
   .grove-launch:not(:hover, :focus-visible) { mask-image: none; }
   :is(.grove-board, .grove-inbox, .grove-detail)::after { display: none; }
 }
-.grove-start { text-align: center; padding: clamp(5rem, 10vw, 10rem) 5%; }
+.grove-start { text-align: center; padding: clamp(6rem, 14vw, 12rem) 5%; }
 .grove-start h2 {
-  font-size: clamp(2.9rem, 6vw, 6.2rem);
-  letter-spacing: -0.065em;
-  line-height: 1.03;
-  margin-bottom: 1.75rem;
+  font-size: clamp(2.5rem, 5vw, 5rem);
+  font-weight: var(--label-weight);
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+.grove-start p {
+  max-width: 46ch;
+  margin: 1.5rem auto 2rem;
+  text-wrap: balance;
 }
 .grove-overview footer > .build-info { display: none; }
-.grove-footer { display: grid; grid-template-columns: 1.1fr repeat(4, 1fr); gap: 2rem; }
-.grove-footer__brand { width: 2.25rem; height: 2.25rem; filter: brightness(0) invert(1); }
+.grove-footer {
+  --wrap: min(90%, var(--nav-width));
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) minmax(9.5rem, 1fr);
+  gap: 3.33rem clamp(1rem, 2.5vw, 3rem);
+  align-items: start;
+  letter-spacing: normal;
+}
+.grove-footer__brand { width: fit-content; }
 .grove-footer nav { display: flex; flex-direction: column; align-items: start; }
-.grove-footer h3, .grove-footer nav a { font-size: var(--ui-size); line-height: 1.55; }
-.grove-footer h3 { margin-bottom: 0.85rem; }
-.grove-footer nav a { color: var(--factory-muted); padding-block: 0.4rem; }
+.grove-footer h3, .grove-footer nav a { font-size: var(--nav-size); }
+.grove-footer h3 { line-height: 1.67rem; margin-bottom: 0.625rem; }
+.grove-footer nav a { color: var(--nav-muted); line-height: 1.5; padding-block: 0.44rem; }
 .grove-footer nav a:hover { color: var(--foreground); }
 @container (max-width: 66.7rem) {
   .grove-runtime { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--pad); }
@@ -646,10 +697,6 @@ footer.grove-band { padding-block: var(--space); }
   .grove-review > a { padding-right: var(--pad); }
   .grove-review > a::after { display: none; }
   .grove-detail, .grove-inbox { height: 19vw; margin-right: 0; }
-}
-@media (max-width: 900px) {
-  .grove-footer { grid-template-columns: repeat(4, 1fr); }
-  .grove-footer__brand { grid-column: 1 / -1; }
 }
 /* The Fleet aspect ratio must always match the selected picture source. */
 @media (max-width: 650px) {
@@ -690,8 +737,8 @@ footer.grove-band { padding-block: var(--space); }
   .grove-review > a:nth-child(3) img { object-position: center; }
 }
 @container (max-width: 45.2rem) {
-  .grove-columns:not(.grove-review) > a { line-height: 1.6; }
-  .grove-footer { grid-template-columns: 1fr 1fr; gap: 1.5rem 1rem; }
+  .grove-footer { grid-template-columns: 1fr 1fr; column-gap: 1rem; }
+  .grove-footer__brand { display: none; }
 }
 @container (max-width: 19rem) {
   .grove-footer { grid-template-columns: 1fr; }
@@ -703,5 +750,5 @@ footer.grove-band { padding-block: var(--space); }
   .grove-landing .ms-btn, .grove-overview .ms-btn { border-color: ButtonText; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.grove-landing, .grove-overview) .ms-btn { transition: none; transform: none; }
+  :is(.grove-landing__header, .grove-landing, .grove-overview) .ms-btn { transition: none; transform: none; }
 }
