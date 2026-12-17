@@ -384,7 +384,7 @@
                     aria-label="Ask AI a question"
                 />
                 <button id="mewbo-ai-send" type="button" disabled aria-label="Send question">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zm7.318-19.539l-10.94 10.939"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3L9.34 14.66"/></svg>
                 </button>
             </div>
 
@@ -856,6 +856,30 @@
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         
@@ -1985,8 +2009,10 @@ Daemon authentication and pairing limits.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `allowed_domains` | `array&lt;string&gt;` | unset | Email domains allowed to sign in (case-insensitive, e.g. ``example.com``). Empty with ``allowed_emails`` empty permits any account the issuer signs in. |
+| `allowed_emails` | `array&lt;string&gt;` | unset | Exact email addresses allowed to sign in (case-insensitive). Evaluated alongside ``allowed_domains``; matching either admits the person. |
 | `audience` | `string` | unset | The ID token audience the daemon accepts. Empty means ``client_id``. |
-| `client_id` | `string` | unset | This Grove&#39;s client id at the issuer, used by the CLI device flow. |
+| `client_id` | `string` | unset | This Grove&#39;s client id at the issuer. |
 | `issuer` | `string` | unset | The issuer URL; its ``/.well-known/openid-configuration`` names everything else. |
 
 ## `brief`
@@ -3037,6 +3063,18 @@ Where worktrees live and how branches are named.
 </thead>
 <tbody>
 <tr>
+<td><code>allowed_domains</code></td>
+<td><code>array&lt;string&gt;</code></td>
+<td>unset</td>
+<td>Email domains allowed to sign in (case-insensitive, e.g. <code>example.com</code>). Empty with <code>allowed_emails</code> empty permits any account the issuer signs in.</td>
+</tr>
+<tr>
+<td><code>allowed_emails</code></td>
+<td><code>array&lt;string&gt;</code></td>
+<td>unset</td>
+<td>Exact email addresses allowed to sign in (case-insensitive). Evaluated alongside <code>allowed_domains</code>; matching either admits the person.</td>
+</tr>
+<tr>
 <td><code>audience</code></td>
 <td><code>string</code></td>
 <td>unset</td>
@@ -3046,7 +3084,7 @@ Where worktrees live and how branches are named.
 <td><code>client_id</code></td>
 <td><code>string</code></td>
 <td>unset</td>
-<td>This Grove's client id at the issuer, used by the <abbr title="Command Line Interface">CLI</abbr> device flow.</td>
+<td>This Grove's client id at the issuer.</td>
 </tr>
 <tr>
 <td><code>issuer</code></td>
@@ -5950,6 +5988,30 @@ Where worktrees live and how branches are named.
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         

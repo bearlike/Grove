@@ -1921,6 +1921,22 @@
       "additionalProperties": false,
       "description": "Sign people in with an OpenID Connect provider.\n\nAny provider that publishes a discovery document works. Sign-in is for\npeople reaching the dashboard and the CLI; daemons federate with their own\nkey and never use this. Empty ``issuer`` keeps OIDC off.",
       "properties": {
+        "allowed_domains": {
+          "description": "Email domains allowed to sign in (case-insensitive, e.g. ``example.com``).\nEmpty with ``allowed_emails`` empty permits any account the issuer signs in.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Domains",
+          "type": "array"
+        },
+        "allowed_emails": {
+          "description": "Exact email addresses allowed to sign in (case-insensitive).\nEvaluated alongside ``allowed_domains``; matching either admits the person.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Emails",
+          "type": "array"
+        },
         "audience": {
           "default": "",
           "description": "The ID token audience the daemon accepts. Empty means ``client_id``.",
@@ -1929,7 +1945,7 @@
         },
         "client_id": {
           "default": "",
-          "description": "This Grove's client id at the issuer, used by the CLI device flow.",
+          "description": "This Grove's client id at the issuer.",
           "title": "Client Id",
           "type": "string"
         },
@@ -3144,7 +3160,7 @@
       "properties": {
         "after_minutes": {
           "default": 10.0,
-          "description": "For ``phase_stale``: how long a reported phase may stand unchanged while the agent\nkeeps working. Ignored by every other condition.",
+          "description": "For ``phase_stale`` and ``ticket_phase_missing``: how long a reported phase may\nstand unchanged (or an attached ticket may remain unreported) while the agent keeps\nworking. Ignored by every other condition.",
           "maximum": 1440.0,
           "minimum": 1.0,
           "title": "After Minutes",
@@ -3183,18 +3199,19 @@
           "type": "string"
         },
         "text": {
-          "description": "The instruction itself. ``{title}``, ``{phase}``, ``{age}``, ``{missing}``,\n``{worktree}`` and ``{shown}`` are filled in where the condition knows them; any\nother brace is left as written.",
+          "description": "The instruction itself. ``{title}``, ``{phase}``, ``{age}``, ``{tickets}``,\n``{missing}``, ``{worktree}`` and ``{shown}`` are filled in where the condition\nknows them; any other brace is left as written.",
           "maxLength": 4000,
           "minLength": 1,
           "title": "Text",
           "type": "string"
         },
         "when": {
-          "description": "What fires the rule. ``session_start``: the agent's first working moment.\n``compaction``: the agent's context was just compacted. ``phase_stale``: the agent\nreported a phase and has not changed it for ``after_minutes`` while it kept working.\n``unnamed``: the workspace still carries a generated title or has no description.\n``worktree_moved``: the agent's latest file edit is in another worktree of the same\nrepository than the one the workspace shows.\n``manual``: never on its own; only ``grove trigger fire`` sends it.",
+          "description": "What fires the rule. ``session_start``: the agent's first working moment.\n``compaction``: the agent's context was just compacted. ``phase_stale``: the agent\nreported a phase and has not changed it for ``after_minutes`` while it kept working.\n``ticket_phase_missing``: the workspace has attached ticket(s) but none have an\nactive per-ticket phase claim yet.\n``unnamed``: the workspace still carries a generated title or has no description.\n``worktree_moved``: the agent's latest file edit is in another worktree of the same\nrepository than the one the workspace shows.\n``manual``: never on its own; only ``grove trigger fire`` sends it.",
           "enum": [
             "session_start",
             "compaction",
             "phase_stale",
+            "ticket_phase_missing",
             "unnamed",
             "worktree_moved",
             "manual"

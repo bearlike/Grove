@@ -13,12 +13,13 @@ Every command and flag reaches the same engine as the TUI.
 
 - `grove --help` lists commands and `grove <topic> --help` lists a topic's flags.
 - `grove skills list --details` lists every installed workflow and `grove skills show <name>` reads one, with no daemon needed.
-- Any agent writes to another with `grove mailbox contacts` then `grove mailbox send --to <id> --subject … --body …`. A reply is the same command with the addresses swapped. See [native sessions](configure-agents.md#native-sessions-and-terminal-twins) and the [MCP learning path](use-mcp.md#agents-writing-to-each-other).
+- Any agent writes to another agent or to a person's [Inbox](features-inbox.md) with `grove mailbox contacts` then `grove mailbox send --to <id|owner> --subject … --body …`. A reply is the same command with the addresses swapped and `--in-reply-to`. See [native sessions](configure-agents.md#native-sessions-and-terminal-twins) and the [MCP learning path](use-mcp.md#agents-writing-to-each-other).
 
 ## The contract
 
 - Most commands resolve the repo from `cwd` upward. `daemon`, `auth`, `fleet` and `tickets owned` are host wide.
 - A WORKSPACE argument takes an exact id or a unique prefix, and an ambiguous one exits `1` with the candidates.
+- On a [federation](features-federation.md) hub, a WORKSPACE that runs on a node resolves too, and the command is sent to that node. `attach`, `shell`, `code`, `agent` and `vacuum` need the node's own terminal and processes, so they name the node and exit `1`.
 - `ls`, `fleet` and `debug` are JSON native and the session commands take `--json`.
 - Exit `0` succeeds, `1` is a Grove error, `2` is bad input. No pagers, and no prompt but `grove kill`'s, which `--yes` skips.
 
@@ -309,6 +310,24 @@ grove artifacts detach docs/plan.md
 - `REF` is the artifact's id, or the same link or path it was attached with.
 - See [Artifacts](features-artifacts.md) for which directories are allowed.
 
+### `grove notes`
+
+Keeps your own Markdown notes for a workspace.
+
+```bash
+grove notes ls [--workspace/-w ID]
+grove notes edit [NOTE] [--workspace/-w ID]
+grove notes rm NOTE [--workspace/-w ID]
+
+grove notes edit -w a1b2                                # open $EDITOR for a new note
+grove notes ls -w a1b2
+grove notes rm 3f9a1c0b -w a1b2
+```
+
+- Notes stay on the host where you run the command, outside the workspace, and the command refuses inside a workspace session.
+- `NOTE` is a note id or a unique id prefix.
+- Omit `NOTE` on `edit` to create a new note, or close the editor without saving to leave everything unchanged.
+
 ### `grove tickets`
 
 Attaches tickets and hands issues to the fleet.
@@ -335,6 +354,20 @@ grove tickets handback 42   # unassign, leaving any workspace alone
 - `--workspace` defaults to the current worktree.
 - See [ticket providers](features-ticket-providers.md).
 
+### `grove mailbox`
+
+Lists reachable contacts (agents and people) and sends mail to another agent or to a person's [Inbox](features-inbox.md).
+
+```bash
+grove mailbox contacts
+grove mailbox send --to <workspace-id|owner|usr_...> --subject TEXT --body TEXT [--inbox JSON|@FILE|-] [--in-reply-to MSG_ID]
+grove mailbox batch --to WORKSPACE [--to WORKSPACE ...] --subject TEXT --body TEXT [--request-id KEY]
+```
+
+- `--to owner` resolves the sending workspace's `owner_id` before sending; `owner` never crosses the wire. `--to-agent` is valid only for workspace agents.
+- `--inbox` carries structured `questions`, `artifacts` (12-hex ids already registered on the sending workspace via `grove artifacts attach`), and `labels`. The body renders as Markdown (including `mermaid` blocks) in the web Inbox.
+- `--in-reply-to` keeps a follow-up in the same conversation.
+
 ### `grove watch`
 
 Waits for something without sleeping. Register a watch, end the turn, and Grove mails the outcome when it settles or the deadline passes.
@@ -343,7 +376,7 @@ Waits for something without sleeping. Register a watch, end the turn, and Grove 
 grove watch ci SHA --owner O --repo R [--provider gitea|github] [--every SECONDS] [--deadline MINUTES] [--note TEXT] [--for WORKSPACE]
 grove watch timer MINUTES [--deadline MINUTES] [--note TEXT] [--for WORKSPACE]
 grove watch cmd [--every SECONDS] [--exit-code N] [--deadline MINUTES] [--note TEXT] [--for WORKSPACE] -- ARGV...
-grove watch ls
+grove watch ls [--for WORKSPACE]
 grove watch cancel ID
 ```
 

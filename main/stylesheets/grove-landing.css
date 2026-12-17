@@ -1,329 +1,238 @@
-/* This is intentionally a one-page art direction. The docs theme owns every
-   documentation page; index.md opts into app.html and owns this factory view. */
+/* app.html supplies the full-bleed slot. Let the copy grow and scroll when
+   text is enlarged rather than clipping the install commands or actions. */
 body:has(.grove-landing) > #inner-body > header,
 body:has(.grove-landing) > #inner-body > .ms-header-tabs,
 body:has(.grove-landing) #mewbo-fab { display: none; }
 body:has(.grove-landing) { --header-height: 0px; background: #050505; }
 body:has(.grove-landing) #inner-body { background: #050505; }
-html:has(.grove-landing) { scrollbar-gutter: auto; overflow: hidden; }
-body:has(.grove-landing) { overflow: hidden; }
-.grove-landing, .grove-landing * { box-sizing: border-box; }
-.ms-app-main:has(.grove-landing) {
-  height: auto;
-  min-height: 100svh;
-  overflow: visible;
-}
-
-/* The floor is the reference's neutral near-black, and the aura's own bottom
-   row, so the field fades into it with no seam. */
-.grove-landing {
+html:has(.grove-landing) { scrollbar-gutter: auto; }
+.grove-landing, .grove-overview {
   --factory-night: #050505;
-  --factory-control: #171717;
-  --factory-control-edge: #8a827a;
-  --factory-control-active: #24211e;
-  --factory-control-height: 2rem;
-  --factory-control-font-size: 1.125rem;
-  --factory-ember: #ff7a45;
-  --factory-ink: #fdf6f0;
-  --factory-muted: #cdbcae;
+  --factory-ink: #f7f8f8;
+  --primary: #e6e6e8;
+  --primary-text: #e1b49d;
+  --factory-muted: #a6a9b2;
+  container-type: inline-size;
+  /* The theme scales rem to 90%. Keep one readable UI size at every width. */
+  --ui-size: 1rem;
+  --body-size: clamp(1.08rem, 0.97rem + 0.16vw, 1.2rem);
+  --lead-size: clamp(1.12rem, 0.88rem + 0.44vw, 1.38rem);
+  --section-size: clamp(1.9rem, 1rem + 2.1vw, 3.5rem);
+  --title-size: clamp(2.5rem, 1rem + 2.9vw, 4.5rem);
+  --control-height: max(44px, 3rem);
+  --pill: 999px;
+  background: var(--factory-night);
+  color: var(--factory-ink);
+  font-family: var(--font-sans);
+  font-size: var(--body-size);
+  line-height: 1.55;
+  letter-spacing: -0.012em;
+  font-synthesis: none;
+  overflow-wrap: anywhere;
+}
+.grove-landing__copy h1, .grove-overview h2 {
+  margin: 0;
+  font-size: var(--title-size);
+  font-weight: 600;
+  line-height: 1.06;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+.grove-landing__copy p, .grove-overview p {
+  font-size: var(--lead-size);
+  line-height: 1.55;
+  color: var(--factory-muted);
+  text-wrap: pretty;
+}
+.grove-landing {
+  --gutter: 5vw;
+  --section-gap: clamp(1.15rem, 2.8svh, 2rem);
   position: relative;
-  height: 100svh;
-  min-height: 600px;
+  display: flex;
+  flex-direction: column;
+  min-height: min(94svh, 64rem);
   isolation: isolate;
   overflow: hidden;
-  color: var(--factory-ink);
-  background: var(--factory-night);
 }
 
-/* Sparse vector lines add depth without lifting the black surround. The
-   scene occludes this layer, so the mesh never paints across a robot's face. */
-.grove-landing__mesh {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0.16;
-  /* Two fades intersected: the diagonal into the copy, and the vertical one
-     the SVG used to carry as its own mask (repainted with every animation
-     step there, composited once here). */
-  -webkit-mask-image:
-    linear-gradient(160deg, transparent 3%, #000 32%, #000 85%, transparent),
-    linear-gradient(to bottom, transparent 12%, #000 20%, #000 92%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(160deg, transparent 3%, #000 32%, #000 85%, transparent),
-    linear-gradient(to bottom, transparent 12%, #000 20%, #000 92%, transparent);
-  mask-composite: intersect;
+/* A static satin finish. Keep the high contrast and motion in the machine. */
+.grove-landing {
+  background-image: linear-gradient(118deg, #0b0b0d, #151518 19%, #0c0c0e 38%, #050505 57%);
 }
-
-/* A live SVG document responds to motion preferences without relying on an
-   image cache's animation state. Its viewBox slices to the same cover crop. */
-.grove-landing__mesh object {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  pointer-events: none;
-}
-
-/* The aura is the reference's own colour field, not an approximation of it:
-   amber and bright orange in the top-left corner reaching furthest down, red
-   through the middle, near-black burgundy across the right, all fading into
-   the neutral floor. Gradients guessed at that and read as flat tan, so
-   aura.png is synthesized from profiles measured on the reference (see
-   tools/landing_aura.py): a 96x40, ~2 KB field the GPU upscales, whose
-   bottom row IS the floor colour, so it has no edge anywhere.
-
-   `lighten` shows the field exactly over the empty page, and over the lit
-   scene it only tints what is darker than the light, so the machine keeps
-   its grey while its shadows pick up the room's temperature.
-
-   The field is still. It used to carry a slow marquee of sun hues under a
-   luminance mask and a `lighten` blend, which recomposited the whole masked
-   field on every step and competed with the scene for the GPU; nothing but
-   the robots and the coil tops is meant to move, and nobody looks here. */
-.grove-landing__aura {
-  position: absolute;
-  /* The reference's field spans its hero card, which ends above its fold;
-     stretched over the full viewport the orange reached the floor. */
-  inset: 0 0 auto 0;
-  height: 78%;
-  z-index: 1;
-  overflow: hidden;
-  pointer-events: none;
-  mix-blend-mode: lighten;
-  /* The field is 96x40 and must keep that 2.4:1 shape, or its ellipse turns
-     into whatever the box is: stretched to a portrait phone it read as a tall
-     rectangle. Width follows the box height (so a desktop fills as before),
-     floored at the page width and capped at 1.25x it, so a phone shows the
-     amber-to-red transition instead of only the hot corner. Height is auto,
-     and below the field the page floor takes over. */
-  --aura-size: max(100%, min(calc(max(100svh, 600px) * 0.78 * 2.4), 125%)) auto;
-  background: url("../img/landing/aura.png") 0 0 / var(--aura-size) no-repeat;
-  /* The field's last rows sit a hair above the floor; lighten would draw
-     that difference as a hard line where the box ends. */
-  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  mask-image: linear-gradient(to bottom, #000 55%, transparent);
-}
-
-/* Very fine film grain over everything, the scene included. One small
-   turbulence tile, rasterised once and tiled, and still: the jitter it used
-   to have was a compositor transform every 180 ms over the whole page, for a
-   texture too faint to see move. It is a plain low-opacity layer, not
-   overlay or soft-light: both scale with the base value, so over this
-   near-black floor they measured as no grain. */
+/* A static grain layer. Animating the texture competes with the scene. */
 .grove-landing__grain {
   position: absolute;
   inset: -64px;
   z-index: 4;
   pointer-events: none;
   opacity: 0.018;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   background-size: 160px 160px;
 }
 
+.grove-landing__header,
+.grove-landing__nav,
+.grove-landing__brand,
+.grove-landing__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
 .grove-landing__header {
   position: relative;
   z-index: 3;
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  width: calc(100% - 5vw);
-  margin: 0 auto;
-  padding: clamp(0.9rem, 1.6vw, 1.5rem) 0;
+  flex-wrap: wrap;
+  padding: clamp(1.2rem, 2vw, 2rem) var(--gutter);
 }
-
-.grove-landing {
-  font-family: var(--font-sans);
-}
-
+.grove-landing__nav { flex-wrap: wrap; }
+.grove-landing__header, .grove-landing__actions { overflow-wrap: normal; }
+.grove-landing__brand, .grove-landing__nav-link { white-space: nowrap; }
+.grove-landing__nav .ms-btn { flex-shrink: 0; }
+.grove-landing__actions .ms-btn { max-width: 100%; }
 .grove-landing__brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.72rem;
+  gap: 0.65rem;
   color: var(--factory-ink);
-  font-family: var(--font-display);
-  font-size: 1.4rem;
-  font-weight: 400;
-  font-synthesis: none;
-  letter-spacing: -0.015em;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
   text-decoration: none;
 }
-/* The brand sits in the hottest corner of the aura, where a pale tile and
-   white type would wash out. A tight contact shadow keeps the edge, a wide
-   soft one lifts it off the glow; neither is visible as a shadow. */
-.grove-landing__brand { text-shadow: 0 1px 2px rgba(40, 10, 0, 0.45), 0 2px 14px rgba(60, 16, 0, 0.35); }
 .grove-landing__brand img {
-  width: 1.7rem;
-  height: 1.7rem;
+  width: 2.1rem;
+  height: 2.1rem;
   object-fit: contain;
-  filter: drop-shadow(0 1px 1.5px rgba(40, 10, 0, 0.5)) drop-shadow(0 3px 10px rgba(60, 16, 0, 0.4));
-}
-.grove-landing__copy h1 { text-shadow: 0 2px 28px rgba(60, 16, 0, 0.3); }
-/* The header and hero share one compact control height and type scale. */
-.grove-landing__nav { display: flex; align-items: center; gap: 0.125rem; }
-/* Match the theme's final .mewbo-topnav rule, not its template utility defaults. */
-.grove-landing__nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--factory-control-height);
-  text-decoration: none;
-  white-space: nowrap;
-}
-/* Landing actions share the navigation's display role, not generic UI sans.
-   Keep typography separate from the boxed surfaces so neither can diverge. */
-.grove-landing__nav-link,
-.grove-landing__button,
-.grove-landing__nav-pill,
-.grove-landing__nav-cta {
-  font-family: var(--font-display);
-  font-size: var(--factory-control-font-size);
-  font-weight: 400;
-  font-synthesis: none;
-  line-height: var(--leading-ui);
-  letter-spacing: normal;
+  filter: brightness(0) invert(1);
 }
 .grove-landing__nav-link {
-  padding-inline: 0.75rem;
-  color: rgba(253, 246, 240, 0.9);
-  transition: color 150ms ease;
-}
-.grove-landing__nav-link:hover { color: #fff; }
-.grove-landing__nav-pill,
-.grove-landing__nav-cta {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  min-height: var(--factory-control-height);
-  padding: 0 0.75rem;
-  margin-left: 0.5rem;
+  min-height: var(--control-height);
+  padding-inline: 0.45rem;
+  font-size: var(--ui-size);
+  font-weight: 500;
+  color: var(--factory-muted);
+  text-decoration: none;
 }
-.grove-landing__nav-pill { padding: 0 0.75rem 0 0; gap: 0.375rem; }
-.grove-landing__nav-pill .grove-landing__button-icon { width: 1.8rem; }
-.grove-landing :is(a, button):focus-visible {
-  outline: 3px solid #ffb27a;
+.grove-landing__nav-link:hover { color: var(--foreground); }
+
+/* Use the docs' own primary and secondary buttons. Scope dark tokens to
+   this page so a light docs preference doesn't invert only the controls. */
+:is(.grove-landing, .grove-overview) .ms-btn {
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: var(--control-height);
+  padding: 0.65rem 1.35rem;
+  border-radius: var(--pill);
+  font-family: inherit;
+  font-size: var(--ui-size);
+  font-weight: 550;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+  text-align: center;
+  white-space: normal;
+  transition: background-color 140ms, color 140ms;
+}
+:is(.grove-landing, .grove-overview) .ms-btn:hover { transform: none; }
+:is(.grove-landing, .grove-overview) .ms-btn--primary {
+  background: var(--primary);
+  border-color: transparent;
+}
+:is(.grove-landing, .grove-overview) .ms-btn--primary:hover { background: white; }
+:is(.grove-landing, .grove-overview) .ms-btn--primary:active { background: #dedbd7; }
+.grove-landing :is(.ms-btn--secondary, .ms-btn--ghost) {
+  background: transparent;
+  border-color: transparent;
+  padding-inline: 0.7rem;
+  --secondary-foreground: #dedcd9;
+}
+.grove-landing :is(.ms-btn--secondary, .ms-btn--ghost):hover { background: #ffffff10; }
+.grove-landing svg { display: block; width: 1.15rem; height: 1.15rem; flex: none; }
+:is(.grove-landing, .grove-overview) :is(a, button):focus-visible {
+  outline: 2px solid var(--primary-text);
   outline-offset: 4px;
 }
 
 .grove-landing__hero {
   display: flex;
+  flex: 1;
   align-items: center;
-  position: absolute;
-  inset: 0;
-  /* The copy centres in the band below the header, not the whole viewport,
-     so the taller install card never climbs into the brand row. */
-  /* The heavier bottom pad lifts the column above centre on desktop. */
-  padding: clamp(3.5rem, 5vw, 5rem) 0 clamp(2rem, 12svh, 9rem);
+  padding: 1.5rem 0 clamp(2.5rem, 12svh, 9rem);
 }
 .grove-landing__copy {
   position: relative;
   z-index: 2;
-  width: 36%;
-  max-width: 38rem;
-  /* Tracks the header's inset (10vw total) rather than centring a fixed
-     container: on a 2K monitor the old 1580px cap parked the copy 490px in
-     with an empty band before it, while the visual ran to the page edge. */
-  margin-left: 5vw;
-  padding: 0;
+  width: min(41vw, 46rem);
+  margin-left: var(--gutter);
 }
-.grove-landing__copy h1 {
-  /* The <br> is the only break: "Your team's agents." must fit one line at
-     the largest size, so the type scales with the column and never wraps on
-     its own. That keeps the visual's diagonal from ever meeting a fourth line. */
-  max-width: none;
-  margin: 0;
-  color: #fffaf5;
-  font-family: var(--font-display);
-  font-size: clamp(2.35rem, 4vw, 3rem);
-  text-wrap: nowrap;
-  font-weight: 400;
-  font-synthesis: none;
-  letter-spacing: -0.015em;
-  line-height: 1.15;
-}
-/* A hand-drawn wavy underline, not a rule: it marks the word, it does not
-   read as a link. skip-ink keeps it clear of the descender-free glyphs. */
-.grove-landing__mark {
-  text-decoration: underline wavy var(--factory-ember);
-  text-decoration-thickness: 0.055em;
-  text-underline-offset: 0.2em;
-  text-decoration-skip-ink: none;
-}
+.grove-landing__copy h1 { font-size: min(var(--title-size), max(2.5rem, 4.05vw)); }
 .grove-landing__copy p {
-  max-width: 32rem;
-  margin: clamp(1.45rem, 2.6svh, 2.6rem) 0 0;
-  color: var(--factory-muted);
-  font-family: var(--font-body);
-  font-size: 1.1875rem;
-  font-weight: 400;
-  letter-spacing: normal;
-  line-height: 1.5;
+  margin: var(--section-gap) 0 0;
+  max-width: min(94%, 42ch);
 }
-/* Original brand artwork sits behind identical instrument windows. The
-   frame and glass are shared; the artwork's colours and proportions stay its own. */
+
+/* The three native agents use the exact silhouettes on the robot displays. */
 .grove-landing__support {
-  --support-tile: clamp(2.75rem, 3.2vw, 3rem);
+  --mark-size: clamp(1.45rem, 1.65vw, 1.8rem);
   display: flex;
-  flex-wrap: wrap;
-  gap: clamp(0.5rem, 0.7vw, 0.7rem);
-  margin: clamp(1.2rem, 2.4svh, 2rem) 0 0;
+  align-items: center;
+  gap: clamp(0.1rem, 0.4vw, 0.5rem);
+  margin: 1rem 0 0 -0.6rem;
   padding: 0;
   list-style: none;
 }
-.grove-landing__support a {
-  position: relative;
-  display: block;
-  width: var(--support-tile);
-  height: var(--support-tile);
-  padding: 0;
-  overflow: hidden;
-  border: 2px solid var(--factory-control-edge);
-  border-radius: 0.55rem;
-  background: var(--support-surface, #0c0c0c);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-  transition: border-color 150ms ease, background 150ms ease;
-}
-.grove-landing__support a::after {
+.grove-landing__support li { min-width: 0; position: relative; }
+.grove-landing__support li:nth-child(4) { margin-left: 1rem; }
+.grove-landing__support li:nth-child(4)::before {
   content: "";
   position: absolute;
-  inset: 1px;
-  border-radius: 0.45rem;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.1), transparent 55%);
-  pointer-events: none;
+  left: calc(-0.5rem - 0.2vw);
+  top: 28%;
+  height: 44%;
+  border-left: 1px solid #ffffff40;
 }
-.grove-landing__support a:hover { border-color: #bd9778; }
-.grove-landing__support-window {
+.grove-landing__support a {
   position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: calc(0.55rem - 2px);
+  display: grid;
+  place-items: center;
+  width: calc(var(--mark-size) + 1.2rem);
+  max-width: 100%;
+  min-height: var(--control-height);
+  border-radius: 0.45rem;
 }
 .grove-landing__support img {
-  position: absolute;
   display: block;
-  /* Overscan only the artwork. The inner window clips the bleed and the
-     separate outer frame keeps its border clear of the image. */
-  inset: -6%;
-  width: 112%;
-  height: 112%;
-  max-width: none;
-  object-fit: cover;
-  border-radius: 0;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  filter: brightness(0) invert(1);
+  opacity: 0.72;
 }
-/* Install card: the reader copies a command without leaving the page. The
-   tabs are radios so switching needs no script and stays keyboard native;
-   each panel is a real <pre>, so a selection copies clean commands. */
-.grove-landing__copy { --install-radius: 0.75rem; }
+.grove-landing__support a:is(:hover, :focus-visible) img { opacity: 1; }
+.grove-landing__support a:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 0.35rem);
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.grove-landing__support li:first-child a::after { left: 0; }
+.grove-landing__support li:last-child a::after { right: 0; }
+
+/* One panel, not three nested boxes. The native radio group works before
+   scripts load and keeps the active installer in the keyboard tab order. */
 .grove-landing__install {
-  max-width: 32rem;
-  margin-top: clamp(1.1rem, 2.4svh, 1.8rem);
-  padding: 0.4rem;
-  border: 1px solid rgba(253, 246, 240, 0.15);
-  border-radius: calc(var(--install-radius) + 0.4rem);
-  background: #141210;
+  margin-top: var(--section-gap);
+  max-width: min(94%, 35rem);
+  padding: 0.48rem 1.1rem 1rem;
+  border: 1px solid #ffffff20;
+  border-radius: 0.85rem;
+  background: #141416;
 }
 .grove-landing__install > input {
   position: absolute;
@@ -332,186 +241,109 @@ body:has(.grove-landing) { overflow: hidden; }
   opacity: 0;
   pointer-events: none;
 }
-/* One enclosure groups the controls and command; only the selected tab
-   gets an accent edge instead of three competing button outlines. */
 .grove-landing__install-tabs {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  margin-bottom: 0.4rem;
-  border-radius: var(--install-radius);
-  background: var(--factory-control);
+  gap: 0.15rem;
+  margin: 0 -0.45rem 0.35rem;
+  color: var(--factory-muted);
+  font-size: var(--ui-size);
+  line-height: 1.35;
+  flex-wrap: wrap;
 }
-.grove-landing__install-tab {
+.grove-landing__install-tab,
+.grove-landing__copy-command:not([hidden]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 1;
-  min-width: 0;
-  min-height: var(--factory-control-height);
-  padding: 0 0.85rem;
-  border: 2px solid transparent;
-  border-radius: var(--install-radius);
-  color: #ddd7d0;
-  background: var(--factory-control);
-  font-family: var(--font-display);
-  font-size: var(--factory-control-font-size);
-  font-weight: 400;
-  font-synthesis: none;
-  line-height: var(--leading-ui);
-  letter-spacing: normal;
+  min-height: var(--control-height);
+  padding-inline: 0.45rem;
   cursor: pointer;
   user-select: none;
-  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
 }
-.grove-landing__install-tab:hover { color: var(--factory-ink); background-color: var(--factory-control-active); border-color: #897260; }
+.grove-landing__install-tab {
+  min-width: 2.7rem;
+  position: relative;
+  isolation: isolate;
+  font-weight: 500;
+}
+.grove-landing__install-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0.45rem 0;
+  background: var(--tab-fill);
+  border-radius: var(--pill);
+  z-index: -1;
+}
+.grove-landing__install-tab:hover,
+.grove-landing__copy-command:hover { color: var(--foreground); }
 #grove-install-uv:checked ~ .grove-landing__install-tabs [for="grove-install-uv"],
 #grove-install-pipx:checked ~ .grove-landing__install-tabs [for="grove-install-pipx"],
 #grove-install-pip:checked ~ .grove-landing__install-tabs [for="grove-install-pip"] {
-  color: var(--factory-ink);
-  border-color: #b89473;
-  background-color: #24201c;
-}
-.grove-landing__install > input:focus-visible ~ .grove-landing__install-tabs .grove-landing__install-tab {
-  outline: none;
+  color: var(--foreground);
+  --tab-fill: #ffffff22;
+  font-weight: 600;
 }
 #grove-install-uv:focus-visible ~ .grove-landing__install-tabs [for="grove-install-uv"],
 #grove-install-pipx:focus-visible ~ .grove-landing__install-tabs [for="grove-install-pipx"],
 #grove-install-pip:focus-visible ~ .grove-landing__install-tabs [for="grove-install-pip"] {
-  outline: 3px solid #ffb27a;
-  outline-offset: 2px;
+  outline: 2px solid var(--primary-text);
+  outline-offset: -3px;
+  border-radius: var(--pill);
 }
-.grove-landing__install-card { container-type: inline-size; }
+.grove-landing__copy-command {
+  gap: 0.4rem;
+  font: inherit;
+  font-weight: 500;
+  background: none;
+  border: none;
+  color: inherit;
+}
+.grove-landing__copy-command svg { width: 1rem; height: 1rem; }
 .grove-landing__install-panel {
   display: none;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 1rem;
-  row-gap: 0.2rem;
   margin: 0;
-  padding: 0.75rem 0.9rem;
-  border-radius: var(--install-radius);
-  background: rgba(253, 246, 240, 0.05);
-  color: var(--factory-ink);
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-  white-space: pre;
+  padding: 0;
+  background: none;
+  color: #e8e6e3;
+  font: var(--ui-size)/1.75 var(--font-mono);
+  letter-spacing: normal;
+  white-space: pre-wrap;
   overflow-x: auto;
 }
 #grove-install-uv:checked ~ .grove-landing__install-card [data-install="uv"],
 #grove-install-pipx:checked ~ .grove-landing__install-card [data-install="pipx"],
-#grove-install-pip:checked ~ .grove-landing__install-card [data-install="pip"] { display: grid; }
-/* Commands pin to the first column, so hiding a note never pulls the next
-   command up beside the previous one. */
-.grove-landing__install-panel code { grid-column: 1; font: inherit; color: inherit; background: none; padding: 0; }
-.grove-landing__install-note { color: rgba(205, 188, 174, 0.62); }
-.grove-landing__install-tool { color: var(--factory-ember); }
-/* A narrow column keeps the commands whole and drops the side notes. Every
-   panel is exactly two command lines, so the card never changes height. */
-@container (max-width: 25rem) {
-  .grove-landing__install-panel > .grove-landing__install-note { display: none; }
-}
-.grove-landing__install-footer {
+#grove-install-pip:checked ~ .grove-landing__install-card [data-install="pip"] { display: block; }
+.grove-landing__install-panel code { font: inherit; color: inherit; background: none; padding: 0; }
+.grove-landing__install-panel code::before { content: "$"; margin-right: 0.75em; color: #938981; user-select: none; }
+.grove-landing__install-tool { color: var(--primary-text); }
+.grove-landing__install-guide {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 1rem;
-  padding: 0.55rem 0.5rem 0.25rem;
-  color: rgba(205, 188, 174, 0.8);
-  font-family: var(--font-body);
-  font-size: 0.9375rem;
-}
-.grove-landing__install-footer a {
-  color: var(--factory-ink);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.grove-landing__install-footer a:hover { color: #ffb27a; }
-.grove-landing__actions { display: flex; flex-wrap: wrap; gap: 0.72rem; margin-top: clamp(1.1rem, 2.4svh, 1.8rem); }
-.grove-landing__button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--factory-control-height);
-  padding: 0 0.7rem 0 0;
-  gap: 0.4rem;
+  gap: 0.35rem;
+  min-height: var(--control-height);
+  margin-left: auto;
+  padding-inline: 0.45rem;
+  color: inherit;
   text-decoration: none;
 }
-.grove-landing__button,
-.grove-landing__nav-pill,
-.grove-landing__nav-cta {
-  position: relative;
-  overflow: hidden;
-  background-clip: border-box;
-  border: 2px solid var(--factory-control-edge);
-  border-radius: 0.4rem;
-  color: var(--factory-ink);
-  background: var(--factory-control);
-  background-image: linear-gradient(rgba(255, 255, 255, 0.035), transparent);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
-}
-.grove-landing__actions .grove-landing__button { border-radius: var(--install-radius); box-shadow: none; }
-.grove-landing__button-icon {
-  display: grid;
-  place-items: center;
-  align-self: stretch;
-  flex: none;
-  width: 2.125rem;
-  border-right: 1px solid var(--factory-control-edge);
-  /* The outer control clips this bay to its single continuous curved edge. */
-  border-radius: 0;
-  background: #090909;
-}
-.grove-landing__button-icon svg {
-  display: block;
-  width: 1.25rem;
-  height: 1.25rem;
-}
-.grove-landing__nav-pill .grove-landing__button-icon svg { width: 1rem; height: 1rem; }
-.grove-landing__button:hover,
-.grove-landing__nav-pill:hover,
-.grove-landing__nav-cta:hover {
-  background-color: var(--factory-control-active);
-  border-color: #897260;
-}
-.grove-landing__button:active,
-.grove-landing__nav-pill:active,
-.grove-landing__nav-cta:active {
-  background-color: #0f0f0f;
-}
-.grove-landing__button--primary,
-.grove-landing__nav-cta {
-  border-color: #b89473;
-  background-color: #24201c;
-}
-/* The warm edge identifies the primary control without painting its face orange. */
-.grove-landing__button--primary::before,
-.grove-landing__nav-cta::before {
+.grove-landing__install-guide:has(+ button:not([hidden]))::after {
   content: "";
-  position: absolute;
-  inset: 0.55rem auto 0.55rem 0;
-  width: 2px;
-  border-radius: 1px;
-  background: #edb887;
-  box-shadow: 0 0 7px rgba(237, 184, 135, 0.18);
-  pointer-events: none;
+  height: 0.95rem;
+  margin-left: 0.55rem;
+  border-right: 1px solid var(--border);
 }
-.grove-landing__button--secondary { color: #ddd7d0; }
+.grove-landing__install-guide:hover { color: var(--foreground); }
+.grove-landing__actions { margin-top: var(--section-gap); flex-wrap: wrap; }
 
 .grove-landing__visual {
   position: absolute;
   inset: 0 0 0 38%;
   min-width: 0;
   overflow: hidden;
-  /* The diagonal is the art direction; it starts at the copy's right edge so
-     no band of empty background sits between the two halves. */
-  clip-path: polygon(26% 0, 100% 0, 100% 100%, 0 100%);
-  /* Feather the set into the copy's background rather than cutting a visible
-     diagonal through the floor and the nearest machine. */
-  -webkit-mask-image: linear-gradient(105deg, transparent 16%, #000 29%);
-  mask-image: linear-gradient(105deg, transparent 16%, #000 29%);
+  /* Feather the diagonal so it never clips through the nearest machine. */
+  -webkit-mask-image: linear-gradient(105deg, transparent 21%, #000 33%);
+  mask-image: linear-gradient(105deg, transparent 21%, #000 33%);
 }
 .grove-factory-scene { position: absolute; inset: 0; }
 .grove-factory-scene__canvas {
@@ -522,58 +354,354 @@ body:has(.grove-landing) { overflow: hidden; }
   opacity: 0;
 }
 
-/* Mobile allocates one viewport to copy and scene instead of stacking two
-   full-height sections. Content may still grow for enlarged accessibility text. */
-@media (max-width: 900px) {
-  .grove-landing { height: 100svh; min-height: 0; display: flex; flex-direction: column; }
-  .grove-landing__hero { position: static; inset: auto; }
-  .grove-landing__header { width: calc(100% - 2.5rem); padding: 1rem 0 .5rem; flex: none; }
-  .grove-landing__brand img { width: 1.7rem; height: 1.7rem; }
-  .grove-landing__nav .grove-landing__nav-link { display: none; }
-  .grove-landing__nav-cta { padding: 0 .65rem; }
-  /* Copy and scene are one block. The copy sits a comfortable step below the
-     header rather than under it, and the scene rises beneath the buttons
-     (its fade covers the overlap) so no dead band opens between them. */
-  .grove-landing__hero { display: flex; flex-direction: column; align-items: stretch; flex: 1; min-height: 0; padding: 0; }
-  .grove-landing__copy { flex: none; width: auto; max-width: none; margin: 0; padding: clamp(1.5rem, 7svh, 4.5rem) 1.25rem 0; }
-  .grove-landing__copy h1 { max-width: 15ch; font-size: clamp(1.7rem, min(8.5vw, 5.5svh), 3.8rem); line-height: 1.12; text-wrap: balance; }
-  /* Each group gets its own breath: headline, then a readable paragraph,
-     then the marks, then the actions. Packed at under a line apart they read
-     as one block of mixed type. */
-  .grove-landing__copy p { max-width: 38rem; margin-top: clamp(1rem, 2.4svh, 1.4rem); font-size: 1.0625rem; line-height: 1.5; }
-  .grove-landing__support { --support-tile: 2.5rem; gap: .45rem; margin-top: clamp(1.1rem, 2.6svh, 1.5rem); }
-  /* On mobile the card keeps both commands, install then setup, because the
-     second is how a fresh install becomes usable. Desktop adds the side notes
-     and the footer. */
-  .grove-landing__install { max-width: 22rem; margin-top: 1rem; padding: .25rem; border-radius: calc(var(--install-radius) + .25rem); }
-  .grove-landing__install-tabs { gap: .125rem; margin-bottom: .25rem; }
-  .grove-landing__install-tab { min-width: 0; min-height: 1.5rem; padding: 0 .5rem; font-family: var(--font-mono); font-size: .75rem; }
-  .grove-landing__install-panel { padding: .5rem .625rem; font-size: .6875rem; line-height: 1.5; row-gap: 0; }
-  .grove-landing__install-panel > .grove-landing__install-note,
-  .grove-landing__install-footer { display: none; }
-  .grove-landing__actions { margin-top: clamp(1.2rem, 2.8svh, 1.6rem); gap: .7rem; }
-  .grove-landing__button { padding: 0 .6rem 0 0; gap: .45rem; }
-  .grove-landing__visual { position: relative; z-index: 0; inset: auto; flex: 1; min-height: 0; margin-top: clamp(-3.5rem, -5svh, -1.5rem); clip-path: none; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%); mask-image: linear-gradient(to bottom, transparent, #000 14%); }
+@media (max-width: 1100px) {
+  :is(.grove-landing, .grove-overview) .ms-btn { padding-inline: 1rem; }
+  .grove-landing__install-panel { font-size: 0.9rem; }
+  .grove-landing__actions { gap: 0.55rem; }
 }
-@media (max-width: 360px) {
-  .grove-landing { --factory-control-font-size: 1rem; }
-  .grove-landing__brand { gap: .45rem; }
-  .grove-landing__brand img { width: 1.45rem; height: 1.45rem; }
-  .grove-landing__nav-cta { padding-inline: .5rem; }
-  .grove-landing__nav-pill .grove-landing__button-icon { width: 1.8rem; }
-  .grove-landing__actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-  .grove-landing__button { justify-content: flex-start; gap: .3rem; padding-right: .3rem; }
-  .grove-landing__button-icon { width: 1.75rem; }
+@media (max-width: 900px) {
+  .grove-landing { min-height: 100svh; --gutter: clamp(1rem, 5vw, 3rem); --section-gap: 1rem; }
+  .grove-landing__hero { flex-direction: column; align-items: stretch; padding: 0; }
+  .grove-landing__header { padding-block: 1rem; }
+  .grove-landing__nav .grove-landing__nav-link { display: none; }
+  .grove-landing__brand { font-size: 1.35rem; gap: 0.5rem; }
+  .grove-landing__brand img { width: 1.8rem; height: 1.8rem; }
+  .grove-landing__copy { width: auto; max-width: 40rem; margin-inline: var(--gutter); padding-top: clamp(0.75rem, 3svh, 2rem); }
+  .grove-landing__copy h1 { font-size: clamp(2rem, 9vw, 4rem); }
+  .grove-landing__copy p { max-width: 45ch; }
+  .grove-landing__support { margin-top: 0.65rem; }
+  .grove-landing__install { max-width: none; padding: 0.25rem 0.8rem 0.8rem; }
+  .grove-landing__install-panel { font-size: clamp(0.86rem, 3.6vw, 1rem); }
+  .grove-landing__actions .ms-btn { flex: 1 1 auto; padding-inline: 0.5rem; }
+  .grove-landing__visual {
+    position: relative;
+    z-index: 0;
+    inset: auto;
+    flex: 1;
+    min-height: min(62vw, 16rem);
+    margin-top: -0.75rem;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%);
+    mask-image: linear-gradient(to bottom, transparent, #000 14%);
+  }
+}
+@media (max-width: 430px), (min-width: 901px) and (max-width: 1100px) {
+  .grove-landing__install-guide { display: none; }
+  .grove-landing__copy-command { margin-left: auto; }
+}
+@media (max-width: 390px) {
+  .grove-landing__nav { gap: 0.5rem; }
+  :is(.grove-landing, .grove-overview) .ms-btn { gap: 0.35rem; }
+  :is(.grove-landing, .grove-overview) .ms-btn--ghost { padding-inline: 0.5rem; }
+}
+@container (max-width: 25rem) {
+  .grove-landing__github { width: var(--control-height); }
+  .grove-landing__actions .ms-btn { font-size: 0.94rem; padding-inline: 0.35rem; }
+  .grove-landing__github span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+@container (max-width: 23rem) {
+  .grove-landing__visual { min-height: 9rem; }
+  .grove-landing__install-panel code::before { content: none; }
+  .grove-landing__install-panel { font-size: 0.83rem; }
+}
+@container (max-width: 20rem) {
+  .grove-landing__nav { width: 100%; }
+  .grove-landing__nav .ms-btn--primary { flex: 1; padding-inline: 0.35rem; }
+  .grove-landing__github { width: 1.75rem; padding-inline: 0; }
+  .grove-landing__copy h1 { font-size: 1.65rem; }
+  .grove-landing__support { flex-wrap: wrap; }
+  .grove-landing__support li:nth-child(4) { margin-left: 0; }
+  .grove-landing__support li:nth-child(4)::before { display: none; }
+  .grove-landing__actions .ms-btn { flex-basis: 100%; }
+}
+@media (max-height: 700px) {
+  .grove-landing { --section-gap: 0.8rem; }
+  .grove-landing__header { padding-block: 0.75rem; }
+  .grove-landing__copy { padding-top: 0; }
+  .grove-landing__support { margin-top: 0.45rem; }
 }
 @media (max-width: 900px) and (max-height: 500px) and (orientation: landscape) {
-  .grove-landing__hero { flex-direction: row; }
-  .grove-landing__copy { width: 52%; padding-top: .5rem; }
-  .grove-landing__copy h1 { font-size: 2rem; }
-  .grove-landing__copy p { font-size: .8rem; margin-top: .5rem; }
+  .grove-landing__hero { flex-direction: row; align-items: center; }
+  .grove-landing__visual { align-self: stretch; margin-top: 0; mask-image: linear-gradient(110deg, transparent, #000 24%); }
+  .grove-landing__copy { width: 48%; padding-top: 0.5rem; }
+  .grove-landing__copy h1 { font-size: clamp(1.85rem, 4.8vw, 2.5rem); }
+  .grove-landing__copy p { font-size: 1rem; margin-top: 0.5rem; }
   .grove-landing__support, .grove-landing__install { display: none; }
-  .grove-landing__actions { margin-top: .6rem; }
+  .grove-landing__actions { flex-wrap: wrap; }
+}
+/* At enlarged text sizes, give the copy the full width before individual
+   words or controls would break inside a narrow desktop column. */
+@container (max-width: 40rem) {
+  .grove-landing__nav .grove-landing__nav-link { display: none; }
+  .grove-landing__actions .ms-btn { overflow-wrap: anywhere; }
+  @media (min-width: 901px) {
+    .grove-landing__hero { flex-direction: column; align-items: stretch; padding: 0; }
+    .grove-landing__copy { width: auto; margin-inline: var(--gutter); }
+    .grove-landing__install { max-width: none; }
+    .grove-landing__visual { position: relative; inset: auto; min-height: 55vw; flex: 1; mask-image: linear-gradient(transparent, black 15%); }
+  }
+}
+/* Below the fold the grid, not a stack of cards, separates each idea. */
+.grove-overview {
+  --rule: 1px solid #ffffff17;
+  --space: clamp(3.25rem, 5.25vw, 6.5rem);
+  --gap: clamp(1.75rem, 3.2vw, 3.75rem);
+  --wrap: min(90%, 100rem);
+  --hair: 1px solid #ffffff1c;
+  --pad: clamp(1.3rem, 2.6vw, 3rem);
+}
+.grove-band { border-top: var(--rule); padding-block: clamp(4rem, 7.5vw, 9rem); }
+.grove-band:has(.grove-board) { padding-bottom: 0; }
+footer.grove-band { padding-block: var(--space); }
+.grove-wrap { width: var(--wrap); margin-inline: auto; }
+.grove-overview :is(h2, h3, p) { margin: 0; text-wrap: pretty; }
+.grove-overview h2 {
+  font-size: var(--section-size);
+  line-height: 1.12;
+}
+.grove-overview h2 span { color: var(--factory-muted); }
+.grove-overview a { color: inherit; text-decoration: none; }
+.grove-overview p a { color: #dddde1; }
+.grove-overview p a,
+.grove-columns a:is(:hover, :focus-visible) h3,
+.grove-footer nav a:is(:hover, :focus-visible),
+:is(.grove-landing__nav-link, .grove-landing__install-guide):is(:hover, :focus-visible) {
+  text-decoration: underline dotted var(--clay, var(--primary-text)) 2px;
+  text-underline-offset: 0.24em;
+}
+.grove-overview p a:is(:hover, :focus-visible) { color: var(--primary-text); }
+.grove-overview h3 { font-size: var(--lead-size); line-height: 1.4; font-weight: 600; letter-spacing: -0.025em; }
+.grove-runtime {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  column-gap: 7vw;
+  row-gap: 2rem;
+}
+.grove-runtime > div:first-child { align-self: end; }
+.grove-runtime > div:first-child p { margin-top: 1.3rem; max-width: 38ch; }
+.grove-launch { grid-area: 1 / 2 / 3; align-self: center; aspect-ratio: 832 / 354; }
+.grove-options { align-self: start; border-block: var(--hair); }
+.grove-options > a { padding: 1.18rem 3.3rem 1.18rem 0; }
+.grove-options > a + a { border-top: var(--hair); }
+.grove-intro {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: end;
+  gap: var(--gap);
+}
+.grove-intro > p { max-width: 44ch; justify-self: end; }
+
+/* The capture pipeline crops raw pixels. Let the browser choose a physical
+   width for the actual slot instead of enlarging framed screenshots. */
+.grove-launch, .grove-board, .grove-inbox, .grove-detail {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 0.85rem;
+  background: #141415;
+  position: relative;
+  /* Native lazy loading alone can request the entire page at once. Reserve
+     the crop's aspect ratio and defer layout until the slot is nearby. */
+  content-visibility: auto;
+}
+/* An inset shadow on the frame itself would sit behind the opaque screenshot. */
+:is(.grove-launch, .grove-board, .grove-inbox, .grove-detail)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 2px 6px #0006, inset 0 0 28px #0008;
+}
+.grove-overview picture,
+.grove-overview :is(.grove-launch, .grove-board, .grove-inbox, .grove-detail) img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.grove-launch:not(:hover, :focus-visible) {
+  mask-image: linear-gradient(112deg, black 61%, transparent 101%);
+}
+.grove-board {
+  aspect-ratio: 1584 / 598;
+  cursor: zoom-in;
+  margin-top: var(--space);
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 0.85rem 0.85rem 0 0;
+  /* Taper the exposed frame edges along with the screenshot. */
+  background: linear-gradient(#ffffff17 40%, transparent 92%);
+  --falloff: linear-gradient(transparent 46%, #05050515 56%, #05050561 69%,
+    #050505c9 82%, #050505f5 92%, var(--factory-night) 98%);
+  --edges: linear-gradient(90deg, #05050570, transparent 14% 86%, #05050570);
+}
+.grove-columns > a { display: block; position: relative; }
+.grove-columns :is(h3, p) {
+  display: inline;
+  font-size: var(--body-size);
+  line-height: 1.55;
+  letter-spacing: -0.012em;
+}
+.grove-columns h3 { font-weight: 550; }
+.grove-columns h3::after { content: ". "; }
+.grove-options :is(h3, p) { font-size: 1.04rem; }
+:is(.grove-options, .grove-review) > a::after {
+  content: "→" / "";
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.15rem;
+  height: 2.15rem;
+  border: var(--hair);
+  border-radius: 50%;
+  color: var(--factory-muted);
+  line-height: 1;
+}
+.grove-columns a:is(:hover, :focus-visible)::after { color: white; background: #ffffff10; }
+.grove-board + .grove-columns {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* Extend only the rule through the gutters, excluding the scrollbar. */
+.grove-board + .grove-columns::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(50% - 50cqw) auto;
+  border-top: var(--rule);
+  pointer-events: none;
+}
+.grove-board + .grove-columns > a { padding: var(--pad); }
+.grove-board + .grove-columns > a + a { border-left: var(--hair); }
+.grove-board + .grove-columns > a:first-child { padding-left: 0; }
+.grove-board + .grove-columns > a:last-child { padding-right: 0; }
+
+/* Inbox and tickets share the first row 2:1. The two visual tools split the next. */
+.grove-review {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: var(--gap);
+  border: var(--hair);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff19;
+}
+.grove-review > a {
+  grid-column: span 3;
+  padding: var(--pad);
+  padding-right: calc(var(--pad) + 3rem);
+  background: var(--factory-night);
+}
+.grove-review > a:first-child { grid-column: span 4; }
+.grove-review > a:nth-child(2) { grid-column: span 2; }
+.grove-review > a::after { inset: auto var(--pad) var(--pad) auto; transform: none; }
+.grove-overview .grove-review > a:focus-visible { outline-offset: -3px; }
+.grove-inbox, .grove-detail {
+  height: clamp(190px, 21vw, 340px);
+  margin: 0 -3rem var(--pad) 0;
+  border-radius: 9px 9px 0 0;
+}
+.grove-overview .grove-review :is(picture, img) { height: 100%; object-fit: cover; object-position: top left; }
+.grove-inbox {
+  --falloff: linear-gradient(transparent 38%, #05050555 58%, #050505ef 91%, var(--factory-night));
+  --edges: linear-gradient(90deg, transparent 60%, var(--factory-night));
+}
+.grove-detail {
+  --falloff: linear-gradient(transparent 36%, #05050544 59%, #050505ed 90%, var(--factory-night));
+  --edges: linear-gradient(var(--direction, 90deg), transparent 52%, #050505fa);
+}
+.grove-review > a:nth-child(3) { --direction: 270deg; }
+:is(.grove-board, .grove-inbox, .grove-detail)::after { background: var(--falloff), var(--edges); }
+.grove-board:is(:hover, :focus-visible)::after,
+.grove-review > a:is(:hover, :focus-visible) :is(.grove-inbox, .grove-detail)::after { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.grove-board, .grove-inbox, .grove-detail)::after { transition: opacity 300ms ease; }
+  :is(.grove-options, .grove-review) > a::after { transition: color 180ms, background-color 180ms; }
+}
+@media (forced-colors: active), (prefers-contrast: more), print {
+  .grove-launch:not(:hover, :focus-visible) { mask-image: none; }
+  :is(.grove-board, .grove-inbox, .grove-detail)::after { display: none; }
+}
+.grove-start { text-align: center; padding: clamp(5rem, 10vw, 10rem) 5%; }
+.grove-start h2 {
+  font-size: clamp(2.9rem, 6vw, 6.2rem);
+  letter-spacing: -0.065em;
+  line-height: 1.03;
+  margin-bottom: 1.75rem;
+}
+.grove-overview footer > .build-info { display: none; }
+.grove-footer { display: grid; grid-template-columns: 1.1fr repeat(4, 1fr); gap: 2rem; }
+.grove-footer__brand { width: 2.25rem; height: 2.25rem; filter: brightness(0) invert(1); }
+.grove-footer nav { display: flex; flex-direction: column; align-items: start; }
+.grove-footer h3, .grove-footer nav a { font-size: var(--ui-size); line-height: 1.55; }
+.grove-footer h3 { margin-bottom: 0.85rem; }
+.grove-footer nav a { color: var(--factory-muted); padding-block: 0.4rem; }
+.grove-footer nav a:hover { color: var(--foreground); }
+@container (max-width: 66.7rem) {
+  .grove-runtime { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--pad); }
+  .grove-review > a:first-child, .grove-review > a:nth-child(2) { grid-column: span 3; }
+  .grove-review > a { padding-right: var(--pad); }
+  .grove-review > a::after { display: none; }
+  .grove-detail, .grove-inbox { height: 19vw; margin-right: 0; }
+}
+@media (max-width: 900px) {
+  .grove-footer { grid-template-columns: repeat(4, 1fr); }
+  .grove-footer__brand { grid-column: 1 / -1; }
+}
+/* The Fleet aspect ratio must always match the selected picture source. */
+@media (max-width: 650px) {
+  .grove-board {
+    aspect-ratio: 800 / 572;
+    --falloff: linear-gradient(transparent 56%, #05050526 68%, #05050599 80%, #050505ed 92%, var(--factory-night) 99%);
+    --edges: linear-gradient(90deg, #05050533, transparent 8% 86%, #05050573);
+  }
+}
+@container (max-width: 50rem) {
+  .grove-runtime, .grove-intro { grid-template-columns: minmax(0, 1fr); }
+  .grove-runtime { row-gap: var(--pad); }
+  .grove-runtime > div:first-child p { margin-top: var(--pad); }
+  .grove-launch { grid-area: auto; }
+  .grove-launch:not(:hover, :focus-visible) { mask-image: none; }
+  .grove-intro { gap: 1rem; }
+  .grove-intro > p { justify-self: start; }
+  .grove-board { margin-top: 2rem; }
+  .grove-board + .grove-columns { display: block; padding-block: 1rem; }
+  .grove-board + .grove-columns > a, .grove-board + .grove-columns > a + a { padding: 0.7rem 0; border: 0; }
+  .grove-review { display: flex; flex-direction: column; margin-top: 2rem; }
+  .grove-review > a { padding: 1.3rem; }
+  .grove-review > a:not(:first-child) { padding-inline: 1.1rem; display: flow-root; }
+  .grove-inbox {
+    height: min(70vw, 370px);
+    --falloff: linear-gradient(transparent 60%, var(--factory-night));
+    --edges: linear-gradient(90deg, transparent 80%, #05050566);
+  }
+  .grove-detail {
+    float: right;
+    width: 32%;
+    height: clamp(80px, 22vw, 120px);
+    margin: 0 0 0 1rem;
+    border-radius: 6px;
+    --falloff: linear-gradient(transparent 55%, #050505ca);
+    --edges: linear-gradient(90deg, transparent 55%, #050505c9);
+  }
+  .grove-review > a:nth-child(3) img { object-position: center; }
+}
+@container (max-width: 45.2rem) {
+  .grove-columns:not(.grove-review) > a { line-height: 1.6; }
+  .grove-footer { grid-template-columns: 1fr 1fr; gap: 1.5rem 1rem; }
+}
+@container (max-width: 19rem) {
+  .grove-footer { grid-template-columns: 1fr; }
+}
+@media (forced-colors: active) {
+  #grove-install-uv:checked ~ * [for="grove-install-uv"],
+  #grove-install-pipx:checked ~ * [for="grove-install-pipx"],
+  #grove-install-pip:checked ~ * [for="grove-install-pip"] { text-decoration: underline; }
+  .grove-landing .ms-btn, .grove-overview .ms-btn { border-color: ButtonText; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .grove-landing__button, .grove-landing__nav-pill, .grove-landing__nav-cta, .grove-landing__support a, .grove-landing__install-tab { transition: none; }
-  .grove-landing__button:hover, .grove-landing__support a:hover { transform: none; }
+  :is(.grove-landing, .grove-overview) .ms-btn { transition: none; transform: none; }
 }

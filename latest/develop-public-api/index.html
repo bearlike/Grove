@@ -384,7 +384,7 @@
                     aria-label="Ask AI a question"
                 />
                 <button id="mewbo-ai-send" type="button" disabled aria-label="Send question">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zm7.318-19.539l-10.94 10.939"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3L9.34 14.66"/></svg>
                 </button>
             </div>
 
@@ -856,6 +856,30 @@
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         
@@ -3294,6 +3318,138 @@ wrong one.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="grove.core.WorkspaceManager.artifact_version" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">artifact_version</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">artifact_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span></code>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>The current version of one attached file artifact, without reading it.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>workspace_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The workspace the artifact is attached to.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>artifact_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The ref's id.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The token :meth:<code>read_artifact</code> reports as <code>version</code> for the</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>file as it is now.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="grove.core.errors.ArtifactUnavailable">ArtifactUnavailable</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>No such artifact, or its file is gone or has
+left the allowed directories.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ArtifactInvalid">ArtifactInvalid</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The artifact is a link.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="grove.core.WorkspaceManager.attach" class="doc doc-heading">
             <code class="codehilite language-python"><span class="n">attach</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AttachInstruction</span></code>
 
@@ -3736,7 +3892,7 @@ Blocking (several subprocesses).</p>
 
 
 <h3 id="grove.core.WorkspaceManager.create" class="doc doc-heading">
-            <code class="codehilite language-python"><span class="n">create</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">CreateWorkspaceRequest</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">created_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">LOCAL_SUBJECT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
+            <code class="codehilite language-python"><span class="n">create</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">CreateWorkspaceRequest</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">created_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">LOCAL_SUBJECT</span><span class="p">,</span> <span class="n">created_issuer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">&#39;&#39;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
 
 </h3>
 
@@ -3805,7 +3961,7 @@ derived from the resolved plan and persisted on the state, so
 
 
 <h3 id="grove.core.WorkspaceManager.detach_artifact" class="doc doc-heading">
-            <code class="codehilite language-python"><span class="n">detach_artifact</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">ref</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
+            <code class="codehilite language-python"><span class="n">detach_artifact</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">ref</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">delete_file</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
 
 </h3>
 
@@ -3859,6 +4015,23 @@ URL, or the file's absolute or checkout-relative path).</p>
                 <em>required</em>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>delete_file</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Also delete a file artifact's file from disk. A link
+has no file, so it is only detached.</p>
+              </div>
+            </td>
+            <td>
+                  <code>False</code>
+            </td>
+          </tr>
       </tbody>
     </table></div>
 
@@ -3884,6 +4057,30 @@ URL, or the file's absolute or checkout-relative path).</p>
             <td>
               <div class="doc-md-description">
                 <p>The updated workspace state.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="grove.core.errors.ArtifactUnavailable">ArtifactUnavailable</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>delete_file</code> named a file that has left
+the allowed directories. Nothing is deleted or detached.</p>
               </div>
             </td>
           </tr>
@@ -4040,7 +4237,7 @@ should steer.</p>
 
 
 <h3 id="grove.core.WorkspaceManager.fork" class="doc doc-heading">
-            <code class="codehilite language-python"><span class="n">fork</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">agent_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">created_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">LOCAL_SUBJECT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
+            <code class="codehilite language-python"><span class="n">fork</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">agent_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">created_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">LOCAL_SUBJECT</span><span class="p">,</span> <span class="n">created_issuer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">&#39;&#39;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
 
 </h3>
 
@@ -4115,6 +4312,23 @@ source's message spine, and launches in its own default session mode.</p>
             </td>
             <td>
                   <code><span title="grove.core.auth.LOCAL_SUBJECT">LOCAL_SUBJECT</span></code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>created_issuer</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The OIDC issuer that vouched for <code>created_by</code>, or
+empty for this host's own user.</p>
+              </div>
+            </td>
+            <td>
+                  <code>&#39;&#39;</code>
             </td>
           </tr>
       </tbody>
@@ -4636,6 +4850,88 @@ currently-displayed status (ACTIVE / IDLE / OFFLINE / ORPHANED).</p>
 <p>Reconciliation calls live tmux + filesystem helpers per running
 workspace — bounded subprocess work, the same shape we already do for
 <code>has_session</code>. See <code>_reconcile_status</code> for the policy.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="grove.core.WorkspaceManager.list_artifacts" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">list_artifacts</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">ArtifactView</span><span class="p">]</span></code>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Every attached artifact with its file's last-modified time.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>workspace_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The workspace whose artifacts to list.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="grove.core.contracts.artifacts.ArtifactView">ArtifactView</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The refs in stored order, oldest attachment first. A link, and a</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="grove.core.contracts.artifacts.ArtifactView">ArtifactView</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>file that cannot be read, carries no time.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
 
 
     </div>
@@ -5473,6 +5769,139 @@ Emits <code>updated</code> with <code>session_remapped: &lt;id&gt;</code>.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="grove.core.WorkspaceManager.resolve_attachments" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">resolve_attachments</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">ids</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Attachment</span><span class="p">]</span></code>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Resolve every upload id in a workspace before mail dispatch.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>workspace_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The destination workspace holding the uploads.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>ids</code>
+            </td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="str">str</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Upload ids returned by :meth:<code>add_attachment</code>.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="grove.core.attachments.Attachment">Attachment</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The resolved :class:<code>Attachment</code> records in request order. Empty</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<span title="grove.core.attachments.Attachment">Attachment</span>]</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>when <code>ids</code> is empty.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="grove.core.errors.WorkspaceNotFound">WorkspaceNotFound</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>No persisted workspace has <code>workspace_id</code>.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="grove.core.errors.AttachmentMissing">AttachmentMissing</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>ids</code> is non-empty for a remote workspace whose
+agent cannot open host uploads, or an id does not resolve to a
+regular file within the upload size ceiling.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="grove.core.WorkspaceManager.respawn" class="doc doc-heading">
             <code class="codehilite language-python"><span class="n">respawn</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
 
@@ -5721,6 +6150,150 @@ just leaves it <code>None</code>.</p>
 degrades the surface rather than raising (the <code>peek</code> discipline). The
 workspace must exist (<code>store.get</code> raises <code>WorkspaceNotFound</code>); past
 that, everything is guarded.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="grove.core.WorkspaceManager.set_artifact_pin" class="doc doc-heading">
+            <code class="codehilite language-python"><span class="n">set_artifact_pin</span><span class="p">(</span><span class="n">workspace_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">artifact_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pinned</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">WorkspaceState</span></code>
+
+</h3>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Pin an artifact to the top of the workspace's list, or unpin it.</p>
+<p>Idempotent: pinning a pinned artifact, or unpinning one that is not,
+changes nothing. An artifact starts unpinned.</p>
+
+
+<p><span class="doc-section-title">Parameters:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Description</th>
+          <th>Default</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                <code>workspace_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The workspace the artifact is attached to.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>artifact_id</code>
+            </td>
+            <td>
+                  <code><span title="str">str</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The ref's id.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>pinned</code>
+            </td>
+            <td>
+                  <code><span title="bool">bool</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><code>True</code> to pin, <code>False</code> to unpin.</p>
+              </div>
+            </td>
+            <td>
+                <em>required</em>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+    <p><span class="doc-section-title">Returns:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><a class="autorefs autorefs-internal" title="grove.core.WorkspaceState
+
+
+  
+      dataclass
+   (grove.core.workspace.WorkspaceState)" href="#grove.core.WorkspaceState">WorkspaceState</a></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The updated workspace state.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
+
+
+<p><span class="doc-section-title">Raises:</span></p>
+    <div class="table-wrapper"><table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="grove.core.errors.ArtifactUnavailable">ArtifactUnavailable</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The workspace has no artifact with that id.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="grove.core.errors.WorkspaceStateError">WorkspaceStateError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>The workspace is ORPHANED.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table></div>
 
 
     </div>
@@ -11192,6 +11765,30 @@ response can include them in the JSON payload.</p>
             
 <li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
     <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
         data-size="default" href="../features-workspace-lifecycle/"
         class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
 
@@ -12482,6 +13079,12 @@ response can include them in the JSON payload.</p>
                 answer_question
             </a>
             
+            <a href="#grove.core.WorkspaceManager.artifact_version"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                artifact_version
+            </a>
+            
             <a href="#grove.core.WorkspaceManager.attach"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="3">
@@ -12692,6 +13295,12 @@ response can include them in the JSON payload.</p>
                 list
             </a>
             
+            <a href="#grove.core.WorkspaceManager.list_artifacts"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                list_artifacts
+            </a>
+            
             <a href="#grove.core.WorkspaceManager.list_local_branches"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="3">
@@ -12836,6 +13445,12 @@ response can include them in the JSON payload.</p>
                 remap_session
             </a>
             
+            <a href="#grove.core.WorkspaceManager.resolve_attachments"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                resolve_attachments
+            </a>
+            
             <a href="#grove.core.WorkspaceManager.respawn"
                 class="mewbo-toc__link"
                 data-active="false" data-depth="3">
@@ -12876,6 +13491,12 @@ response can include them in the JSON payload.</p>
                 class="mewbo-toc__link"
                 data-active="false" data-depth="3">
                 session_controls
+            </a>
+            
+            <a href="#grove.core.WorkspaceManager.set_artifact_pin"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="3">
+                set_artifact_pin
             </a>
             
             <a href="#grove.core.WorkspaceManager.set_phase"

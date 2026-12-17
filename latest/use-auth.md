@@ -79,8 +79,8 @@ flowchart TB
     end
     subgraph cli["CLI"]
         direction LR
-        C1["grove auth login"] --> C2["Short code,<br/>approve in any browser"]
-        C2 --> C3["CLI receives<br/>the ID token"]
+        C1["grove auth login"] --> C2["Opens dashboard<br/>at challenge URL"]
+        C2 --> C3["Signed-in person<br/>confirms code"]
     end
     subgraph daemon["Daemon"]
         direction LR
@@ -90,20 +90,36 @@ flowchart TB
     browser ~~~ cli
     cli ~~~ daemon
     B3 --> D1
-    C3 --> D1
+    C3 --> D3
 ```
 
 - **The browser uses the authorization code flow with PKCE.** The dashboard's web server is the client, and the browser only ever sees redirects and its own `HttpOnly` session cookie.
-- **The CLI uses the device flow.** `grove auth login` prints a short code and a URL, you approve it in any browser, and the CLI saves the resulting Grove session with owner-only permissions so every local client acts as you. `grove auth logout` forgets it.
+- **The CLI opens the browser and reuses the dashboard's sign-in.** `grove auth login` starts a login challenge, always prints the approval URL and short code (so it works over SSH too), opens the dashboard when attached to a terminal, and polls until you confirm the code in your browser. It saves the resulting Grove session with owner-only permissions so every local client acts as you. `grove auth logout` forgets it. No second OIDC client registration is needed.
+- **Terminal sign-in approval vs. device pairing.** A signed-in person may approve their own terminal sign-in over HTTP (`POST /auth/login/{id}/approve`) after confirming the short code in the dashboard. Device pairing approval stays strictly host-only — there is no HTTP endpoint to approve a paired device.
 - **The daemon trusts nothing it did not verify.** Both flows hand the ID token to the daemon once, it checks the signature against the issuer's published keys, and it answers with an ordinary Grove session. A forged token fails there, whatever the client claimed.
 - **Any OIDC provider works.** Grove reads the issuer's discovery document, and it picks up a rotated signing key on the next sign-in without a restart.
-- **Daemons never sign in this way.** Federated daemons trust each other through their own per-node key, so a person's login plays no part in daemon-to-daemon calls. In a federation whose people sign in, device pairing is refused, because a paired device names no person. A federation with no issuer configured is one person's machines and keeps pairing.
+- **Daemons never sign in this way.** Federated daemons trust each other through their own per-node key, so a person's login plays no part in daemon-to-daemon calls. In a federation whose people sign in, paired devices and new device pairing are refused, because a paired device names no person; the host's own local processes (native workers, hub forwarding, and the host CLI) keep working. A federation with no issuer configured is one person's machines and keeps pairing.
+
+## Personal API tokens
+
+A signed-in person can mint named, expiring API tokens for scripts, CI, or remote MCP clients (`GROVE_API_TOKEN`):
+
+```bash
+grove auth token create ci-runner --expires-days 30   # prints the bearer once
+grove auth token list                                 # list your own sessions and tokens
+grove auth token revoke <session-id>                  # revoke one of your own
+```
+
+You can also create and revoke API tokens from the account menu (**API tokens**) in the web dashboard.
+
+- **Same store, same bearer path.** An API token is a Grove session with a fixed (non-sliding) expiry stored as a SHA-256 hash in `auth.json`. Pass it in `GROVE_API_TOKEN` anywhere a Grove client or `grove-mcp` talks to the daemon.
+- **Scoped to yourself.** Over HTTP (`GET /auth/sessions` and `DELETE /auth/sessions/{id}`), a signed-in person lists and revokes only their own sessions and API tokens. The host's own CLI (`grove auth sessions` / `grove auth revoke`) still sees all sessions on the machine.
 
 ## Mine and everyone
 
 Every workspace records who created it. The fleet opens on yours, and one filter widens it.
 
-- **The fleet starts on what you created.** A workspace made under your sign-in carries your name, and one made by the host's own user reads as `local`.
+- **The fleet starts on what you created.** A workspace records its creator's subject (`created_by`) and issuer (`created_issuer`), and `owner_id` (`usr_<32 hex>`) names their [Inbox](features-inbox.md) mailbox (first 8 hex = realm digest of the issuer or `00000000` for the host user; last 24 hex = digest of issuer plus subject, so an email change never orphans your work). Sessions and the dashboard display your verified email address instead of a raw numeric subject. Workspaces made by the host's own user read as `local`.
 - **Everyone's workspaces is a view, not a permission.** The filter in the fleet menu shows every person's workspaces, and turning it off hides nothing anyone is forbidden to read.
 - **Everyone may read every workspace.** Sign-in answers "who is asking" for attribution and federation. It does not partition the fleet.
 - **Without OIDC nothing changes.** A host with no issuer configured keeps device pairing exactly as above.
@@ -114,7 +130,7 @@ Grove's access control rests on keeping the daemon private and letting people in
 
 - **Loopback by default.** `grove daemon serve` binds `127.0.0.1`, no blessed `--host 0.0.0.0`. Reach it from elsewhere by forwarding a port over SSH. See [reaching the dashboard from outside](use-webapp.md#reaching-it-from-outside-the-network).
 - **Only two open endpoints.** `/healthz` and the pairing handshake answer without a session. Every other endpoint needs a session token as `Authorization: Bearer`.
-- **Approval cannot cross the wire.** The daemon exposes deny over HTTP, never approve, so only the host's TUI or CLI can grant a request.
+- **Approval cannot cross the wire for device pairing.** The daemon exposes deny over HTTP, never device-pairing approve, so only the host's TUI or CLI can grant a device pairing request. A signed-in person may approve their own terminal sign-in (`grove auth login`) over HTTP through `POST /auth/login/{id}/approve`, which refuses device-pairing challenges and non-human callers.
 - **Secrets stay where they belong.** Session tokens live only as SHA-256 hashes, in `${user_config_dir}/grove/auth.json`, mode `0600`. The plaintext token reaches the device once, never touching disk. In the browser it never appears: the server holds it, giving an `HttpOnly` cookie.
 
 ## Configure sign-in
@@ -126,13 +142,15 @@ OIDC is off until an issuer is set. `grove web` passes the issuer and client id 
   "auth": {
     "oidc": {
       "issuer": "https://login.example.com",
-      "client_id": "grove"
+      "client_id": "grove",
+      "allowed_domains": ["example.com"],
+      "allowed_emails": ["contractor@partner.example"]
     }
   }
 }
 ```
 
-`audience` defaults to the client id. Every field is in the [Configuration Reference](configure-reference.md).
+`audience` defaults to the client id. When `allowed_domains` or `allowed_emails` is set, Grove refuses any ID token whose `email` claim is missing, not marked `email_verified: true`, or does not match either list. Leaving both lists empty permits anyone the issuer signs in. Every field is in the [Configuration Reference](configure-reference.md).
 
 ## See also
 

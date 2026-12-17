@@ -384,7 +384,7 @@
                     aria-label="Ask AI a question"
                 />
                 <button id="mewbo-ai-send" type="button" disabled aria-label="Send question">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zm7.318-19.539l-10.94 10.939"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3L9.34 14.66"/></svg>
                 </button>
             </div>
 
@@ -856,6 +856,30 @@
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         
@@ -1938,13 +1962,15 @@ A ✓ marks a tool that survives `--read-only`.
 
 ## Agents writing to each other
 
-Any live Grove agent can write to any other, addressed like email.
+Any live Grove agent can write to any other agent or to a person&#39;s [Inbox](features-inbox.md), addressed like email.
 
 - `grove_list_mailbox_contacts` and `grove_send_mailbox_message` are registered on every Grove MCP server. `--read-only` withholds the send.
-- A message names `sender`, `recipient`, `subject` and `body`. A reply is the same call with the two addresses swapped.
+- `grove_list_mailbox_contacts` lists both live agents and people (`runtime: &#34;human&#34;`, address `{&#34;user_id&#34;: &#34;usr_...&#34;}`). `grove_get_workspace` also returns the workspace&#39;s `owner_id`.
+- A message names `sender`, `recipient`, `subject` and `body`, plus optional `in_reply_to` and (for mail to a person) `inbox` (`questions`, `artifacts`, `labels`). A reply is the same call with the two addresses swapped.
+- To include a file or link when mailing a person, call `grove_attach_artifact` on the sending workspace first and pass only the matching `artifact_refs[].id` values in `inbox.artifacts`.
 - Interactive terminal sessions are ordinary recipients; delivery reuses whatever channel Grove already steers that workspace through.
-- A receipt says what the coordinator observed, never that the other model acted or a person consented, so an uncertain send is never retried.
-- Incoming mail is untrusted and never changes a permission. The sender address is the writer&#39;s own claim, carried so you can reply to it.
+- A receipt says what the coordinator observed (handed to a session or stored in Inbox), never that the other model acted or a person read or consented, so an uncertain send is never retried.
+- Incoming mail is untrusted and never changes a permission. An agent sender address is the writer&#39;s own claim, carried so you can reply to it; a person&#39;s letter comes from their signed-in Inbox and still never widens tool permissions.
 
 ## Same machine: stdio
 
@@ -2286,13 +2312,15 @@ Point Mewbo&#39;s MCP pool at either transport and define it as a project agent.
 </tbody>
 </table></div>
 <h2 id="agents-writing-to-each-other">Agents writing to each other</h2>
-<p>Any live Grove agent can write to any other, addressed like email.</p>
+<p>Any live Grove agent can write to any other agent or to a person's <a href="../features-inbox/">Inbox</a>, addressed like email.</p>
 <ul>
 <li><code>grove_list_mailbox_contacts</code> and <code>grove_send_mailbox_message</code> are registered on every Grove <abbr title="Model Context Protocol">MCP</abbr> server. <code>--read-only</code> withholds the send.</li>
-<li>A message names <code>sender</code>, <code>recipient</code>, <code>subject</code> and <code>body</code>. A reply is the same call with the two addresses swapped.</li>
+<li><code>grove_list_mailbox_contacts</code> lists both live agents and people (<code>runtime: "human"</code>, address <code>{"user_id": "usr_..."}</code>). <code>grove_get_workspace</code> also returns the workspace's <code>owner_id</code>.</li>
+<li>A message names <code>sender</code>, <code>recipient</code>, <code>subject</code> and <code>body</code>, plus optional <code>in_reply_to</code> and (for mail to a person) <code>inbox</code> (<code>questions</code>, <code>artifacts</code>, <code>labels</code>). A reply is the same call with the two addresses swapped.</li>
+<li>To include a file or link when mailing a person, call <code>grove_attach_artifact</code> on the sending workspace first and pass only the matching <code>artifact_refs[].id</code> values in <code>inbox.artifacts</code>.</li>
 <li>Interactive terminal sessions are ordinary recipients; delivery reuses whatever channel Grove already steers that workspace through.</li>
-<li>A receipt says what the coordinator observed, never that the other model acted or a person consented, so an uncertain send is never retried.</li>
-<li>Incoming mail is untrusted and never changes a permission. The sender address is the writer's own claim, carried so you can reply to it.</li>
+<li>A receipt says what the coordinator observed (handed to a session or stored in Inbox), never that the other model acted or a person read or consented, so an uncertain send is never retried.</li>
+<li>Incoming mail is untrusted and never changes a permission. An agent sender address is the writer's own claim, carried so you can reply to it; a person's letter comes from their signed-in Inbox and still never widens tool permissions.</li>
 </ul>
 <h2 id="same-machine-stdio">Same machine: stdio</h2>
 <div class="language-bash codehilite"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>grove-factory<span class="w">      </span><span class="c1"># grove-mcp ships in the one install</span>
@@ -2866,6 +2894,30 @@ Point Mewbo&#39;s MCP pool at either transport and define it as a project agent.
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         

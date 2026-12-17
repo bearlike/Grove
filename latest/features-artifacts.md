@@ -17,11 +17,12 @@ Think of an artifact as a bookmark the agent leaves on its workbench. Grove keep
 - A target that starts with `http://` or `https://` is a link. Anything else is a path to an existing file.
 - An optional title replaces the file name on the card.
 - Attaching the same target again changes nothing, and attaching it with a new title renames the row.
-- You can attach and detach from the **Controls** tab too. One field takes a path or a link.
+- You can attach and remove from the **Controls** tab too. One field takes a path or a link.
+- To include a file or link in mail to a person's [Inbox](features-inbox.md), attach it on the sending workspace first and pass its 12-hex artifact id in `inbox.artifacts`. Mail validates every id before storing the letter and refuses the whole letter if any id is missing or unreadable.
 
 ## Read it in the dashboard
 
-The **Info** tab lists every artifact directly under Tickets.
+The **Info** tab lists every artifact directly under Tickets. Pinned artifacts come first and carry a pin mark, and within each group the most recently attached is on top. Under its name, a file shows where it is and when it last changed.
 
 - A link opens in a new tab.
 - A file opens in a read-only viewer. PDF, Word, Excel and CSV, PowerPoint, archives, email, ebooks, Markdown, code, images, audio and video render in the browser, with no conversion server.
@@ -29,7 +30,25 @@ The **Info** tab lists every artifact directly under Tickets.
 - DWG and DWF drawings, Typst sources and Adobe design files are not previewed. Their runtimes are large, and the CAD one is AGPL.
 - A `.drawio` file opens in the same read-only diagram viewer the Gallery uses, with page tabs. A workspace can carry as many diagrams as it needs.
 - The viewer reads the file each time it opens, and **Refresh** reads it again. An agent that keeps editing its plan never has to attach it twice.
+- The viewer's header has find, zoom, print and download for the formats that support them.
 - Artifacts are private to the dashboard. A public share link shows none of them.
+
+## Right-click a row
+
+Right-click an artifact for four actions. The **…** button that appears at the end of a row on hover opens the same menu.
+
+- **Open in new tab** opens a file on a page of its own at `/w/<workspace>/artifacts/<id>`, which you can bookmark. The tab is titled with the artifact and its workspace. A link opens at its own address.
+- **Edit title** renames the row. It keeps its place in the list.
+- **Pin to top** keeps the artifact above the unpinned ones. **Unpin** puts it back. An artifact starts unpinned, and removing one drops its pin.
+- **Remove** asks which you mean. **Remove reference** takes the artifact off the workspace and leaves the file where it is. **Delete file** also deletes the file from disk, which cannot be undone, and is offered only for a file inside the allowed directories. A link has no file, so it is only removed.
+
+## Follow a file as it changes
+
+Turn on **Auto-refresh** in the viewer and the document reloads when the file changes, at the place you were reading.
+
+- The viewer asks every three seconds whether the file changed, and only while its tab is visible.
+- An unchanged file costs one `stat` on the host and sends no bytes, so leaving it on is cheap.
+- The choice is remembered in your browser and applies to every artifact.
 
 ## Which files can be attached
 

@@ -47,13 +47,15 @@ A ✓ marks a tool that survives `--read-only`.
 
 ## Agents writing to each other
 
-Any live Grove agent can write to any other, addressed like email.
+Any live Grove agent can write to any other agent or to a person's [Inbox](features-inbox.md), addressed like email.
 
 - `grove_list_mailbox_contacts` and `grove_send_mailbox_message` are registered on every Grove MCP server. `--read-only` withholds the send.
-- A message names `sender`, `recipient`, `subject` and `body`. A reply is the same call with the two addresses swapped.
+- `grove_list_mailbox_contacts` lists both live agents and people (`runtime: "human"`, address `{"user_id": "usr_..."}`). `grove_get_workspace` also returns the workspace's `owner_id`.
+- A message names `sender`, `recipient`, `subject` and `body`, plus optional `in_reply_to` and (for mail to a person) `inbox` (`questions`, `artifacts`, `labels`). A reply is the same call with the two addresses swapped.
+- To include a file or link when mailing a person, call `grove_attach_artifact` on the sending workspace first and pass only the matching `artifact_refs[].id` values in `inbox.artifacts`.
 - Interactive terminal sessions are ordinary recipients; delivery reuses whatever channel Grove already steers that workspace through.
-- A receipt says what the coordinator observed, never that the other model acted or a person consented, so an uncertain send is never retried.
-- Incoming mail is untrusted and never changes a permission. The sender address is the writer's own claim, carried so you can reply to it.
+- A receipt says what the coordinator observed (handed to a session or stored in Inbox), never that the other model acted or a person read or consented, so an uncertain send is never retried.
+- Incoming mail is untrusted and never changes a permission. An agent sender address is the writer's own claim, carried so you can reply to it; a person's letter comes from their signed-in Inbox and still never widens tool permissions.
 
 ## Same machine: stdio
 

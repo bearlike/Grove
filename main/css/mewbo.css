@@ -52,74 +52,66 @@
    height) deliberately stay fixed. */
 html { font-size: 90%; }
 
-/* Editorial paper stock, reconciled with the Mewbo clay accent. Surfaces
-   stay opaque; texture is a background layer, never an overlay on images. */
+/* One canvas, with a distinct reading tone between headings and navigation. */
 :root {
-  --background: #faf9f6;
-  --foreground: #171717;
-  --card: #ffffff;
-  --card-foreground: var(--foreground);
-  --popover: #ffffff;
-  --popover-foreground: var(--foreground);
-  --nav-background: #f2efea;
-  --primary: #c84b2a;
-  --primary-foreground: #ffffff;
-  --primary-text: #a83b1f;
-  --secondary: #efede8;
-  --secondary-foreground: #292929;
-  --muted: #efede8;
-  --muted-foreground: #55514b;
-  --accent: #e7e3db;
-  --accent-foreground: #292929;
+  --font-body: var(--font-inter);
+  --font-display: var(--font-inter);
+  --background: #fff;
+  --foreground: #23252a;
+  --reading: #3c4149;
+  --card: #f8f9fa;
+  --popover: #fff;
+  --primary: #25282d;
+  --primary-foreground: #fff;
+  --clay: #b74726;
+  --muted: #f3f4f6;
+  --muted-foreground: #666973;
+  --accent: #eff0f3;
   --destructive: hsl(0 55% 47%);
   --destructive-foreground: #fff;
-  --border: color-mix(in srgb, var(--foreground) 22%, transparent);
-  --input: #dedbd4;
-  --ring: var(--primary-text);
+  --border: #e6e7ea;
+  --input: #e4e5e8;
   --image-backing: #fff;
-  --sidebar: #edeae4;
+  /* Keep the surface hooks available to sites with their own finishes. */
+  --paper-texture: none;
+  --paper-size: 240px 240px;
+  --paper-shadow: 0 1px 2px #10102004;
+  --paper-shadow-raised: 0 2px 5px #15152508;
+}
+.dark {
+  --background: #08090a;
+  --foreground: #f7f8f8;
+  --reading: #d0d6e0;
+  --card: #131416;
+  --popover: #191a1a;
+  --primary: #eceef1;
+  --primary-foreground: #111216;
+  --clay: #ef9977;
+  --muted: #191b1e;
+  --muted-foreground: #969ba5;
+  --accent: #222428;
+  --destructive: hsl(0 73% 59%);
+  --border: #24262a;
+  --input: #2f3136;
+  --image-backing: hsl(40 7% 5%);
+}
+:root, .dark {
+  --primary-text: var(--foreground);
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --nav-background: var(--background);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --ring: var(--clay);
+  --sidebar: var(--background);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: #dedad2;
+  --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-
-  /* Preserve the reference's low-frequency fibres; a smaller tile increases
-     density without averaging the grain into an imperceptible flat tint. */
-  --paper-texture: url("../img/paper.svg");
-  --paper-size: 240px 240px;
-  --paper-shadow: 0 1px 2px -1px rgb(29 29 27 / 0.16), 0 8px 20px -12px rgb(29 29 27 / 0.28);
-  --paper-shadow-raised: 0 2px 4px -2px rgb(29 29 27 / 0.18), 0 12px 24px -12px rgb(29 29 27 / 0.34);
-}
-
-.dark {
-  /* Every surface sits ~30% below its previous channel value (e.g. page
-     #141414 -> #0e0e0e), keeping the stock order page < nav < rail/card <
-     popover so each sheet still separates from the one under it. */
-  --background: #0e0e0e;
-  --foreground: #ffffff;
-  --card: #161616;
-  --popover: #181818;
-  --nav-background: #131313;
-  --primary: #ff8057;
-  --primary-foreground: #0e0e0e;
-  --primary-text: #ff9a78;
-  --secondary: #1e1e1e;
-  --secondary-foreground: #ededed;
-  --muted: #202020;
-  --muted-foreground: #c7c7c7;
-  --accent: #242424;
-  --accent-foreground: var(--foreground);
-  --destructive: hsl(0 73% 59%);
-  --border: color-mix(in srgb, var(--foreground) 18%, transparent);
-  --input: #292929;
-  --image-backing: hsl(40 7% 5%);
-  --sidebar: #161616;
-  --sidebar-accent: #242424;
-  --paper-shadow: 0 1px 2px -1px rgb(0 0 0 / 0.4), 0 8px 20px -12px rgb(0 0 0 / 0.6);
-  --paper-shadow-raised: 0 2px 4px -2px rgb(0 0 0 / 0.45), 0 12px 24px -12px rgb(0 0 0 / 0.7);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -156,6 +148,9 @@ article pre:not(.mermaid),
   overflow-x: auto;
   max-width: 100%;
 }
+
+/* Leave room between chips on adjacent lines at the smaller reading size. */
+article code:not(pre code) { padding-block: 0.02em 0.14em; }
 
 /* Inline code: keep it flexible so long identifiers can wrap with surrounding text. */
 article p code,
@@ -1134,31 +1129,26 @@ h2.ms-h2-icon > iconify-icon {
 .ms-card {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-  padding: 1rem 1.05rem;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  gap: 0.6rem;
+  padding: 1.35rem;
+  border: 1px solid var(--border);
   border-radius: 0.7rem;
-  background: var(--card, transparent);
-  color: var(--card-foreground, currentColor);
+  background: var(--card);
+  color: var(--card-foreground);
   text-decoration: none !important;
-  transition: border-color 0.15s ease, transform 0.05s ease,
-    box-shadow 0.15s ease;
+  transition: border-color 0.18s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 a.ms-card:hover {
-  border-color: var(--primary, #c46b48);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 16px -8px rgba(0, 0, 0, 0.12);
+  border-color: color-mix(in srgb, var(--foreground) 22%, var(--border));
+  background-color: var(--muted);
 }
 .ms-card__icon {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 2.25rem;
+  align-self: flex-start;
   height: 2.25rem;
   margin-bottom: 0.2rem;
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, var(--primary, #c46b48) 10%, transparent);
-  color: var(--primary, #c46b48);
+  color: var(--foreground);
   font-size: 1.25rem;
   line-height: 1;
 }
@@ -1215,7 +1205,8 @@ a.ms-card:hover {
    search live outside `article`/`.md-content`, so they're unaffected. */
 article a,
 .md-content a {
-  text-decoration: underline dotted;
+  text-decoration: underline solid;
+  transition: text-decoration-color 0.2s ease, color 0.18s ease;
   /* Accent the rule itself, softened against the link's own colour. At full
      strength a paragraph carrying several links reads as a block of colour
      rather than as text, and the underline competes with the word it marks. */
@@ -1800,13 +1791,7 @@ article .ms-shots img,
   .ms-shots .swiper-button-next { display: none; }
 }
 
-/* ─── Navigation chrome: sidebar / TOC active states ──────────────────────────
-   Targets the shadcn theme's data-[active=true] hooks. We override the theme's
-   default heavy fill (`bg-accent` on a leaf) with a soft tinted pill that uses
-   the primary clay for text + icon — the shadcn `SidebarMenuButton` convention
-   (`data-[active=true]:bg-sidebar-accent text-sidebar-accent-foreground`,
-   tilted toward primary so the active row reads as "selected", not "button").
-   ───────────────────────────────────────────────────────────────────────── */
+/* Navigation chrome: sidebar and table of contents. */
 
 /* Sidebar density + row highlight (Devin / DeepWiki cadence). The shadcn template
    ships airy defaults (h-8 group labels, p-2 groups, gap-1 menus) and makes leaf
@@ -1883,18 +1868,12 @@ button[data-sidebar="menu-button"] { border: 1px solid transparent; }
   padding: 0.4rem 0.5rem;
 }
 
-/* Soft active leaf — overrides the theme's `data-[active=true]:bg-accent
-   data-[active=true]:border-accent` (cream fill, reads as a button on cream
-   background) with a primary-tinted soft pill: clay text + icon, light primary
-   tint background, transparent border. Uses the same tokens shadcn ships. */
+/* Mark the current page with weight and contrast rather than a filled pill. */
 [data-sidebar="menu-button"][data-active="true"] {
-  background-color: color-mix(in srgb, var(--primary) 12%, transparent) !important;
+  background-color: transparent !important;
   border-color: transparent !important;
-  /* Text and glyph on the tint use --primary-text: on light's cream the fill
-     value measured 2.62:1 against this very chip. The BACKGROUND above stays
-     --primary, because a fill and legible text on it want opposite
-     lightness. */
   color: var(--primary-text) !important;
+  font-weight: 560;
 }
 [data-sidebar="menu-button"][data-active="true"] svg {
   color: var(--primary-text);
@@ -1939,19 +1918,28 @@ button[data-sidebar="menu-button"] { border: 1px solid transparent; }
 }
 [data-sidebar="menu-button"]:hover .mewbo-sidebar-chevron { opacity: 0.75; }
 
-/* Level-2 indent rail: shadcn already wraps sub-items in
-   `ul.ml-3.5.border-l.pl-2.5` — bump the rail's contrast slightly so it
-   reads as a visible hierarchy cue instead of a near-invisible hairline.
-   Targeting the shared sub-menu slot so the rule is scoped, not global. */
-[data-sidebar="menu-sub"] {
-  border-left-color: color-mix(in srgb, var(--sidebar-border) 100%, var(--foreground) 8%) !important;
+/* Keep the existing indent. End the tree at the last item's midpoint. */
+[data-sidebar="menu-sub"] { border-left-color: transparent !important; }
+[data-sidebar="menu-sub"] > li::before,
+[data-sidebar="menu-sub"] > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: -0.625rem;
+  top: -0.32rem;
+  bottom: 0;
+  border-left: 1px solid var(--input);
+  pointer-events: none;
+}
+[data-sidebar="menu-sub"] > li::before {
+  bottom: 50%;
+  width: 0.6rem;
+  border-bottom: 1px solid var(--input);
+  border-bottom-left-radius: 6px;
+  transform: skewY(19deg);
+  transform-origin: left;
 }
 
-/* Right TOC: continuous left rail with primary-tinted active segment.
-   The rail is a 1px inset shadow on each link (joins seamlessly between
-   siblings); the active variant swaps it to a 2px primary shadow with no
-   layout shift. IntersectionObserver in callbacks.js toggles data-active by
-   matching the link's href to the topmost visible heading id. */
+/* The active marker follows toc.js without changing the width of a link. */
 .mewbo-toc {
   display: flex;
   flex-direction: column;
@@ -1983,21 +1971,33 @@ button[data-sidebar="menu-button"] { border: 1px solid transparent; }
 }
 .mewbo-toc__link {
   display: block;
-  /* Halved with the sidebar's rows, so both rails keep one rhythm. */
-  padding: 0.15rem 0 0.15rem 0.85rem;
-  /* Inset shadow forms the rail. Two adjacent links' shadows touch since
-     each runs the full height; no layout shift between idle/active. */
-  box-shadow: inset 1px 0 0 var(--border);
+  position: relative;
+  padding: 0.285rem 0 0.285rem 0.85rem;
+  box-shadow: inset 2px 0 var(--border);
   color: var(--muted-foreground);
-  line-height: var(--leading-ui);
   text-decoration: none;
-  transition: color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.18s ease;
 }
 .mewbo-toc__link:hover { color: var(--foreground); }
-.mewbo-toc__link[data-active="true"] {
-  color: var(--primary-text);
-  font-weight: 500;
-  box-shadow: inset 2px 0 0 var(--primary-text);
+.mewbo-toc__link[data-active="true"] { color: var(--primary-text); }
+.mewbo-toc__link::before {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px 0;
+  width: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0;
+  transform: scaleY(0.55);
+}
+.mewbo-toc__link[data-active="true"]::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mewbo-toc__link::before {
+    transition: opacity 0.15s, transform 0.2s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
 }
 /* H3s nest visually below their H2 parent: text indents further while the
    rail stays flush, so the parent/child relationship reads structurally. */
@@ -2021,12 +2021,7 @@ button[data-sidebar="menu-button"] { border: 1px solid transparent; }
   --mewbo-nav-control-h: 2rem;
   z-index: 50;
   isolation: isolate;
-  box-shadow: 0 3px 6px -3px rgb(0 0 0 / 0.16),
-    0 16px 30px -10px rgb(0 0 0 / 0.18);
-}
-.dark .mewbo-header {
-  box-shadow: 0 3px 6px -3px rgb(0 0 0 / 0.5),
-    0 18px 36px -10px rgb(0 0 0 / 0.55);
+  box-shadow: none;
 }
 
 /* Only the LAST element of the nav block draws the line that ends it. With a
@@ -2072,14 +2067,12 @@ body:not(.ms-has-header-tabs) .mewbo-header {
   line-height: 1;
 }
 .mewbo-brand__docs {
-  /* Center the smaller lettering optically, not its padded border box. */
-  position: relative;
-  top: -0.1875rem;
   flex: 0 0 auto;
-  padding: 0.08rem 0.25rem;
-  border: 1px solid var(--border); border-radius: 0.2rem;
+  padding-inline-start: 0.65rem;
+  margin-inline-start: 0.28rem;
+  border-inline-start: 1px solid var(--input);
   color: var(--muted-foreground);
-  font-size: 0.525rem; font-weight: 500; line-height: 1;
+  font-size: 0.98rem; font-weight: 460; line-height: 1;
 }
 .mewbo-brand:hover .mewbo-brand__docs { border-color: var(--foreground); }
 
@@ -2500,7 +2493,7 @@ kbd:not(:has(kbd)):not(.mewbo-kbd) {
 .ms-header-tabs__item[aria-current="page"]::after {
   content: "";
   position: absolute; left: 0.65rem; right: 0.65rem; bottom: 0;
-  height: 2px; background: var(--primary);
+  height: 2px; background: var(--clay); border-radius: 2px;
 }
 
 /* Header-height bookkeeping: sidebar/ToC sticky offsets all derive from
@@ -3116,14 +3109,12 @@ body.ms-has-header-tabs .mewbo-header__row { height: calc(var(--spacing) * 14); 
   position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 50;
   display: inline-flex; align-items: center; gap: 0.5rem;
   height: 2.75rem; padding: 0 1.1rem;
-  border: none; border-radius: 9999px;
-  background: var(--primary); color: var(--primary-foreground);
-  font-size: 0.9rem; font-weight: 600;
-  box-shadow: 0 4px 16px -4px rgba(0,0,0,0.22), 0 1px 4px -1px rgba(0,0,0,0.12);
-  cursor: pointer; transition: transform 0.1s, box-shadow 0.15s;
+  border: 1px solid var(--input); border-radius: 9999px;
+  background: var(--card); color: var(--foreground);
+  font-size: 0.9rem; font-weight: 510;
+  box-shadow: 0 2px 10px #0001;
+  cursor: pointer; transition: background-color 0.15s, border-color 0.18s;
 }
-#mewbo-fab:hover { transform: translateY(-1px); box-shadow: 0 6px 20px -4px rgba(0,0,0,0.28); }
-#mewbo-fab:active { transform: translateY(0); }
 @media (max-width: 639px) { #mewbo-fab { height: 2.5rem; padding: 0 0.9rem; font-size: 0.85rem; } }
 
 /* ── J. Dark mode overrides ──────────────────────────────────────────────── */
@@ -4325,32 +4316,19 @@ div:has(> #toc) {
 /* ── Ask AI button ───────────────────────────────────────────────────── */
 
 .mewbo-nav-ask-ai-btn {
-  /* The primary action in the header, so it carries a tint of the accent
-     rather than another neutral outline. Kept low enough that it reads as
-     emphasis, not as a call to action competing with the page. */
-  background: color-mix(in srgb, var(--primary) 10%, var(--background));
-  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
-  /* The tinted fill and the primary-coloured sparkle already carry the
-     emphasis, so the label rides quiet with the brand and the search
-     placeholder, and warms to --foreground on hover. It is nudged a step
-     darker than they are because it alone sits on the accent tint above
-     rather than on the header, and --muted-foreground measures 4.14:1 there
-     in light mode. The blend reads as the same grey beside the other two. */
+  border-color: var(--border);
   color: color-mix(in srgb, var(--muted-foreground) 85%, var(--foreground));
-  box-shadow:
-    inset 0 1px 0 0 color-mix(in srgb, var(--background) 55%, transparent),
-    0 1px 2px -1px rgb(0 0 0 / 0.08);
 }
 
-.mewbo-nav-ask-ai-btn:hover {
-  background: color-mix(in srgb, var(--primary) 18%, var(--background));
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+.mewbo-nav-ask-ai-btn:hover, #mewbo-fab:hover {
+  background: var(--muted);
+  border-color: color-mix(in srgb, var(--foreground) 22%, var(--border));
   color: var(--foreground);
 }
 
-.mewbo-nav-ask-ai-btn svg {
+.mewbo-nav-ask-ai-btn svg, #mewbo-fab svg {
   opacity: 1;
-  color: var(--primary);
+  color: var(--clay);
 }
 
 /* ── Tab rail: its own plane between header and page ─────────────────── */
@@ -4364,120 +4342,89 @@ div:has(> #toc) {
   z-index: 1;
 }
 
-/* The active tab deliberately stays on `--primary` — the clay accent IS the
-   active marker here, and `test_header_tabs_rail_renders` pins it. Raising it
-   to full foreground on the new deeper plane looked reasonable and was wrong:
-   it removes the only colour cue distinguishing the active tab from its
-   neighbours, leaving just the underline. */
+.mewbo-nav-search-pill, .mewbo-nav-ask-ai-btn { border-radius: 0.625rem; }
+.mewbo-sidebar-group-label { margin-bottom: 0.42rem; }
 
-.dark .mewbo-nav-search-pill:hover {
-  background: color-mix(in srgb, var(--muted) 55%, var(--background));
-}
-
-/* Prose links take the text-tuned clay. `article a` resolves to `text-primary`
-   in tailwind/article.css, which is the FILL value; on light's cream page that
-   measured 2.69:1, well under the 4.5:1 a link has to clear. Dark is
-   unchanged, where --primary-text aliases --primary. */
+/* Keep links distinguishable by underline even without an accent colour. */
 article a,
 .md-content a {
   color: var(--primary-text);
 }
 
-/* Reading and display faces are independent of the technical UI stack.
-   Instrument Serif only ships at 400: do not synthesize bold display glyphs. */
+/* Keep technical UI, full-bleed apps and code on their own font stacks. */
 article[view-transition-name="page"], .md-content {
   font-family: var(--font-body);
-  font-size: 1.125rem;
-  font-optical-sizing: auto;
+  font-size: 1.05rem;
   line-height: var(--leading-body);
+  letter-spacing: -0.011em;
+  color: var(--reading);
 }
 article table:not(.codehilitetable) { font-size: 1rem; }
-article #page-header h1,
 article .typography :is(h1, h2, h3):not(.ms-hero *, .doc *),
 article .ms-hero :is(h1, h2, h3, h4, h5, h6),
 article .ms-hero .ms-hero__title,
 .ms-card__title, .ms-step__title,
 .mewbo-brand__name, .mewbo-footer__name {
   font-family: var(--font-display);
-  font-weight: 400;
-  font-synthesis: none;
+  color: var(--foreground);
+  font-weight: 590;
+  letter-spacing: -0.023em;
+}
+article .typography h2:not(.doc *, .ms-hero *) { font-size: 1.65rem; }
+article .typography h3:not(.doc *, .ms-hero *) { font-size: 1.3rem; }
+article .typography > h2:first-child {
+  font-size: clamp(1.85rem, 3vw, 2.22rem);
+  letter-spacing: -0.03em;
+}
+article .ms-hero :is(h1, h2, h3), article .ms-hero .ms-hero__title {
+  font-size: clamp(2rem, 3vw, 2.65rem);
+  letter-spacing: -0.035em;
+}
+article #page-header h1 { font-family: var(--font-display); }
+article #page-header h1, article .ms-hero__eyebrow {
+  color: var(--muted-foreground);
+  font-size: 0.94rem;
+  font-weight: 500;
+  letter-spacing: -0.008em;
+}
+.ms-card__title, .ms-step__title {
+  font-size: 1.085rem;
+  font-weight: 540;
   letter-spacing: -0.015em;
 }
-article .typography h2:not(.doc *, .ms-hero *) { font-size: 2rem; }
-article .typography h3:not(.doc *, .ms-hero *) { font-size: 1.6rem; }
-article .typography > h2:first-child,
-article .ms-hero :is(h1, h2, h3),
-article .ms-hero .ms-hero__title {
-  font-size: clamp(2.35rem, 4vw, 3rem);
-}
-article #page-header h1 { font-size: 1rem; }
-.ms-card__title { font-size: 1.6rem; }
-.ms-step__title { font-size: 1.25rem; }
-.mewbo-brand__name { font-size: 1.4rem; }
-.mewbo-footer__name { font-size: 1.7rem; }
-article .ms-hero__lede, article #summary, .ms-card__body,
-.mewbo-footer__tagline {
+.mewbo-brand__name, .mewbo-footer__name { font-size: 1.22rem; }
+article #summary, .ms-card__body, .mewbo-footer__tagline {
   font-family: var(--font-body);
-  font-size: 1.0625rem;
-  line-height: 1.5;
+  font-size: 0.975rem;
+  line-height: 1.55;
 }
-article .ms-hero__lede { font-size: 1.1875rem; }
+article .ms-hero__lede { font-size: 1.075rem; color: var(--reading); }
+article .typography strong { color: var(--foreground); font-weight: 590; }
 
-/* ── Rail scale ──────────────────────────────────────────────────────────
-   The left sidebar and the right ToC are wayfinding, read in a glance while
-   the eye stays on the column between them. They share ONE scale, set a clear
-   step below the 18px body so the prose is the largest reading type on the
-   page:
-
-       entry    0.8125rem body face    a page / heading you can jump to
-       label    0.75rem   sans, 600    "User Guide", "On this page"
-
-   Originally the rails ran 15px entries in full ink (one step from the body,
-   not a clear drop), with the sidebar's group label at 13.6px/700 and the
-   ToC's own heading at 12.8px/500: two rails labelling themselves in two
-   different registers. A first pass at 14px / 13px was measured on the live
-   sites and still did not read as clearly subordinate beside 18px prose, so
-   the scale sits one step lower again: entries are 72% of the body. The
-   labels stay legible at 12px because they are the sans at 600, which has a
-   far larger x-height than the serif entries beside them. The footer's link
-   lists are the same kind of list and take the footer's own size (below).
-
-   The mobile navigation dialog renders this same sidebar as the ONLY thing
-   on screen, with no prose beside it to defer to, and a phone wants a larger
-   tap target — so it keeps the old reading size. */
-[data-sidebar="menu-button"], .mewbo-toc__link,
-.mewbo-footer__col-links a {
+/* Keep navigation a step below prose, except in the full-screen phone menu. */
+[data-sidebar="menu-button"], .mewbo-toc__link, .mewbo-footer__col-links a {
   font-family: var(--font-body);
-  font-size: 0.8125rem;
+  font-size: 0.9rem;
   line-height: var(--leading-ui);
 }
-.mewbo-footer__col-links a { font-size: 0.875rem; }
-/* px, not rem: the phone menu is the one surface that keeps its reading size
-   under the 90% page scale, because nothing sits beside it to defer to. */
-.ms-mobile-nav [data-sidebar="menu-button"] { font-size: 15px; }
-.mewbo-sidebar-group-label, .mewbo-toc__heading {
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-.ms-header-tabs__item, .mewbo-topnav a {
+[data-sidebar="menu-button"], .ms-header-tabs__item, .mewbo-topnav a {
   font-family: var(--font-display);
-  font-size: 1.125rem;
-  font-weight: 400;
+  font-size: 0.94rem;
+  font-weight: 470;
+  letter-spacing: -0.01em;
 }
-
-/* Content-tab labels ("uv (recommended)" / "pipx" / "pip") name the section
-   under them, so they are set like every other heading on the page and like
-   the header's own tab rail: the display face at its only real weight. They
-   were Geist 600, which made the one sans-serif heading on a serif page read
-   as a stray control. Size stays at body (`1em`, from tabs.css) — the
-   tab-and-code spacing test pins that a label is not a caption. */
+.ms-mobile-nav [data-sidebar="menu-button"] { font-size: max(15px, 1rem); }
+.mewbo-sidebar-group-label, .mewbo-toc__heading {
+  font-family: var(--font-body);
+  font-size: 0.855rem;
+  font-weight: 510;
+  color: var(--muted-foreground);
+}
 article .tabbed-set label {
   font-family: var(--font-display);
-  font-weight: 400;
-  font-synthesis: none;
+  font-weight: 510;
   letter-spacing: -0.01em;
-  font-size: 1.125em;
+  font-size: 1em;
 }
 
 article :is(button, input, select, textarea, .ms-btn, .ms-chip),

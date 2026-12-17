@@ -94,8 +94,10 @@ Daemon authentication and pairing limits.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `allowed_domains` | `array<string>` | unset | Email domains allowed to sign in (case-insensitive, e.g. ``example.com``). Empty with ``allowed_emails`` empty permits any account the issuer signs in. |
+| `allowed_emails` | `array<string>` | unset | Exact email addresses allowed to sign in (case-insensitive). Evaluated alongside ``allowed_domains``; matching either admits the person. |
 | `audience` | `string` | unset | The ID token audience the daemon accepts. Empty means ``client_id``. |
-| `client_id` | `string` | unset | This Grove's client id at the issuer, used by the CLI device flow. |
+| `client_id` | `string` | unset | This Grove's client id at the issuer. |
 | `issuer` | `string` | unset | The issuer URL; its ``/.well-known/openid-configuration`` names everything else. |
 
 ## `brief`

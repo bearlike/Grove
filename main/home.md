@@ -47,6 +47,10 @@ title: Grove
     Shared diagrams and annotations
   </span>
   <span class="ms-pill">
+    <iconify-icon class="ms-pill__icon" icon="lucide:inbox" width="14" height="14" aria-hidden="true"></iconify-icon>
+    Human in the loop inbox
+  </span>
+  <span class="ms-pill">
     <iconify-icon class="ms-pill__icon" icon="lucide:activity" width="14" height="14" aria-hidden="true"></iconify-icon>
     Agent activity monitoring
   </span>
@@ -110,6 +114,12 @@ title: Grove
     </div>
     <div class="swiper-slide">
       <figure>
+        <img loading="lazy" src="../img/screenshots/webapp-inbox.png" alt="Grove Inbox showing a conversation list with labels and attachment pills beside an open agent thread on a light reading sheet, with an inline rollout question, two file previews and docked session details">
+        <figcaption>Inbox. Agents mail updates, files and structured questions when a decision can wait, keeping you in the loop without blocking a turn.</figcaption>
+      </figure>
+    </div>
+    <div class="swiper-slide">
+      <figure>
         <img loading="lazy" src="../img/screenshots/webapp-sessions.png" alt="Grove's host-wide session catalog: searchable agent sessions with project, model, turn count, recency and context usage columns">
         <figcaption>Session catalog. Search every recorded agent session on the host, including work Grove did not launch.</figcaption>
       </figure>
@@ -152,6 +162,7 @@ title: Grove
 - **Choose where the work runs.** Concurrent tests and builds compete for CPU and memory. Reuse your container configuration on a shared team machine or serverless cloud to free your laptop.
 - **Let the tracker start the work.** Assign an issue and Grove starts its workspace. Progress returns to [the same ticket](issue-ops.md). Mention Grove in a [Slack thread](features-slack.md) and its answers come back there. Follow the task where you defined it.
 - **Show it instead of describing it.** Annotate a [screenshot](features-attachments.md) or draw a [diagram](features-diagrams.md) with your agent. Approve the diagram or mockup and attach it to a ticket to coordinate your fleet.
+- **Stay in the loop on your schedule.** Agents send updates, files and structured questions to your [Inbox](features-inbox.md) when a decision can wait. Answer inline without blocking a live turn.
 
 ## Choose your surface { .ms-h2-icon data-icon="route" }
 
@@ -170,7 +181,7 @@ Every workspace is reachable from all four.
     <iconify-icon icon="lucide:layout-panel-top" width="20" height="20" aria-hidden="true"></iconify-icon>
   </span>
   <span class="ms-card__title">Web dashboard</span>
-  <span class="ms-card__body">Follow sessions from any device. Read the transcript beside the branch and diff. Upload files, annotate screenshots, edit draw.io diagrams.</span>
+  <span class="ms-card__body">Follow sessions from any device. Read the transcript beside the branch and diff. Answer agent mail in Inbox, annotate screenshots and edit draw.io diagrams.</span>
 </a>
 <a class="ms-card" href="../issue-ops/">
   <span class="ms-card__icon">
@@ -286,6 +297,7 @@ Start with one agent, share your setup with the team and choose how you manage t
       <p class="ms-card__body">Contain each agent's environment and make its work easier to review.</p>
       <ul class="ms-step__links">
         <li><a href="../features-catalog/">Capability catalog</a></li>
+        <li><a href="../features-inbox/">Inbox</a></li>
         <li><a href="../features-containers/">Containerized agents</a></li>
         <li><a href="../features-diagrams/">Diagram collaboration</a></li>
         <li><a href="../features-artifacts/">Artifacts</a></li>

@@ -384,7 +384,7 @@
                     aria-label="Ask AI a question"
                 />
                 <button id="mewbo-ai-send" type="button" disabled aria-label="Send question">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zm7.318-19.539l-10.94 10.939"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3L9.34 14.66"/></svg>
                 </button>
             </div>
 
@@ -856,6 +856,30 @@
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         
@@ -1908,11 +1932,12 @@ Think of an artifact as a bookmark the agent leaves on its workbench. Grove keep
 - A target that starts with `http://` or `https://` is a link. Anything else is a path to an existing file.
 - An optional title replaces the file name on the card.
 - Attaching the same target again changes nothing, and attaching it with a new title renames the row.
-- You can attach and detach from the **Controls** tab too. One field takes a path or a link.
+- You can attach and remove from the **Controls** tab too. One field takes a path or a link.
+- To include a file or link in mail to a person&#39;s [Inbox](features-inbox.md), attach it on the sending workspace first and pass its 12-hex artifact id in `inbox.artifacts`. Mail validates every id before storing the letter and refuses the whole letter if any id is missing or unreadable.
 
 ## Read it in the dashboard
 
-The **Info** tab lists every artifact directly under Tickets.
+The **Info** tab lists every artifact directly under Tickets. Pinned artifacts come first and carry a pin mark, and within each group the most recently attached is on top. Under its name, a file shows where it is and when it last changed.
 
 - A link opens in a new tab.
 - A file opens in a read-only viewer. PDF, Word, Excel and CSV, PowerPoint, archives, email, ebooks, Markdown, code, images, audio and video render in the browser, with no conversion server.
@@ -1920,7 +1945,25 @@ The **Info** tab lists every artifact directly under Tickets.
 - DWG and DWF drawings, Typst sources and Adobe design files are not previewed. Their runtimes are large, and the CAD one is AGPL.
 - A `.drawio` file opens in the same read-only diagram viewer the Gallery uses, with page tabs. A workspace can carry as many diagrams as it needs.
 - The viewer reads the file each time it opens, and **Refresh** reads it again. An agent that keeps editing its plan never has to attach it twice.
+- The viewer&#39;s header has find, zoom, print and download for the formats that support them.
 - Artifacts are private to the dashboard. A public share link shows none of them.
+
+## Right-click a row
+
+Right-click an artifact for four actions. The **…** button that appears at the end of a row on hover opens the same menu.
+
+- **Open in new tab** opens a file on a page of its own at `/w/&lt;workspace&gt;/artifacts/&lt;id&gt;`, which you can bookmark. The tab is titled with the artifact and its workspace. A link opens at its own address.
+- **Edit title** renames the row. It keeps its place in the list.
+- **Pin to top** keeps the artifact above the unpinned ones. **Unpin** puts it back. An artifact starts unpinned, and removing one drops its pin.
+- **Remove** asks which you mean. **Remove reference** takes the artifact off the workspace and leaves the file where it is. **Delete file** also deletes the file from disk, which cannot be undone, and is offered only for a file inside the allowed directories. A link has no file, so it is only removed.
+
+## Follow a file as it changes
+
+Turn on **Auto-refresh** in the viewer and the document reloads when the file changes, at the place you were reading.
+
+- The viewer asks every three seconds whether the file changed, and only while its tab is visible.
+- An unchanged file costs one `stat` on the host and sends no bytes, so leaving it on is cheap.
+- The choice is remembered in your browser and applies to every artifact.
 
 ## Which files can be attached
 
@@ -2034,7 +2077,7 @@ Grove serves a file only if it was attached, and attaches it only from a directo
           
           <a data-slot="button" id="next-button"
             class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg:not([class*='size-'])]:size-4 shrink-0 [&amp;_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive bg-secondary text-secondary-foreground hover:bg-secondary/80 extend-touch-target size-8 shadow-none md:size-7"
-            href="../features-workspace-lifecycle/">
+            href="../features-inbox/">
             <span class="sr-only">Next</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -2069,10 +2112,11 @@ Grove serves a file only if it was attached, and attaches it only from a directo
 <li>A target that starts with <code>http://</code> or <code>https://</code> is a link. Anything else is a path to an existing file.</li>
 <li>An optional title replaces the file name on the card.</li>
 <li>Attaching the same target again changes nothing, and attaching it with a new title renames the row.</li>
-<li>You can attach and detach from the <strong>Controls</strong> tab too. One field takes a path or a link.</li>
+<li>You can attach and remove from the <strong>Controls</strong> tab too. One field takes a path or a link.</li>
+<li>To include a file or link in mail to a person's <a href="../features-inbox/">Inbox</a>, attach it on the sending workspace first and pass its 12-hex artifact id in <code>inbox.artifacts</code>. Mail validates every id before storing the letter and refuses the whole letter if any id is missing or unreadable.</li>
 </ul>
 <h2 id="read-it-in-the-dashboard">Read it in the dashboard</h2>
-<p>The <strong>Info</strong> tab lists every artifact directly under Tickets.</p>
+<p>The <strong>Info</strong> tab lists every artifact directly under Tickets. Pinned artifacts come first and carry a pin mark, and within each group the most recently attached is on top. Under its name, a file shows where it is and when it last changed.</p>
 <ul>
 <li>A link opens in a new tab.</li>
 <li>A file opens in a read-only viewer. PDF, Word, Excel and CSV, PowerPoint, archives, email, ebooks, Markdown, code, images, audio and video render in the browser, with no conversion server.</li>
@@ -2080,7 +2124,23 @@ Grove serves a file only if it was attached, and attaches it only from a directo
 <li>DWG and DWF drawings, Typst sources and Adobe design files are not previewed. Their runtimes are large, and the CAD one is AGPL.</li>
 <li>A <code>.drawio</code> file opens in the same read-only diagram viewer the Gallery uses, with page tabs. A workspace can carry as many diagrams as it needs.</li>
 <li>The viewer reads the file each time it opens, and <strong>Refresh</strong> reads it again. An agent that keeps editing its plan never has to attach it twice.</li>
+<li>The viewer's header has find, zoom, print and download for the formats that support them.</li>
 <li>Artifacts are private to the dashboard. A public share link shows none of them.</li>
+</ul>
+<h2 id="right-click-a-row">Right-click a row</h2>
+<p>Right-click an artifact for four actions. The <strong>…</strong> button that appears at the end of a row on hover opens the same menu.</p>
+<ul>
+<li><strong>Open in new tab</strong> opens a file on a page of its own at <code>/w/&lt;workspace&gt;/artifacts/&lt;id&gt;</code>, which you can bookmark. The tab is titled with the artifact and its workspace. A link opens at its own address.</li>
+<li><strong>Edit title</strong> renames the row. It keeps its place in the list.</li>
+<li><strong>Pin to top</strong> keeps the artifact above the unpinned ones. <strong>Unpin</strong> puts it back. An artifact starts unpinned, and removing one drops its pin.</li>
+<li><strong>Remove</strong> asks which you mean. <strong>Remove reference</strong> takes the artifact off the workspace and leaves the file where it is. <strong>Delete file</strong> also deletes the file from disk, which cannot be undone, and is offered only for a file inside the allowed directories. A link has no file, so it is only removed.</li>
+</ul>
+<h2 id="follow-a-file-as-it-changes">Follow a file as it changes</h2>
+<p>Turn on <strong>Auto-refresh</strong> in the viewer and the document reloads when the file changes, at the place you were reading.</p>
+<ul>
+<li>The viewer asks every three seconds whether the file changed, and only while its tab is visible.</li>
+<li>An unchanged file costs one <code>stat</code> on the host and sends no bytes, so leaving it on is cheap.</li>
+<li>The choice is remembered in your browser and applies to every artifact.</li>
 </ul>
 <h2 id="which-files-can-be-attached">Which files can be attached</h2>
 <p>Grove serves a file only if it was attached, and attaches it only from a directory you allowed.</p>
@@ -2126,8 +2186,8 @@ Grove serves a file only if it was attached, and attaches it only from a directo
     
     <a data-slot="button"
         class="inline-flex items-center justify-center whitespace-nowrap text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg:not([class*='size-'])]:size-4 shrink-0 [&amp;_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive bg-secondary text-secondary-foreground hover:bg-secondary/80 h-8 rounded-md gap-1.5 px-3 has-[&gt;svg]:px-2.5 ml-auto shadow-none"
-        href="../features-workspace-lifecycle/">
-        <span class="max-[500px]:hidden">Workspace Lifecycle</span>
+        href="../features-inbox/">
+        <span class="max-[500px]:hidden">Inbox</span>
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
             class="tabler-icon tabler-icon-arrow-right ">
@@ -2583,6 +2643,30 @@ Grove serves a file only if it was attached, and attaches it only from a directo
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         
@@ -3627,6 +3711,20 @@ Grove serves a file only if it was attached, and attaches it only from a directo
                 class="mewbo-toc__link"
                 data-active="false" data-depth="2">
                 Read it in the dashboard
+            </a>
+            
+            
+            <a href="#right-click-a-row"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="2">
+                Right-click a row
+            </a>
+            
+            
+            <a href="#follow-a-file-as-it-changes"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="2">
+                Follow a file as it changes
             </a>
             
             

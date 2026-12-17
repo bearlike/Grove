@@ -384,7 +384,7 @@
                     aria-label="Ask AI a question"
                 />
                 <button id="mewbo-ai-send" type="button" disabled aria-label="Send question">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zm7.318-19.539l-10.94 10.939"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3L9.34 14.66"/></svg>
                 </button>
             </div>
 
@@ -856,6 +856,30 @@
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         
@@ -1970,8 +1994,8 @@ flowchart TB
     end
     subgraph cli[&#34;CLI&#34;]
         direction LR
-        C1[&#34;grove auth login&#34;] --&gt; C2[&#34;Short code,&lt;br/&gt;approve in any browser&#34;]
-        C2 --&gt; C3[&#34;CLI receives&lt;br/&gt;the ID token&#34;]
+        C1[&#34;grove auth login&#34;] --&gt; C2[&#34;Opens dashboard&lt;br/&gt;at challenge URL&#34;]
+        C2 --&gt; C3[&#34;Signed-in person&lt;br/&gt;confirms code&#34;]
     end
     subgraph daemon[&#34;Daemon&#34;]
         direction LR
@@ -1981,20 +2005,36 @@ flowchart TB
     browser ~~~ cli
     cli ~~~ daemon
     B3 --&gt; D1
-    C3 --&gt; D1
+    C3 --&gt; D3
 ```
 
 - **The browser uses the authorization code flow with PKCE.** The dashboard&#39;s web server is the client, and the browser only ever sees redirects and its own `HttpOnly` session cookie.
-- **The CLI uses the device flow.** `grove auth login` prints a short code and a URL, you approve it in any browser, and the CLI saves the resulting Grove session with owner-only permissions so every local client acts as you. `grove auth logout` forgets it.
+- **The CLI opens the browser and reuses the dashboard&#39;s sign-in.** `grove auth login` starts a login challenge, always prints the approval URL and short code (so it works over SSH too), opens the dashboard when attached to a terminal, and polls until you confirm the code in your browser. It saves the resulting Grove session with owner-only permissions so every local client acts as you. `grove auth logout` forgets it. No second OIDC client registration is needed.
+- **Terminal sign-in approval vs. device pairing.** A signed-in person may approve their own terminal sign-in over HTTP (`POST /auth/login/{id}/approve`) after confirming the short code in the dashboard. Device pairing approval stays strictly host-only — there is no HTTP endpoint to approve a paired device.
 - **The daemon trusts nothing it did not verify.** Both flows hand the ID token to the daemon once, it checks the signature against the issuer&#39;s published keys, and it answers with an ordinary Grove session. A forged token fails there, whatever the client claimed.
 - **Any OIDC provider works.** Grove reads the issuer&#39;s discovery document, and it picks up a rotated signing key on the next sign-in without a restart.
-- **Daemons never sign in this way.** Federated daemons trust each other through their own per-node key, so a person&#39;s login plays no part in daemon-to-daemon calls. In a federation whose people sign in, device pairing is refused, because a paired device names no person. A federation with no issuer configured is one person&#39;s machines and keeps pairing.
+- **Daemons never sign in this way.** Federated daemons trust each other through their own per-node key, so a person&#39;s login plays no part in daemon-to-daemon calls. In a federation whose people sign in, paired devices and new device pairing are refused, because a paired device names no person; the host&#39;s own local processes (native workers, hub forwarding, and the host CLI) keep working. A federation with no issuer configured is one person&#39;s machines and keeps pairing.
+
+## Personal API tokens
+
+A signed-in person can mint named, expiring API tokens for scripts, CI, or remote MCP clients (`GROVE_API_TOKEN`):
+
+```bash
+grove auth token create ci-runner --expires-days 30   # prints the bearer once
+grove auth token list                                 # list your own sessions and tokens
+grove auth token revoke &lt;session-id&gt;                  # revoke one of your own
+```
+
+You can also create and revoke API tokens from the account menu (**API tokens**) in the web dashboard.
+
+- **Same store, same bearer path.** An API token is a Grove session with a fixed (non-sliding) expiry stored as a SHA-256 hash in `auth.json`. Pass it in `GROVE_API_TOKEN` anywhere a Grove client or `grove-mcp` talks to the daemon.
+- **Scoped to yourself.** Over HTTP (`GET /auth/sessions` and `DELETE /auth/sessions/{id}`), a signed-in person lists and revokes only their own sessions and API tokens. The host&#39;s own CLI (`grove auth sessions` / `grove auth revoke`) still sees all sessions on the machine.
 
 ## Mine and everyone
 
 Every workspace records who created it. The fleet opens on yours, and one filter widens it.
 
-- **The fleet starts on what you created.** A workspace made under your sign-in carries your name, and one made by the host&#39;s own user reads as `local`.
+- **The fleet starts on what you created.** A workspace records its creator&#39;s subject (`created_by`) and issuer (`created_issuer`), and `owner_id` (`usr_&lt;32 hex&gt;`) names their [Inbox](features-inbox.md) mailbox (first 8 hex = realm digest of the issuer or `00000000` for the host user; last 24 hex = digest of issuer plus subject, so an email change never orphans your work). Sessions and the dashboard display your verified email address instead of a raw numeric subject. Workspaces made by the host&#39;s own user read as `local`.
 - **Everyone&#39;s workspaces is a view, not a permission.** The filter in the fleet menu shows every person&#39;s workspaces, and turning it off hides nothing anyone is forbidden to read.
 - **Everyone may read every workspace.** Sign-in answers &#34;who is asking&#34; for attribution and federation. It does not partition the fleet.
 - **Without OIDC nothing changes.** A host with no issuer configured keeps device pairing exactly as above.
@@ -2005,7 +2045,7 @@ Grove&#39;s access control rests on keeping the daemon private and letting peopl
 
 - **Loopback by default.** `grove daemon serve` binds `127.0.0.1`, no blessed `--host 0.0.0.0`. Reach it from elsewhere by forwarding a port over SSH. See [reaching the dashboard from outside](use-webapp.md#reaching-it-from-outside-the-network).
 - **Only two open endpoints.** `/healthz` and the pairing handshake answer without a session. Every other endpoint needs a session token as `Authorization: Bearer`.
-- **Approval cannot cross the wire.** The daemon exposes deny over HTTP, never approve, so only the host&#39;s TUI or CLI can grant a request.
+- **Approval cannot cross the wire for device pairing.** The daemon exposes deny over HTTP, never device-pairing approve, so only the host&#39;s TUI or CLI can grant a device pairing request. A signed-in person may approve their own terminal sign-in (`grove auth login`) over HTTP through `POST /auth/login/{id}/approve`, which refuses device-pairing challenges and non-human callers.
 - **Secrets stay where they belong.** Session tokens live only as SHA-256 hashes, in `${user_config_dir}/grove/auth.json`, mode `0600`. The plaintext token reaches the device once, never touching disk. In the browser it never appears: the server holds it, giving an `HttpOnly` cookie.
 
 ## Configure sign-in
@@ -2017,13 +2057,15 @@ OIDC is off until an issuer is set. `grove web` passes the issuer and client id 
   &#34;auth&#34;: {
     &#34;oidc&#34;: {
       &#34;issuer&#34;: &#34;https://login.example.com&#34;,
-      &#34;client_id&#34;: &#34;grove&#34;
+      &#34;client_id&#34;: &#34;grove&#34;,
+      &#34;allowed_domains&#34;: [&#34;example.com&#34;],
+      &#34;allowed_emails&#34;: [&#34;contractor@partner.example&#34;]
     }
   }
 }
 ```
 
-`audience` defaults to the client id. Every field is in the [Configuration Reference](configure-reference.md).
+`audience` defaults to the client id. When `allowed_domains` or `allowed_emails` is set, Grove refuses any ID token whose `email` claim is missing, not marked `email_verified: true`, or does not match either list. Leaving both lists empty permits anyone the issuer signs in. Every field is in the [Configuration Reference](configure-reference.md).
 
 ## See also
 
@@ -2198,8 +2240,8 @@ screen. The code expires after five minutes, and the device starts over.</p>
     end
     subgraph cli["CLI"]
         direction LR
-        C1["grove auth login"] --&gt; C2["Short code,&lt;br/&gt;approve in any browser"]
-        C2 --&gt; C3["CLI receives&lt;br/&gt;the ID token"]
+        C1["grove auth login"] --&gt; C2["Opens dashboard&lt;br/&gt;at challenge URL"]
+        C2 --&gt; C3["Signed-in person&lt;br/&gt;confirms code"]
     end
     subgraph daemon["Daemon"]
         direction LR
@@ -2209,18 +2251,30 @@ screen. The code expires after five minutes, and the device starts over.</p>
     browser ~~~ cli
     cli ~~~ daemon
     B3 --&gt; D1
-    C3 --&gt; D1</code></pre>
+    C3 --&gt; D3</code></pre>
 <ul>
 <li><strong>The browser uses the authorization code flow with PKCE.</strong> The dashboard's web server is the client, and the browser only ever sees redirects and its own <code>HttpOnly</code> session cookie.</li>
-<li><strong>The <abbr title="Command Line Interface">CLI</abbr> uses the device flow.</strong> <code>grove auth login</code> prints a short code and a URL, you approve it in any browser, and the <abbr title="Command Line Interface">CLI</abbr> saves the resulting Grove session with owner-only permissions so every local client acts as you. <code>grove auth logout</code> forgets it.</li>
+<li><strong>The <abbr title="Command Line Interface">CLI</abbr> opens the browser and reuses the dashboard's sign-in.</strong> <code>grove auth login</code> starts a login challenge, always prints the approval URL and short code (so it works over SSH too), opens the dashboard when attached to a terminal, and polls until you confirm the code in your browser. It saves the resulting Grove session with owner-only permissions so every local client acts as you. <code>grove auth logout</code> forgets it. No second OIDC client registration is needed.</li>
+<li><strong>Terminal sign-in approval vs. device pairing.</strong> A signed-in person may approve their own terminal sign-in over HTTP (<code>POST /auth/login/{id}/approve</code>) after confirming the short code in the dashboard. Device pairing approval stays strictly host-only — there is no HTTP endpoint to approve a paired device.</li>
 <li><strong>The daemon trusts nothing it did not verify.</strong> Both flows hand the ID token to the daemon once, it checks the signature against the issuer's published keys, and it answers with an ordinary Grove session. A forged token fails there, whatever the client claimed.</li>
 <li><strong>Any OIDC provider works.</strong> Grove reads the issuer's discovery document, and it picks up a rotated signing key on the next sign-in without a restart.</li>
-<li><strong>Daemons never sign in this way.</strong> Federated daemons trust each other through their own per-node key, so a person's login plays no part in daemon-to-daemon calls. In a federation whose people sign in, device pairing is refused, because a paired device names no person. A federation with no issuer configured is one person's machines and keeps pairing.</li>
+<li><strong>Daemons never sign in this way.</strong> Federated daemons trust each other through their own per-node key, so a person's login plays no part in daemon-to-daemon calls. In a federation whose people sign in, paired devices and new device pairing are refused, because a paired device names no person; the host's own local processes (native workers, hub forwarding, and the host <abbr title="Command Line Interface">CLI</abbr>) keep working. A federation with no issuer configured is one person's machines and keeps pairing.</li>
+</ul>
+<h2 id="personal-api-tokens">Personal <abbr title="Application Programming Interface">API</abbr> tokens</h2>
+<p>A signed-in person can mint named, expiring <abbr title="Application Programming Interface">API</abbr> tokens for scripts, <abbr title="Continuous Integration">CI</abbr>, or remote <abbr title="Model Context Protocol">MCP</abbr> clients (<code>GROVE_API_TOKEN</code>):</p>
+<div class="language-bash codehilite"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>grove<span class="w"> </span>auth<span class="w"> </span>token<span class="w"> </span>create<span class="w"> </span>ci-runner<span class="w"> </span>--expires-days<span class="w"> </span><span class="m">30</span><span class="w">   </span><span class="c1"># prints the bearer once</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>grove<span class="w"> </span>auth<span class="w"> </span>token<span class="w"> </span>list<span class="w">                                 </span><span class="c1"># list your own sessions and tokens</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>grove<span class="w"> </span>auth<span class="w"> </span>token<span class="w"> </span>revoke<span class="w"> </span>&lt;session-id&gt;<span class="w">                  </span><span class="c1"># revoke one of your own</span>
+</span></code></pre></div>
+<p>You can also create and revoke <abbr title="Application Programming Interface">API</abbr> tokens from the account menu (<strong><abbr title="Application Programming Interface">API</abbr> tokens</strong>) in the web dashboard.</p>
+<ul>
+<li><strong>Same store, same bearer path.</strong> An <abbr title="Application Programming Interface">API</abbr> token is a Grove session with a fixed (non-sliding) expiry stored as a SHA-256 hash in <code>auth.json</code>. Pass it in <code>GROVE_API_TOKEN</code> anywhere a Grove client or <code>grove-mcp</code> talks to the daemon.</li>
+<li><strong>Scoped to yourself.</strong> Over HTTP (<code>GET /auth/sessions</code> and <code>DELETE /auth/sessions/{id}</code>), a signed-in person lists and revokes only their own sessions and <abbr title="Application Programming Interface">API</abbr> tokens. The host's own <abbr title="Command Line Interface">CLI</abbr> (<code>grove auth sessions</code> / <code>grove auth revoke</code>) still sees all sessions on the machine.</li>
 </ul>
 <h2 id="mine-and-everyone">Mine and everyone</h2>
 <p>Every workspace records who created it. The fleet opens on yours, and one filter widens it.</p>
 <ul>
-<li><strong>The fleet starts on what you created.</strong> A workspace made under your sign-in carries your name, and one made by the host's own user reads as <code>local</code>.</li>
+<li><strong>The fleet starts on what you created.</strong> A workspace records its creator's subject (<code>created_by</code>) and issuer (<code>created_issuer</code>), and <code>owner_id</code> (<code>usr_&lt;32 hex&gt;</code>) names their <a href="../features-inbox/">Inbox</a> mailbox (first 8 hex = realm digest of the issuer or <code>00000000</code> for the host user; last 24 hex = digest of issuer plus subject, so an email change never orphans your work). Sessions and the dashboard display your verified email address instead of a raw numeric subject. Workspaces made by the host's own user read as <code>local</code>.</li>
 <li><strong>Everyone's workspaces is a view, not a permission.</strong> The filter in the fleet menu shows every person's workspaces, and turning it off hides nothing anyone is forbidden to read.</li>
 <li><strong>Everyone may read every workspace.</strong> Sign-in answers "who is asking" for attribution and federation. It does not partition the fleet.</li>
 <li><strong>Without OIDC nothing changes.</strong> A host with no issuer configured keeps device pairing exactly as above.</li>
@@ -2230,21 +2284,23 @@ screen. The code expires after five minutes, and the device starts over.</p>
 <ul>
 <li><strong>Loopback by default.</strong> <code>grove daemon serve</code> binds <code>127.0.0.1</code>, no blessed <code>--host 0.0.0.0</code>. Reach it from elsewhere by forwarding a port over SSH. See <a href="../use-webapp/#reaching-it-from-outside-the-network">reaching the dashboard from outside</a>.</li>
 <li><strong>Only two open endpoints.</strong> <code>/healthz</code> and the pairing handshake answer without a session. Every other endpoint needs a session token as <code>Authorization: Bearer</code>.</li>
-<li><strong>Approval cannot cross the wire.</strong> The daemon exposes deny over HTTP, never approve, so only the host's <abbr title="Terminal User Interface">TUI</abbr> or <abbr title="Command Line Interface">CLI</abbr> can grant a request.</li>
+<li><strong>Approval cannot cross the wire for device pairing.</strong> The daemon exposes deny over HTTP, never device-pairing approve, so only the host's <abbr title="Terminal User Interface">TUI</abbr> or <abbr title="Command Line Interface">CLI</abbr> can grant a device pairing request. A signed-in person may approve their own terminal sign-in (<code>grove auth login</code>) over HTTP through <code>POST /auth/login/{id}/approve</code>, which refuses device-pairing challenges and non-human callers.</li>
 <li><strong>Secrets stay where they belong.</strong> Session tokens live only as SHA-256 hashes, in <code>${user_config_dir}/grove/auth.json</code>, mode <code>0600</code>. The plaintext token reaches the device once, never touching disk. In the browser it never appears: the server holds it, giving an <code>HttpOnly</code> cookie.</li>
 </ul>
 <h2 id="configure-sign-in">Configure sign-in</h2>
 <p>OIDC is off until an issuer is set. <code>grove web</code> passes the issuer and client id to the dashboard's server, and a confidential client's secret is read from that server's environment only, as <code>GROVE_OIDC_CLIENT_SECRET</code>, so it never reaches the daemon or the browser.</p>
-<div class="language-json codehilite"><span class="filename">~/.config/grove/config.json</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">&quot;auth&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">&quot;oidc&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="nt">&quot;issuer&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;https://login.example.com&quot;</span><span class="p">,</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">      </span><span class="nt">&quot;client_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;grove&quot;</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="p">}</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">  </span><span class="p">}</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">}</span>
+<div class="language-json codehilite"><span class="filename">~/.config/grove/config.json</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">&quot;auth&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">&quot;oidc&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="nt">&quot;issuer&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;https://login.example.com&quot;</span><span class="p">,</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="nt">&quot;client_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;grove&quot;</span><span class="p">,</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="nt">&quot;allowed_domains&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;example.com&quot;</span><span class="p">],</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">      </span><span class="nt">&quot;allowed_emails&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;contractor@partner.example&quot;</span><span class="p">]</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">    </span><span class="p">}</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="p">}</span>
 </span></code></pre></div>
-<p><code>audience</code> defaults to the client id. Every field is in the <a href="../configure-reference/">Configuration Reference</a>.</p>
+<p><code>audience</code> defaults to the client id. When <code>allowed_domains</code> or <code>allowed_emails</code> is set, Grove refuses any ID token whose <code>email</code> claim is missing, not marked <code>email_verified: true</code>, or does not match either list. Leaving both lists empty permits anyone the issuer signs in. Every field is in the <a href="../configure-reference/">Configuration Reference</a>.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../features-federation/">Federation</a>: how daemons trust each other.</li>
@@ -2728,6 +2784,30 @@ screen. The code expires after five minutes, and the device starts over.</p>
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         
@@ -3786,6 +3866,13 @@ screen. The code expires after five minutes, and the device starts over.</p>
                 class="mewbo-toc__link"
                 data-active="false" data-depth="2">
                 Sign in as a person
+            </a>
+            
+            
+            <a href="#personal-api-tokens"
+                class="mewbo-toc__link"
+                data-active="false" data-depth="2">
+                Personal API tokens
             </a>
             
             

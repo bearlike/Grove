@@ -384,7 +384,7 @@
                     aria-label="Ask AI a question"
                 />
                 <button id="mewbo-ai-send" type="button" disabled aria-label="Send question">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zm7.318-19.539l-10.94 10.939"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04zM20.7 3.3L9.34 14.66"/></svg>
                 </button>
             </div>
 
@@ -856,6 +856,30 @@
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         
@@ -1958,7 +1982,11 @@ The hub&#39;s dashboard lists every reachable node&#39;s workspaces beside its o
 
 - **The fleet is a union.** The hub follows each node&#39;s event stream and joins its rows into the one stream your browser reads. A workspace created on a node, from the hub or on the node itself, appears without a reload.
 - **Everything about a node&#39;s workspace works from the hub.** Its transcript, terminal, diff and controls are the node&#39;s own, forwarded as you use them.
+- **The hub&#39;s command line reaches it by id.** `grove show`, `message`, `edit`, `pause`, `resume`, `respawn`, `fork`, `kill`, `phase`, `tickets`, `artifacts`, `control` and `diagram` run on the node that owns the workspace, and `grove fleet` lists every node&#39;s workspaces beside the hub&#39;s own. A file path you pass is a path on the node. Attaching a terminal still happens on the node itself.
 - **The composer asks the node you pick.** Choose a node and the form lists that node&#39;s projects, agents, models, branches and runtimes, because a checkout lives on one machine.
+- **Agents write to each other across machines.** `grove mailbox contacts` lists every live agent in the federation, from the hub and from any node. `grove mailbox send` and `grove mailbox batch` reach an agent on another machine through the hub. Mail between two agents on one node never leaves it. While the hub is out of sight, a node lists its own agents and says that mail for another machine cannot be carried.
+- **People read [Inbox](features-inbox.md) where they sign in.** That is the hub, unless a node has its own OIDC sign in. When an agent on a node mails a person, the node keeps the letter if its own identity provider signs that person in, and otherwise sends it up to the hub, where it is stored. The first 8 characters after `usr_` name the identity provider, and that is all the node checks. Replies and new Compose letters travel from the hub down to the node that owns the workspace, and files stay on the owning node. The hub forwards the signed-in person&#39;s identity on forwarded requests so a node-created workspace records the right `owner_id`.
+- **A watch can call back to an agent on another machine.** `grove watch timer` and `grove watch ci` with `--for` register the watch on the machine that holds that agent. `grove watch cancel` reaches it from any machine, and `grove watch ls --for &lt;workspace&gt;` lists that agent&#39;s watches from any machine. Without `--for`, `grove watch ls` lists the machine you run it on. A command watch is the exception: it runs in a workspace, so its recipient must be on the machine that holds that workspace. Watch for yourself and mail the result instead.
 - **The filter narrows by node and by runtime.** Both sit beside the agent state filter.
 - **A node out of sight leaves the list.** Its workspaces keep running and return with its next heartbeat.
 
@@ -2198,7 +2226,11 @@ Every field is in the [Configuration Reference](configure-reference.md).
 <ul>
 <li><strong>The fleet is a union.</strong> The hub follows each node's event stream and joins its rows into the one stream your browser reads. A workspace created on a node, from the hub or on the node itself, appears without a reload.</li>
 <li><strong>Everything about a node's workspace works from the hub.</strong> Its transcript, terminal, diff and controls are the node's own, forwarded as you use them.</li>
+<li><strong>The hub's command line reaches it by id.</strong> <code>grove show</code>, <code>message</code>, <code>edit</code>, <code>pause</code>, <code>resume</code>, <code>respawn</code>, <code>fork</code>, <code>kill</code>, <code>phase</code>, <code>tickets</code>, <code>artifacts</code>, <code>control</code> and <code>diagram</code> run on the node that owns the workspace, and <code>grove fleet</code> lists every node's workspaces beside the hub's own. A file path you pass is a path on the node. Attaching a terminal still happens on the node itself.</li>
 <li><strong>The composer asks the node you pick.</strong> Choose a node and the form lists that node's projects, agents, models, branches and runtimes, because a checkout lives on one machine.</li>
+<li><strong>Agents write to each other across machines.</strong> <code>grove mailbox contacts</code> lists every live agent in the federation, from the hub and from any node. <code>grove mailbox send</code> and <code>grove mailbox batch</code> reach an agent on another machine through the hub. Mail between two agents on one node never leaves it. While the hub is out of sight, a node lists its own agents and says that mail for another machine cannot be carried.</li>
+<li><strong>People read <a href="../features-inbox/">Inbox</a> where they sign in.</strong> That is the hub, unless a node has its own OIDC sign in. When an agent on a node mails a person, the node keeps the letter if its own identity provider signs that person in, and otherwise sends it up to the hub, where it is stored. The first 8 characters after <code>usr_</code> name the identity provider, and that is all the node checks. Replies and new Compose letters travel from the hub down to the node that owns the workspace, and files stay on the owning node. The hub forwards the signed-in person's identity on forwarded requests so a node-created workspace records the right <code>owner_id</code>.</li>
+<li><strong>A watch can call back to an agent on another machine.</strong> <code>grove watch timer</code> and <code>grove watch ci</code> with <code>--for</code> register the watch on the machine that holds that agent. <code>grove watch cancel</code> reaches it from any machine, and <code>grove watch ls --for &lt;workspace&gt;</code> lists that agent's watches from any machine. Without <code>--for</code>, <code>grove watch ls</code> lists the machine you run it on. A command watch is the exception: it runs in a workspace, so its recipient must be on the machine that holds that workspace. Watch for yourself and mail the result instead.</li>
 <li><strong>The filter narrows by node and by runtime.</strong> Both sit beside the agent state filter.</li>
 <li><strong>A node out of sight leaves the list.</strong> Its workspaces keep running and return with its next heartbeat.</li>
 </ul>
@@ -2780,6 +2812,30 @@ Every field is in the [Configuration Reference](configure-reference.md).
 
         
         Artifacts
+        
+
+        
+
+        
+
+        
+
+        <span class="inline-flex lg:hidden ml-auto text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" width="14px" height="14px" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></svg></span>
+    </a>
+</li>
+            
+            
+            
+            
+<li data-slot="sidebar-menu-item" data-sidebar="menu-item" class="group/menu-item relative">
+    <a data-slot="sidebar-menu-button" data-active="false" data-sidebar="menu-button"
+        data-size="default" href="../features-inbox/"
+        class="peer/menu-button flex items-center gap-2 rounded-md p-2 text-left ring-sidebar-ring outline-hidden transition-[width,height,padding] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative min-h-[30px] w-full lg:w-fit overflow-visible border border-transparent text-[0.8rem] font-normal leading-tight after:absolute after:inset-x-0 after:-inset-y-1 after:z-0 after:rounded-md data-[active=true]:border-accent data-[active=true]:bg-accent 3xl:fixed:w-full 3xl:fixed:max-w-48">
+
+        <svg xmlns="http://www.w3.org/2000/svg" width="16px" height="16px" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/></g></svg>
+
+        
+        Inbox
         
 
         

@@ -28,7 +28,8 @@ Paste an image or attach a file and the agent is told where to find it.
 - An attachment is written under the worktree at `.grove/attachments/<id>/<name>`, the one directory a host process and a containerized agent both see. Git ignores it and nothing is committed.
 - The agent receives a fenced block appended to your message, one row per file with its path and byte count.
 - A sent message renders its files above the bubble.
-- Attachments live in the worktree, so `pause` removes them with it, and an attachment whose worktree was paused away is skipped, not fatal.
+- Attachments live in the worktree, so `pause` removes them with it, and an attachment whose worktree was paused away is skipped, not fatal, in workspace chat.
+- [Inbox](features-inbox.md) mail uses the same workspace upload path in the person-to-agent direction, but validates every upload id strictly before dispatch: any missing or unreadable upload refuses the whole letter instead of skipping it, and uploads are not allowed for remote-runtime workspaces.
 
 ## See also
 
